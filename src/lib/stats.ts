@@ -1,0 +1,554 @@
+import type {
+  Challenge,
+  Profile,
+  ProgressLog,
+  Session,
+  SessionBadge,
+  SessionBundle,
+  SessionParticipant,
+} from '../types';
+import { formatHumanDuration } from './format';
+
+export function getActiveLogs(logs: ProgressLog[]): ProgressLog[] {
+  return logs.filter((l) => !l.deleted_at);
+}
+
+export function getSessionElapsedSeconds(session: Session, nowMs = Date.now()): number {
+  if (session.status === 'waiting') return 0;
+  if (session.status === 'completed') {
+    if (session.started_at && session.ended_at) {
+      const running = Math.max(
+        0,
+        Math.floor((new Date(session.ended_at).getTime() - new Date(session.started_at).getTime()) / 1000),
+      );
+      return Math.min(session.duration_seconds, session.elapsed_seconds_before_pause + running);
+    }
+    return Math.min(session.duration_seconds, session.elapsed_seconds_before_pause || session.duration_seconds);
+  }
+  if (session.status === 'paused') {
+    return Math.min(session.duration_seconds, session.elapsed_seconds_before_pause);
+  }
+  if (!session.started_at) return session.elapsed_seconds_before_pause;
+  const running = Math.max(0, Math.floor((nowMs - new Date(session.started_at).getTime()) / 1000));
+  return Math.min(session.duration_seconds, session.elapsed_seconds_before_pause + running);
+}
+
+export function getSessionRemainingSeconds(session: Session, nowMs = Date.now()): number {
+  return Math.max(0, session.duration_seconds - getSessionElapsedSeconds(session, nowMs));
+}
+
+export function getCurrentPhotoSlot(session: Session, challenge: Challenge, nowMs = Date.now()): number {
+  const intervalMin = challenge.interval_minutes || 60;
+  const elapsed = getSessionElapsedSeconds(session, nowMs);
+  const totalSlots = Math.max(1, Math.round(challenge.target_value));
+  if (session.status === 'waiting') return 1;
+  return Math.min(totalSlots, Math.floor(elapsed / (intervalMin * 60)) + 1);
+}
+
+export function getChallengeValueForTarget(
+  challenge: Challenge,
+  logs: ProgressLog[],
+  options?: { userId?: string; teamMemberIds?: Set<string> },
+): number {
+  const active = logs.filter((l) => !l.deleted_at && l.challenge_id === challenge.id);
+  const filtered =
+    challenge.scope === 'individual' && options?.userId
+      ? active.filter((l) => l.user_id === options.userId)
+      : options?.teamMemberIds
+        ? active.filter((l) => options.teamMemberIds!.has(l.user_id))
+        : active;
+
+  if (challenge.type === 'boolean') {
+    const sum = filtered.reduce((acc, l) => acc + Number(l.delta_value), 0);
+    return sum > 0 ? 1 : 0;
+  }
+
+  if (challenge.type === 'photo_periodic') {
+    const slots = new Set(
+      filtered.map((l) => (l.slot_index !== null ? `slot-${l.slot_index}` : l.id)),
+    );
+    return slots.size;
+  }
+
+  return Math.max(
+    0,
+    filtered.reduce((acc, l) => acc + Number(l.delta_value), 0),
+  );
+}
+
+export function getCompletionRatio(value: number, target: number): number {
+  if (target <= 0) return 0;
+  return Math.min(1, Math.max(0, value / target));
+}
+
+export interface ParticipantStanding {
+  userId: string;
+  profile: Profile;
+  teamName: string | null;
+  points: number;
+  completionPct: number;
+  completedIndividual: number;
+  totalIndividual: number;
+  actionsCount: number;
+  repsTotal: number;
+  timerSecondsTotal: number;
+  photosCount: number;
+}
+
+export interface TeamStanding {
+  teamName: string;
+  members: ParticipantStanding[];
+  points: number;
+  completionPct: number;
+}
+
+export function computeStandings(bundle: SessionBundle): {
+  participants: ParticipantStanding[];
+  teams: TeamStanding[];
+  overallCompletionPct: number;
+  completedChallengesCount: number;
+  totalChallengeInstances: number;
+} {
+  const activeLogs = getActiveLogs(bundle.logs);
+  const { challenges, participants, session } = bundle;
+  const collectiveChallenges = challenges.filter((c) => c.scope === 'collective');
+  const individualChallenges = challenges.filter((c) => c.scope === 'individual');
+
+  const participantStandings: ParticipantStanding[] = participants.map((p) => {
+    const profile: Profile = p.profile || {
+      id: p.user_id,
+      display_name: 'Participant',
+      avatar_url: null,
+      friend_code: 'RUSH#0000',
+      created_at: p.joined_at,
+    };
+
+    const userLogs = activeLogs.filter((l) => l.user_id === p.user_id);
+    let points = 0;
+    let ratioSum = 0;
+    let completedIndividual = 0;
+
+    for (const c of individualChallenges) {
+      const val = getChallengeValueForTarget(c, activeLogs, { userId: p.user_id });
+      const ratio = getCompletionRatio(val, c.target_value);
+      ratioSum += ratio;
+      points += Math.round(ratio * c.points);
+      if (ratio >= 1) completedIndividual += 1;
+    }
+
+    // Contribution aux défis collectifs (valorisation des efforts collectifs)
+    for (const c of collectiveChallenges) {
+      const cLogs = activeLogs.filter((l) => l.challenge_id === c.id);
+      const userContribution = userLogs
+        .filter((l) => l.challenge_id === c.id)
+        .reduce((acc, l) => acc + Number(l.delta_value), 0);
+      const totalContribution = cLogs.reduce((acc, l) => acc + Number(l.delta_value), 0);
+      if (session.mode === 'competitive_solo') {
+        const ratio = getCompletionRatio(userContribution, c.target_value);
+        points += Math.round(ratio * c.points);
+      } else if (totalContribution > 0 && userContribution > 0) {
+        const share = Math.min(1, userContribution / Math.max(c.target_value, totalContribution));
+        points += Math.round(share * c.points);
+      }
+    }
+
+    const repsTotal = userLogs
+      .filter((l) => challenges.find((c) => c.id === l.challenge_id)?.type === 'counter')
+      .reduce((acc, l) => acc + Math.max(0, Number(l.delta_value)), 0);
+
+    const timerSecondsTotal = userLogs
+      .filter((l) => challenges.find((c) => c.id === l.challenge_id)?.type === 'timer')
+      .reduce((acc, l) => acc + Math.max(0, Number(l.delta_value)), 0);
+
+    const photosCount = userLogs.filter((l) => Boolean(l.photo_path)).length;
+
+    const completionPct =
+      individualChallenges.length > 0
+        ? Math.round((ratioSum / individualChallenges.length) * 100)
+        : 100;
+
+    return {
+      userId: p.user_id,
+      profile,
+      teamName: p.team_name,
+      points,
+      completionPct,
+      completedIndividual,
+      totalIndividual: individualChallenges.length,
+      actionsCount: userLogs.length,
+      repsTotal,
+      timerSecondsTotal,
+      photosCount,
+    };
+  });
+
+  participantStandings.sort((a, b) => b.points - a.points || b.completionPct - a.completionPct);
+
+  // Calcul par équipe si mode competitive_teams
+  const teamNames = Array.from(
+    new Set(participants.map((p) => p.team_name).filter((t): t is string => Boolean(t))),
+  );
+
+  const teams: TeamStanding[] = teamNames.map((teamName) => {
+    const members = participantStandings.filter((s) => s.teamName === teamName);
+    const memberIds = new Set(members.map((m) => m.userId));
+    let teamPoints = 0;
+    let ratioSum = 0;
+    let count = 0;
+
+    for (const c of collectiveChallenges) {
+      const val = getChallengeValueForTarget(c, activeLogs, { teamMemberIds: memberIds });
+      const ratio = getCompletionRatio(val, c.target_value);
+      teamPoints += Math.round(ratio * c.points);
+      ratioSum += ratio;
+      count += 1;
+    }
+
+    for (const m of members) {
+      for (const c of individualChallenges) {
+        const val = getChallengeValueForTarget(c, activeLogs, { userId: m.userId });
+        const ratio = getCompletionRatio(val, c.target_value);
+        teamPoints += Math.round(ratio * c.points);
+        ratioSum += ratio;
+        count += 1;
+      }
+    }
+
+    return {
+      teamName,
+      members,
+      points: teamPoints,
+      completionPct: count > 0 ? Math.round((ratioSum / count) * 100) : 0,
+    };
+  });
+
+  teams.sort((a, b) => b.points - a.points || b.completionPct - a.completionPct);
+
+  // Taux de complétion global de la session
+  let totalRatio = 0;
+  let totalInstances = 0;
+  let completedInstances = 0;
+
+  for (const c of collectiveChallenges) {
+    const val = getChallengeValueForTarget(c, activeLogs);
+    const ratio = getCompletionRatio(val, c.target_value);
+    totalRatio += ratio;
+    totalInstances += 1;
+    if (ratio >= 1) completedInstances += 1;
+  }
+
+  for (const p of participants) {
+    for (const c of individualChallenges) {
+      const val = getChallengeValueForTarget(c, activeLogs, { userId: p.user_id });
+      const ratio = getCompletionRatio(val, c.target_value);
+      totalRatio += ratio;
+      totalInstances += 1;
+      if (ratio >= 1) completedInstances += 1;
+    }
+  }
+
+  const overallCompletionPct =
+    totalInstances > 0 ? Math.round((totalRatio / totalInstances) * 100) : 0;
+
+  return {
+    participants: participantStandings,
+    teams,
+    overallCompletionPct,
+    completedChallengesCount: completedInstances,
+    totalChallengeInstances: totalInstances,
+  };
+}
+
+export interface HourlyBucket {
+  hourLabel: string;
+  hourIndex: number;
+  actions: number;
+  reps: number;
+  timerMinutes: number;
+  photos: number;
+}
+
+export function computeHourlyActivity(bundle: SessionBundle): HourlyBucket[] {
+  const hoursCount = Math.max(1, Math.min(24, Math.ceil(bundle.session.duration_seconds / 3600)));
+  const buckets: HourlyBucket[] = Array.from({ length: hoursCount }, (_, idx) => ({
+    hourLabel: `H${idx + 1}`,
+    hourIndex: idx,
+    actions: 0,
+    reps: 0,
+    timerMinutes: 0,
+    photos: 0,
+  }));
+
+  const activeLogs = getActiveLogs(bundle.logs);
+  if (activeLogs.length === 0) return buckets;
+
+  const anchorMs = bundle.session.started_at
+    ? new Date(bundle.session.started_at).getTime()
+    : Math.min(...activeLogs.map((l) => new Date(l.created_at).getTime()));
+
+  const challengeById = new Map(bundle.challenges.map((c) => [c.id, c]));
+
+  for (const log of activeLogs) {
+    const offsetSec = Math.max(0, (new Date(log.created_at).getTime() - anchorMs) / 1000);
+    const idx = Math.min(hoursCount - 1, Math.floor(offsetSec / 3600));
+    const bucket = buckets[idx];
+    bucket.actions += 1;
+
+    const challenge = challengeById.get(log.challenge_id);
+    if (challenge?.type === 'counter') {
+      bucket.reps += Math.max(0, Number(log.delta_value));
+    } else if (challenge?.type === 'timer') {
+      bucket.timerMinutes += Math.round((Math.max(0, Number(log.delta_value)) / 60) * 10) / 10;
+    }
+    if (log.photo_path) {
+      bucket.photos += 1;
+    }
+  }
+
+  return buckets;
+}
+
+export function computeSessionBadges(bundle: SessionBundle): SessionBadge[] {
+  const { participants } = computeStandings(bundle);
+  const activeLogs = getActiveLogs(bundle.logs);
+  if (participants.length === 0 || activeLogs.length === 0) return [];
+
+  const badges: SessionBadge[] = [];
+
+  // 1. MVP (plus de points)
+  const mvp = participants[0];
+  if (mvp && mvp.points > 0) {
+    badges.push({
+      id: 'mvp',
+      title: 'MVP de la session',
+      description: 'Plus gros score cumulé sur les défis',
+      icon: 'crown',
+      userId: mvp.userId,
+      userName: mvp.profile.display_name,
+      metricLabel: `${mvp.points} pts`,
+    });
+  }
+
+  // 2. Machine à répétitions
+  const topReps = [...participants].sort((a, b) => b.repsTotal - a.repsTotal)[0];
+  if (topReps && topReps.repsTotal > 0) {
+    badges.push({
+      id: 'reps-king',
+      title: 'Machine à répétitions',
+      description: 'Record de répétitions sur la session',
+      icon: 'flame',
+      userId: topReps.userId,
+      userName: topReps.profile.display_name,
+      metricLabel: `${Math.round(topReps.repsTotal)} reps`,
+    });
+  }
+
+  // 3. Mental d'acier (chrono)
+  const topTimer = [...participants].sort((a, b) => b.timerSecondsTotal - a.timerSecondsTotal)[0];
+  if (topTimer && topTimer.timerSecondsTotal > 0) {
+    badges.push({
+      id: 'timer-king',
+      title: "Mental d'acier",
+      description: 'Plus longue durée cumulée au chrono',
+      icon: 'timer',
+      userId: topTimer.userId,
+      userName: topTimer.profile.display_name,
+      metricLabel: formatHumanDuration(topTimer.timerSecondsTotal),
+    });
+  }
+
+  // 4. Photographe officiel
+  const topPhoto = [...participants].sort((a, b) => b.photosCount - a.photosCount)[0];
+  if (topPhoto && topPhoto.photosCount > 0) {
+    badges.push({
+      id: 'photographer',
+      title: 'Photographe officiel',
+      description: 'A immortalisé un max de moments',
+      icon: 'camera',
+      userId: topPhoto.userId,
+      userName: topPhoto.profile.display_name,
+      metricLabel: `${topPhoto.photosCount} photo${topPhoto.photosCount > 1 ? 's' : ''}`,
+    });
+  }
+
+  // 5. Plus grosse série d'un coup
+  const challengeById = new Map(bundle.challenges.map((c) => [c.id, c]));
+  const counterLogs = activeLogs.filter((l) => challengeById.get(l.challenge_id)?.type === 'counter');
+  const bestSet = counterLogs.sort((a, b) => Number(b.delta_value) - Number(a.delta_value))[0];
+  if (bestSet) {
+    const user = participants.find((p) => p.userId === bestSet.user_id);
+    const ch = challengeById.get(bestSet.challenge_id);
+    if (user && ch) {
+      badges.push({
+        id: 'best-set',
+        title: 'Grosse série',
+        description: `Meilleure série en une fois sur ${ch.title}`,
+        icon: 'zap',
+        userId: user.userId,
+        userName: user.profile.display_name,
+        metricLabel: `+${bestSet.delta_value} ${ch.unit}`.trim(),
+      });
+    }
+  }
+
+  return badges;
+}
+
+export interface FriendStatsSummary {
+  friend: Profile;
+  sessionsTogether: number;
+  avgCompletionTogether: number;
+  myPointsTotal: number;
+  friendPointsTotal: number;
+  myRepsTotal: number;
+  friendRepsTotal: number;
+  lastPlayedAt: string;
+}
+
+export interface GlobalUserStats {
+  totalSessions: number;
+  completedSessions: number;
+  totalHoursPlayed: number;
+  avgCompletionPct: number;
+  totalActions: number;
+  totalPhotos: number;
+  totalTimerSeconds: number;
+  totalsByUnit: { unit: string; total: number }[];
+  bestCounterSet: { value: number; unit: string; challengeTitle: string; sessionTitle: string } | null;
+  bestTimerHold: { seconds: number; challengeTitle: string; sessionTitle: string } | null;
+  friendStats: FriendStatsSummary[];
+}
+
+export function computeGlobalStats(userId: string, bundles: SessionBundle[]): GlobalUserStats {
+  const myBundles = bundles.filter((b) =>
+    b.participants.some((p) => p.user_id === userId),
+  );
+
+  let completedSessions = 0;
+  let totalSecondsPlayed = 0;
+  let completionSum = 0;
+  let totalActions = 0;
+  let totalPhotos = 0;
+  let totalTimerSeconds = 0;
+
+  const unitTotals = new Map<string, number>();
+  let bestCounterSet: GlobalUserStats['bestCounterSet'] = null;
+  let bestTimerHold: GlobalUserStats['bestTimerHold'] = null;
+
+  const friendMap = new Map<
+    string,
+    {
+      friend: Profile;
+      sessionsTogether: number;
+      completionSum: number;
+      myPointsTotal: number;
+      friendPointsTotal: number;
+      myRepsTotal: number;
+      friendRepsTotal: number;
+      lastPlayedAt: string;
+    }
+  >();
+
+  for (const bundle of myBundles) {
+    const standings = computeStandings(bundle);
+    if (bundle.session.status === 'completed') completedSessions += 1;
+    totalSecondsPlayed += getSessionElapsedSeconds(bundle.session);
+    completionSum += standings.overallCompletionPct;
+
+    const challengeById = new Map(bundle.challenges.map((c) => [c.id, c]));
+    const myLogs = getActiveLogs(bundle.logs).filter((l) => l.user_id === userId);
+    totalActions += myLogs.length;
+
+    for (const log of myLogs) {
+      if (log.photo_path) totalPhotos += 1;
+      const ch = challengeById.get(log.challenge_id);
+      if (!ch) continue;
+      const val = Math.max(0, Number(log.delta_value));
+      if (ch.type === 'counter') {
+        const unitKey = (ch.unit || ch.title).toLowerCase().trim();
+        unitTotals.set(unitKey, (unitTotals.get(unitKey) || 0) + val);
+        if (!bestCounterSet || val > bestCounterSet.value) {
+          bestCounterSet = {
+            value: val,
+            unit: ch.unit || 'reps',
+            challengeTitle: ch.title,
+            sessionTitle: bundle.session.title,
+          };
+        }
+      } else if (ch.type === 'timer') {
+        totalTimerSeconds += val;
+        if (!bestTimerHold || val > bestTimerHold.seconds) {
+          bestTimerHold = {
+            seconds: val,
+            challengeTitle: ch.title,
+            sessionTitle: bundle.session.title,
+          };
+        }
+      }
+    }
+
+    const myStanding = standings.participants.find((p) => p.userId === userId);
+    for (const other of standings.participants) {
+      if (other.userId === userId) continue;
+      const prev = friendMap.get(other.userId);
+      const playedAt = bundle.session.started_at || bundle.session.created_at;
+      if (!prev) {
+        friendMap.set(other.userId, {
+          friend: other.profile,
+          sessionsTogether: 1,
+          completionSum: standings.overallCompletionPct,
+          myPointsTotal: myStanding?.points || 0,
+          friendPointsTotal: other.points,
+          myRepsTotal: myStanding?.repsTotal || 0,
+          friendRepsTotal: other.repsTotal,
+          lastPlayedAt: playedAt,
+        });
+      } else {
+        prev.sessionsTogether += 1;
+        prev.completionSum += standings.overallCompletionPct;
+        prev.myPointsTotal += myStanding?.points || 0;
+        prev.friendPointsTotal += other.points;
+        prev.myRepsTotal += myStanding?.repsTotal || 0;
+        prev.friendRepsTotal += other.repsTotal;
+        if (new Date(playedAt).getTime() > new Date(prev.lastPlayedAt).getTime()) {
+          prev.lastPlayedAt = playedAt;
+        }
+      }
+    }
+  }
+
+  const totalsByUnit = Array.from(unitTotals.entries())
+    .map(([unit, total]) => ({ unit, total: Math.round(total) }))
+    .sort((a, b) => b.total - a.total);
+
+  const friendStats: FriendStatsSummary[] = Array.from(friendMap.values())
+    .map((f) => ({
+      friend: f.friend,
+      sessionsTogether: f.sessionsTogether,
+      avgCompletionTogether: Math.round(f.completionSum / f.sessionsTogether),
+      myPointsTotal: f.myPointsTotal,
+      friendPointsTotal: f.friendPointsTotal,
+      myRepsTotal: Math.round(f.myRepsTotal),
+      friendRepsTotal: Math.round(f.friendRepsTotal),
+      lastPlayedAt: f.lastPlayedAt,
+    }))
+    .sort((a, b) => b.sessionsTogether - a.sessionsTogether);
+
+  return {
+    totalSessions: myBundles.length,
+    completedSessions,
+    totalHoursPlayed: Math.round((totalSecondsPlayed / 3600) * 10) / 10,
+    avgCompletionPct: myBundles.length > 0 ? Math.round(completionSum / myBundles.length) : 0,
+    totalActions,
+    totalPhotos,
+    totalTimerSeconds,
+    totalsByUnit,
+    bestCounterSet,
+    bestTimerHold,
+    friendStats,
+  };
+}
+
+export function getParticipantName(participants: SessionParticipant[], userId: string): string {
+  return participants.find((p) => p.user_id === userId)?.profile?.display_name || 'Un joueur';
+}

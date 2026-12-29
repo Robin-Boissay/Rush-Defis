@@ -1,0 +1,510 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Camera,
+  Check,
+  CheckCircle2,
+  Dumbbell,
+  Gamepad2,
+  Loader2,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Square,
+  Undo2,
+  Users,
+  User,
+} from 'lucide-react';
+import type { Challenge, ProgressLog, Session } from '../types';
+import { formatChallengeValue, formatMinutesSeconds } from '../lib/format';
+import {
+  getChallengeValueForTarget,
+  getCompletionRatio,
+  getCurrentPhotoSlot,
+} from '../lib/stats';
+import { compressPhoto, type CompressedImage } from '../lib/imageCompression';
+
+interface ChallengeCardProps {
+  session: Session;
+  challenge: Challenge;
+  logs: ProgressLog[];
+  currentUserId: string;
+  nowMs: number;
+  disabled: boolean;
+  onLog: (params: {
+    challenge: Challenge;
+    deltaValue: number;
+    slotIndex?: number | null;
+    note?: string | null;
+    compressedPhoto?: CompressedImage | null;
+  }) => Promise<void>;
+  onUndo: (log: ProgressLog) => Promise<void>;
+}
+
+const CATEGORY_ICON = {
+  sport: Dumbbell,
+  gaming: Gamepad2,
+  fun: Sparkles,
+  other: CheckCircle2,
+};
+
+export function ChallengeCard({
+  session,
+  challenge,
+  logs,
+  currentUserId,
+  nowMs,
+  disabled,
+  onLog,
+  onUndo,
+}: ChallengeCardProps) {
+  const [busy, setBusy] = useState(false);
+  const [customVal, setCustomVal] = useState('');
+
+  // Stopwatch state for timer challenges (gainage, chaise...)
+  const [swRunning, setSwRunning] = useState(false);
+  const [swSeconds, setSwSeconds] = useState(0);
+  const swStartRef = useRef<number | null>(null);
+  const swBaseRef = useRef<number>(0);
+
+  // Photo upload state
+  const [photoNote, setPhotoNote] = useState('');
+  const [selectedSlot, setSelectedSlot] = useState<number>(1);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const currentPhotoSlot =
+    challenge.type === 'photo_periodic' ? getCurrentPhotoSlot(session, challenge, nowMs) : 1;
+
+  useEffect(() => {
+    if (challenge.type === 'photo_periodic') {
+      setSelectedSlot(currentPhotoSlot);
+    }
+  }, [challenge.type, currentPhotoSlot]);
+
+  useEffect(() => {
+    if (!swRunning) return;
+    const id = setInterval(() => {
+      if (swStartRef.current !== null) {
+        const elapsed = Math.floor((Date.now() - swStartRef.current) / 1000);
+        setSwSeconds(swBaseRef.current + elapsed);
+      }
+    }, 250);
+    return () => clearInterval(id);
+  }, [swRunning]);
+
+  const currentVal = getChallengeValueForTarget(challenge, logs, {
+    userId: challenge.scope === 'individual' ? currentUserId : undefined,
+  });
+  const ratio = getCompletionRatio(currentVal, challenge.target_value);
+  const pct = Math.round(ratio * 100);
+  const isDone = ratio >= 1;
+
+  // Dernier log actif de l'utilisateur sur ce défi (pour Undo rapide)
+  const myLastLog = logs
+    .filter(
+      (l) =>
+        !l.deleted_at &&
+        l.challenge_id === challenge.id &&
+        (challenge.scope === 'collective' ? l.user_id === currentUserId : l.user_id === currentUserId),
+    )
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+
+  const CatIcon = CATEGORY_ICON[challenge.category] || CheckCircle2;
+
+  const triggerLog = async (delta: number, note?: string | null) => {
+    if (disabled || busy || delta <= 0) return;
+    setBusy(true);
+    try {
+      await onLog({ challenge, deltaValue: delta, note });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBooleanToggle = async () => {
+    if (disabled || busy) return;
+    setBusy(true);
+    try {
+      if (isDone) {
+        // Annule le dernier log de validation de ce défi si c'est le nôtre (ou crée un -1 si besoin)
+        const anyValLog = logs
+          .filter((l) => !l.deleted_at && l.challenge_id === challenge.id && l.delta_value > 0)
+          .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+        if (anyValLog && (anyValLog.user_id === currentUserId || session.host_id === currentUserId)) {
+          await onUndo(anyValLog);
+        }
+      } else {
+        await onLog({ challenge, deltaValue: 1 });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleStopwatchToggle = () => {
+    if (swRunning) {
+      swBaseRef.current = swSeconds;
+      swStartRef.current = null;
+      setSwRunning(false);
+    } else {
+      swStartRef.current = Date.now();
+      setSwRunning(true);
+    }
+  };
+
+  const handleStopwatchReset = () => {
+    setSwRunning(false);
+    swStartRef.current = null;
+    swBaseRef.current = 0;
+    setSwSeconds(0);
+  };
+
+  const handleStopwatchSave = async () => {
+    const toSave = swSeconds;
+    if (toSave <= 0 || disabled || busy) return;
+    setSwRunning(false);
+    swStartRef.current = null;
+    swBaseRef.current = 0;
+    setSwSeconds(0);
+    await triggerLog(toSave, `Série chrono ${formatMinutesSeconds(toSave)}`);
+  };
+
+  const handlePhotoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || disabled) return;
+    setBusy(true);
+    setPhotoError(null);
+    try {
+      const compressed = await compressPhoto(file);
+      await onLog({
+        challenge,
+        deltaValue: 1,
+        slotIndex: selectedSlot,
+        note: photoNote.trim() || `Photo créneau H${selectedSlot}`,
+        compressedPhoto: compressed,
+      });
+      setPhotoNote('');
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'Erreur lors du traitement de la photo.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Slots déjà remplis pour photo_periodic
+  const filledSlots = new Set(
+    logs
+      .filter((l) => !l.deleted_at && l.challenge_id === challenge.id && l.slot_index !== null)
+      .map((l) => l.slot_index!),
+  );
+  const totalSlots = Math.max(1, Math.round(challenge.target_value));
+
+  return (
+    <div
+      className={`rounded-2xl border p-4 transition-all ${
+        isDone
+          ? 'border-emerald-500/40 bg-emerald-950/15'
+          : 'border-zinc-800/90 bg-zinc-900/65 hover:border-zinc-700/90'
+      }`}
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <div
+            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
+              isDone
+                ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-300'
+                : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+            }`}
+          >
+            {isDone ? <Check className="h-4 w-4 stroke-[2.5]" /> : <CatIcon className="h-4 w-4" />}
+          </div>
+
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                  challenge.scope === 'collective'
+                    ? 'bg-indigo-500/15 text-indigo-300'
+                    : 'bg-zinc-800 text-zinc-300'
+                }`}
+              >
+                {challenge.scope === 'collective' ? (
+                  <>
+                    <Users className="h-2.5 w-2.5" /> Collectif
+                  </>
+                ) : (
+                  <>
+                    <User className="h-2.5 w-2.5" /> Perso
+                  </>
+                )}
+              </span>
+              {session.mode !== 'coop' && (
+                <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-mono-num font-semibold text-amber-300">
+                  {challenge.points} pts
+                </span>
+              )}
+            </div>
+            <h3 className="mt-1 font-display text-base font-bold text-zinc-100 leading-snug">
+              {challenge.title}
+            </h3>
+          </div>
+        </div>
+
+        {/* Right progress indicator */}
+        <div className="text-right shrink-0">
+          <p className="font-mono-num text-sm font-bold text-zinc-100">
+            {formatChallengeValue(challenge.type, currentVal, '')}
+            {challenge.type !== 'boolean' && (
+              <span className="text-zinc-500 font-normal">
+                {' '}
+                / {formatChallengeValue(challenge.type, challenge.target_value, challenge.unit)}
+              </span>
+            )}
+          </p>
+          <p className={`font-mono-num text-xs font-semibold ${isDone ? 'text-emerald-400' : 'text-zinc-500'}`}>
+            {pct}%
+          </p>
+        </div>
+      </div>
+
+      {/* Progress bar */}
+      {challenge.type !== 'boolean' && (
+        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-zinc-800/90">
+          <div
+            className={`h-full rounded-full transition-all duration-300 ${
+              isDone ? 'bg-emerald-400' : 'bg-emerald-500'
+            }`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      )}
+
+      {/* Controls by Type */}
+      {!disabled && (
+        <div className="mt-3.5 pt-3 border-t border-zinc-800/70">
+          {/* 1. BOOLEAN */}
+          {challenge.type === 'boolean' && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleBooleanToggle()}
+              className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all cursor-pointer ${
+                isDone
+                  ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
+                  : 'bg-zinc-100 text-zinc-950 hover:bg-white'
+              }`}
+            >
+              {busy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="h-4 w-4 stroke-[2.5]" />
+              )}
+              {isDone ? 'Défi validé ! (cliquer pour annuler)' : 'Marquer comme réussi'}
+            </button>
+          )}
+
+          {/* 2. COUNTER */}
+          {challenge.type === 'counter' && (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(challenge.quick_steps?.length ? challenge.quick_steps : [1, 5, 10, 25]).map((step) => (
+                  <button
+                    key={step}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void triggerLog(step)}
+                    className="flex-1 min-w-[54px] rounded-xl border border-zinc-700/80 bg-zinc-950 px-3 py-2 font-mono-num text-sm font-bold text-emerald-400 hover:border-emerald-500/50 hover:bg-emerald-500/10 active:scale-95 transition-all cursor-pointer"
+                  >
+                    +{step}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  value={customVal}
+                  onChange={(e) => setCustomVal(e.target.value)}
+                  placeholder="Autre quantité..."
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono-num text-xs text-zinc-100 placeholder:font-sans placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={busy || !Number(customVal)}
+                  onClick={() => {
+                    const v = Number(customVal);
+                    if (v > 0) {
+                      setCustomVal('');
+                      void triggerLog(v);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 cursor-pointer shrink-0"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Ajouter
+                </button>
+                {myLastLog && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void onUndo(myLastLog)}
+                    title={`Annuler +${myLastLog.delta_value}`}
+                    className="inline-flex items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-400 hover:border-rose-500/40 hover:text-rose-300 cursor-pointer shrink-0"
+                  >
+                    <Undo2 className="h-3.5 w-3.5" />
+                    -{myLastLog.delta_value}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 3. TIMER (Gainage / Chaise) */}
+          {challenge.type === 'timer' && (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      swRunning ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-600'
+                    }`}
+                  />
+                  <span className="font-mono-num text-2xl font-bold text-zinc-100">
+                    {formatMinutesSeconds(swSeconds)}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleStopwatchToggle}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      swRunning
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                        : 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400'
+                    }`}
+                  >
+                    {swRunning ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}
+                    {swRunning ? 'Pause' : swSeconds > 0 ? 'Reprendre' : 'Chrono'}
+                  </button>
+
+                  {swSeconds > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleStopwatchSave()}
+                        className="inline-flex items-center gap-1 rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 cursor-pointer"
+                      >
+                        <Square className="h-3 w-3 fill-current" />
+                        Valider
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleStopwatchReset}
+                        className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer"
+                        title="Remettre à zéro"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5">
+                  {[30, 60, 120].map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void triggerLog(sec)}
+                      className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 font-mono-num text-xs text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300 cursor-pointer"
+                    >
+                      +{sec < 60 ? `${sec}s` : `${sec / 60}m`}
+                    </button>
+                  ))}
+                </div>
+                {myLastLog && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void onUndo(myLastLog)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-400 hover:border-rose-500/40 hover:text-rose-300 cursor-pointer"
+                  >
+                    <Undo2 className="h-3 w-3" />
+                    Annuler ({formatMinutesSeconds(myLastLog.delta_value)})
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 4. PHOTO PERIODIC */}
+          {challenge.type === 'photo_periodic' && (
+            <div className="space-y-3">
+              {/* Grille des créneaux horaires */}
+              <div className="flex flex-wrap gap-1.5">
+                {Array.from({ length: totalSlots }, (_, idx) => {
+                  const slot = idx + 1;
+                  const filled = filledSlots.has(slot);
+                  const isCurrent = slot === currentPhotoSlot && session.status === 'active';
+                  const isSelected = slot === selectedSlot;
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      onClick={() => setSelectedSlot(slot)}
+                      className={`rounded-lg px-2.5 py-1 font-mono-num text-xs font-semibold border transition-all cursor-pointer ${
+                        filled
+                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                          : isCurrent
+                            ? 'border-amber-500/60 bg-amber-500/15 text-amber-300 animate-pulse'
+                            : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300'
+                      } ${isSelected ? 'ring-2 ring-zinc-300/60' : ''}`}
+                    >
+                      H{slot} {filled ? '✓' : ''}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={photoNote}
+                  onChange={(e) => setPhotoNote(e.target.value)}
+                  placeholder={`Légende pour H${selectedSlot} (optionnel)...`}
+                  className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
+                />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handlePhotoFile(e)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+                  Photo H{selectedSlot}
+                </button>
+              </div>
+              {photoError && <p className="text-xs text-rose-400">{photoError}</p>}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

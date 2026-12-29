@@ -1,0 +1,742 @@
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { generateInviteCode } from '../lib/format';
+import { getSessionElapsedSeconds } from '../lib/stats';
+import type { CompressedImage } from '../lib/imageCompression';
+import type {
+  Challenge,
+  CreateChallengeDraft,
+  CreateSessionInput,
+  Friendship,
+  Profile,
+  ProgressLog,
+  Session,
+  SessionBundle,
+  SessionParticipant,
+} from '../types';
+import { loadDemoDb, saveDemoDb } from './demoStore';
+
+const uid = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+async function resolvePhotoUrls(logs: ProgressLog[]): Promise<ProgressLog[]> {
+  if (!isSupabaseConfigured || !supabase) {
+    return logs.map((l) => ({ ...l, photo_url: l.photo_path || null }));
+  }
+
+  const withPhotos = logs.filter((l) => l.photo_path && !l.photo_path.startsWith('data:') && !l.photo_path.startsWith('http'));
+  if (withPhotos.length === 0) {
+    return logs.map((l) => ({ ...l, photo_url: l.photo_path || null }));
+  }
+
+  const paths = Array.from(new Set(withPhotos.map((l) => l.photo_path!)));
+  const { data } = await supabase.storage.from('challenge-photos').createSignedUrls(paths, 3600);
+  const urlMap = new Map<string, string>();
+  if (data) {
+    for (const item of data) {
+      if (item.path && item.signedUrl) {
+        urlMap.set(item.path, item.signedUrl);
+      }
+    }
+  }
+
+  return logs.map((l) => ({
+    ...l,
+    photo_url: l.photo_path ? urlMap.get(l.photo_path) || l.photo_path : null,
+  }));
+}
+
+export const dataService = {
+  isDemoMode: !isSupabaseConfigured,
+
+  // ======================== AUTH & PROFILE ========================
+  async getCurrentProfile(): Promise<Profile | null> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      if (!db.signedInUserId) return null;
+      return db.profiles.find((p) => p.id === db.signedInUserId) || null;
+    }
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return null;
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .single();
+
+    if (error || !data) {
+      // Si le trigger n'a pas encore exécuté ou profil absent
+      const displayName =
+        (user.user_metadata?.full_name as string) ||
+        (user.user_metadata?.name as string) ||
+        user.email?.split('@')[0] ||
+        'Joueur';
+      const fallbackCode = `RUSH#${Math.floor(1000 + Math.random() * 9000)}`;
+      const { data: inserted } = await supabase
+        .from('profiles')
+        .upsert({
+          id: user.id,
+          display_name: displayName,
+          avatar_url: (user.user_metadata?.avatar_url as string) || null,
+          friend_code: fallbackCode,
+        })
+        .select()
+        .single();
+      return (inserted as Profile) || null;
+    }
+
+    return { ...(data as Profile), email: user.email };
+  },
+
+  async signInWithGoogle(): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      db.signedInUserId = 'demo-user-me';
+      saveDemoDb(db);
+      return;
+    }
+
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/`,
+      },
+    });
+    if (error) throw error;
+  },
+
+  async signOut(): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      db.signedInUserId = null;
+      saveDemoDb(db);
+      return;
+    }
+    await supabase.auth.signOut();
+  },
+
+  async updateProfile(userId: string, displayName: string): Promise<Profile> {
+    const trimmed = displayName.trim();
+    if (!trimmed) throw new Error('Le pseudo ne peut pas être vide.');
+
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const target = db.profiles.find((p) => p.id === userId);
+      if (!target) throw new Error('Profil introuvable.');
+      target.display_name = trimmed;
+      saveDemoDb(db);
+      return target;
+    }
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({ display_name: trimmed })
+      .eq('id', userId)
+      .select()
+      .single();
+    if (error) throw error;
+    return data as Profile;
+  },
+
+  // ======================== FRIENDS ========================
+  async listFriendships(userId: string): Promise<Friendship[]> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const profileMap = new Map(db.profiles.map((p) => [p.id, p]));
+      return db.friendships
+        .filter((f) => f.requester_id === userId || f.addressee_id === userId)
+        .map((f) => {
+          const otherId = f.requester_id === userId ? f.addressee_id : f.requester_id;
+          return { ...f, friend: profileMap.get(otherId) };
+        });
+    }
+
+    const { data, error } = await supabase
+      .from('friendships')
+      .select('*')
+      .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+
+    const rows = (data || []) as Friendship[];
+    const otherIds = Array.from(
+      new Set(rows.map((r) => (r.requester_id === userId ? r.addressee_id : r.requester_id))),
+    );
+    if (otherIds.length === 0) return [];
+
+    const { data: profiles } = await supabase.from('profiles').select('*').in('id', otherIds);
+    const profileMap = new Map(((profiles || []) as Profile[]).map((p) => [p.id, p]));
+
+    return rows.map((r) => ({
+      ...r,
+      friend: profileMap.get(r.requester_id === userId ? r.addressee_id : r.requester_id),
+    }));
+  },
+
+  async sendFriendRequest(userId: string, friendCode: string): Promise<void> {
+    const cleanCode = friendCode.trim().toUpperCase();
+    if (!cleanCode) throw new Error('Entre un code ami valide (ex: LUCAS#1904).');
+
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const target = db.profiles.find((p) => p.friend_code.toUpperCase() === cleanCode);
+      if (!target) throw new Error(`Aucun joueur trouvé avec le code ${cleanCode}.`);
+      if (target.id === userId) throw new Error('Tu ne peux pas t’ajouter toi-même.');
+      const existing = db.friendships.find(
+        (f) =>
+          (f.requester_id === userId && f.addressee_id === target.id) ||
+          (f.requester_id === target.id && f.addressee_id === userId),
+      );
+      if (existing) throw new Error('Cet ami est déjà dans ta liste ou en attente.');
+      db.friendships.unshift({
+        id: uid(),
+        requester_id: userId,
+        addressee_id: target.id,
+        status: 'accepted', // En démo, acceptation directe pour fluidité
+        created_at: new Date().toISOString(),
+      });
+      saveDemoDb(db);
+      return;
+    }
+
+    const { data: found, error: findErr } = await supabase.rpc('find_profile_by_friend_code', {
+      p_code: cleanCode,
+    });
+    if (findErr) throw findErr;
+    const target = Array.isArray(found) ? found[0] : found;
+    if (!target) throw new Error(`Aucun joueur trouvé avec le code ${cleanCode}.`);
+    if (target.id === userId) throw new Error('Tu ne peux pas t’ajouter toi-même.');
+
+    const { error } = await supabase.from('friendships').insert({
+      requester_id: userId,
+      addressee_id: target.id,
+      status: 'pending',
+    });
+    if (error) {
+      if (error.code === '23505') throw new Error('Demande déjà existante avec ce joueur.');
+      throw error;
+    }
+  },
+
+  async sendFriendRequestById(userId: string, targetUserId: string): Promise<void> {
+    if (userId === targetUserId) return;
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const existing = db.friendships.find(
+        (f) =>
+          (f.requester_id === userId && f.addressee_id === targetUserId) ||
+          (f.requester_id === targetUserId && f.addressee_id === userId),
+      );
+      if (existing) return;
+      db.friendships.unshift({
+        id: uid(),
+        requester_id: userId,
+        addressee_id: targetUserId,
+        status: 'accepted',
+        created_at: new Date().toISOString(),
+      });
+      saveDemoDb(db);
+      return;
+    }
+    const { error } = await supabase.from('friendships').insert({
+      requester_id: userId,
+      addressee_id: targetUserId,
+      status: 'pending',
+    });
+    if (error && error.code !== '23505') throw error;
+  },
+
+  async respondFriendRequest(friendshipId: string, accept: boolean): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      if (accept) {
+        const f = db.friendships.find((x) => x.id === friendshipId);
+        if (f) f.status = 'accepted';
+      } else {
+        db.friendships = db.friendships.filter((x) => x.id !== friendshipId);
+      }
+      saveDemoDb(db);
+      return;
+    }
+
+    if (accept) {
+      const { error } = await supabase
+        .from('friendships')
+        .update({ status: 'accepted' })
+        .eq('id', friendshipId);
+      if (error) throw error;
+    } else {
+      const { error } = await supabase.from('friendships').delete().eq('id', friendshipId);
+      if (error) throw error;
+    }
+  },
+
+  async removeFriendship(friendshipId: string): Promise<void> {
+    return this.respondFriendRequest(friendshipId, false);
+  },
+
+  // ======================== SESSIONS ========================
+  async listMySessions(userId: string): Promise<SessionBundle[]> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const profileMap = new Map(db.profiles.map((p) => [p.id, p]));
+      const mySessionIds = new Set(
+        db.participants.filter((p) => p.user_id === userId).map((p) => p.session_id),
+      );
+      const sessions = db.sessions
+        .filter((s) => mySessionIds.has(s.id) || s.host_id === userId)
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+      return sessions.map((session) => ({
+        session,
+        participants: db.participants
+          .filter((p) => p.session_id === session.id)
+          .map((p) => ({ ...p, profile: profileMap.get(p.user_id) })),
+        challenges: db.challenges
+          .filter((c) => c.session_id === session.id)
+          .sort((a, b) => a.sort_order - b.sort_order),
+        logs: db.logs
+          .filter((l) => l.session_id === session.id)
+          .map((l) => ({ ...l, photo_url: l.photo_path || null })),
+      }));
+    }
+
+    const { data: sessionsData, error: sErr } = await supabase
+      .from('sessions')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (sErr) throw sErr;
+
+    const sessions = (sessionsData || []) as Session[];
+    if (sessions.length === 0) return [];
+    const sessionIds = sessions.map((s) => s.id);
+
+    const [partRes, chalRes, logRes] = await Promise.all([
+      supabase.from('session_participants').select('*, profile:profiles(*)').in('session_id', sessionIds),
+      supabase.from('challenges').select('*').in('session_id', sessionIds).order('sort_order', { ascending: true }),
+      supabase.from('progress_logs').select('*').in('session_id', sessionIds).is('deleted_at', null),
+    ]);
+
+    if (partRes.error) throw partRes.error;
+    if (chalRes.error) throw chalRes.error;
+    if (logRes.error) throw logRes.error;
+
+    const allParticipants = (partRes.data || []) as SessionParticipant[];
+    const allChallenges = (chalRes.data || []) as Challenge[];
+    const allLogs = await resolvePhotoUrls((logRes.data || []) as ProgressLog[]);
+
+    return sessions.map((session) => ({
+      session,
+      participants: allParticipants.filter((p) => p.session_id === session.id),
+      challenges: allChallenges.filter((c) => c.session_id === session.id),
+      logs: allLogs.filter((l) => l.session_id === session.id),
+    }));
+  },
+
+  async getSessionBundle(sessionId: string): Promise<SessionBundle | null> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const session = db.sessions.find((s) => s.id === sessionId);
+      if (!session) return null;
+      const profileMap = new Map(db.profiles.map((p) => [p.id, p]));
+      return {
+        session,
+        participants: db.participants
+          .filter((p) => p.session_id === sessionId)
+          .map((p) => ({ ...p, profile: profileMap.get(p.user_id) })),
+        challenges: db.challenges
+          .filter((c) => c.session_id === sessionId)
+          .sort((a, b) => a.sort_order - b.sort_order),
+        logs: db.logs
+          .filter((l) => l.session_id === sessionId)
+          .map((l) => ({ ...l, photo_url: l.photo_path || null })),
+      };
+    }
+
+    const [sessRes, partRes, chalRes, logRes] = await Promise.all([
+      supabase.from('sessions').select('*').eq('id', sessionId).single(),
+      supabase.from('session_participants').select('*, profile:profiles(*)').eq('session_id', sessionId),
+      supabase.from('challenges').select('*').eq('session_id', sessionId).order('sort_order', { ascending: true }),
+      supabase
+        .from('progress_logs')
+        .select('*')
+        .eq('session_id', sessionId)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false }),
+    ]);
+
+    if (sessRes.error || !sessRes.data) return null;
+    const logs = await resolvePhotoUrls((logRes.data || []) as ProgressLog[]);
+
+    return {
+      session: sessRes.data as Session,
+      participants: (partRes.data || []) as SessionParticipant[],
+      challenges: (chalRes.data || []) as Challenge[],
+      logs,
+    };
+  },
+
+  async createSession(hostId: string, input: CreateSessionInput): Promise<Session> {
+    const inviteCode = generateInviteCode();
+    const nowIso = new Date().toISOString();
+
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const session: Session = {
+        id: uid(),
+        host_id: hostId,
+        title: input.title.trim(),
+        description: input.description?.trim() || null,
+        mode: input.mode,
+        status: 'waiting',
+        duration_seconds: input.duration_seconds,
+        started_at: null,
+        paused_at: null,
+        ended_at: null,
+        elapsed_seconds_before_pause: 0,
+        invite_code: inviteCode,
+        is_template: false,
+        created_at: nowIso,
+      };
+      db.sessions.unshift(session);
+
+      const memberIds = Array.from(new Set([hostId, ...input.invited_friend_ids]));
+      for (const memberId of memberIds) {
+        db.participants.push({
+          id: uid(),
+          session_id: session.id,
+          user_id: memberId,
+          team_name:
+            input.mode === 'competitive_teams'
+              ? input.team_assignments?.[memberId] || 'Équipe A'
+              : null,
+          role: memberId === hostId ? 'host' : 'member',
+          joined_at: nowIso,
+        });
+      }
+
+      input.challenges.forEach((c, idx) => {
+        db.challenges.push({
+          id: uid(),
+          session_id: session.id,
+          title: c.title.trim(),
+          category: c.category,
+          scope: c.scope,
+          type: c.type,
+          target_value: c.target_value,
+          unit: c.unit,
+          quick_steps: c.quick_steps,
+          points: c.points,
+          interval_minutes: c.interval_minutes,
+          sort_order: idx,
+          created_at: nowIso,
+        });
+      });
+
+      saveDemoDb(db);
+      return session;
+    }
+
+    const { data: sessionData, error: sErr } = await supabase
+      .from('sessions')
+      .insert({
+        host_id: hostId,
+        title: input.title.trim(),
+        description: input.description?.trim() || null,
+        mode: input.mode,
+        status: 'waiting',
+        duration_seconds: input.duration_seconds,
+        invite_code: inviteCode,
+      })
+      .select()
+      .single();
+    if (sErr) throw sErr;
+    const session = sessionData as Session;
+
+    const memberIds = Array.from(new Set([hostId, ...input.invited_friend_ids]));
+    const participantRows = memberIds.map((memberId) => ({
+      session_id: session.id,
+      user_id: memberId,
+      team_name:
+        input.mode === 'competitive_teams'
+          ? input.team_assignments?.[memberId] || 'Équipe A'
+          : null,
+      role: memberId === hostId ? 'host' : 'member',
+    }));
+    const { error: pErr } = await supabase.from('session_participants').insert(participantRows);
+    if (pErr) throw pErr;
+
+    if (input.challenges.length > 0) {
+      const challengeRows = input.challenges.map((c, idx) => ({
+        session_id: session.id,
+        title: c.title.trim(),
+        category: c.category,
+        scope: c.scope,
+        type: c.type,
+        target_value: c.target_value,
+        unit: c.unit,
+        quick_steps: c.quick_steps,
+        points: c.points,
+        interval_minutes: c.interval_minutes,
+        sort_order: idx,
+      }));
+      const { error: cErr } = await supabase.from('challenges').insert(challengeRows);
+      if (cErr) throw cErr;
+    }
+
+    return session;
+  },
+
+  async joinSessionByCode(userId: string, inviteCode: string, teamName?: string): Promise<string> {
+    const cleanCode = inviteCode.trim().toUpperCase();
+    if (!cleanCode) throw new Error('Saisis un code d’invitation.');
+
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const session = db.sessions.find((s) => s.invite_code.toUpperCase() === cleanCode);
+      if (!session) throw new Error(`Aucune session trouvée avec le code ${cleanCode}.`);
+      const exists = db.participants.some((p) => p.session_id === session.id && p.user_id === userId);
+      if (!exists) {
+        db.participants.push({
+          id: uid(),
+          session_id: session.id,
+          user_id: userId,
+          team_name: session.mode === 'competitive_teams' ? teamName || 'Équipe A' : null,
+          role: 'member',
+          joined_at: new Date().toISOString(),
+        });
+        saveDemoDb(db);
+      }
+      return session.id;
+    }
+
+    const { data, error } = await supabase.rpc('join_session_by_code', {
+      p_invite_code: cleanCode,
+      p_team_name: teamName || null,
+    });
+    if (error) throw error;
+    return String(data);
+  },
+
+  async updateSessionStatus(
+    session: Session,
+    action: 'start' | 'pause' | 'resume' | 'complete',
+  ): Promise<void> {
+    const nowIso = new Date().toISOString();
+    const patch: Partial<Session> = {};
+
+    if (action === 'start') {
+      patch.status = 'active';
+      patch.started_at = nowIso;
+      patch.paused_at = null;
+      patch.elapsed_seconds_before_pause = 0;
+    } else if (action === 'pause') {
+      patch.status = 'paused';
+      patch.paused_at = nowIso;
+      patch.elapsed_seconds_before_pause = getSessionElapsedSeconds(session);
+      patch.started_at = null;
+    } else if (action === 'resume') {
+      patch.status = 'active';
+      patch.started_at = nowIso;
+      patch.paused_at = null;
+    } else if (action === 'complete') {
+      patch.status = 'completed';
+      patch.ended_at = nowIso;
+      patch.elapsed_seconds_before_pause = getSessionElapsedSeconds(session);
+      patch.started_at = null;
+      patch.paused_at = null;
+    }
+
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const target = db.sessions.find((s) => s.id === session.id);
+      if (target) {
+        Object.assign(target, patch);
+        saveDemoDb(db);
+      }
+      return;
+    }
+
+    const { error } = await supabase.from('sessions').update(patch).eq('id', session.id);
+    if (error) throw error;
+  },
+
+  async addChallengeToSession(sessionId: string, draft: CreateChallengeDraft, sortOrder: number): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      db.challenges.push({
+        id: uid(),
+        session_id: sessionId,
+        title: draft.title.trim(),
+        category: draft.category,
+        scope: draft.scope,
+        type: draft.type,
+        target_value: draft.target_value,
+        unit: draft.unit,
+        quick_steps: draft.quick_steps,
+        points: draft.points,
+        interval_minutes: draft.interval_minutes,
+        sort_order: sortOrder,
+        created_at: new Date().toISOString(),
+      });
+      saveDemoDb(db);
+      return;
+    }
+
+    const { error } = await supabase.from('challenges').insert({
+      session_id: sessionId,
+      title: draft.title.trim(),
+      category: draft.category,
+      scope: draft.scope,
+      type: draft.type,
+      target_value: draft.target_value,
+      unit: draft.unit,
+      quick_steps: draft.quick_steps,
+      points: draft.points,
+      interval_minutes: draft.interval_minutes,
+      sort_order: sortOrder,
+    });
+    if (error) throw error;
+  },
+
+  async deleteSession(sessionId: string): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      db.sessions = db.sessions.filter((s) => s.id !== sessionId);
+      db.participants = db.participants.filter((p) => p.session_id !== sessionId);
+      db.challenges = db.challenges.filter((c) => c.session_id !== sessionId);
+      db.logs = db.logs.filter((l) => l.session_id !== sessionId);
+      saveDemoDb(db);
+      return;
+    }
+    const { error } = await supabase.from('sessions').delete().eq('id', sessionId);
+    if (error) throw error;
+  },
+
+  // ======================== PROGRESS LOGS & PHOTOS ========================
+  async addProgressLog(params: {
+    sessionId: string;
+    challengeId: string;
+    userId: string;
+    deltaValue: number;
+    slotIndex?: number | null;
+    note?: string | null;
+    compressedPhoto?: CompressedImage | null;
+  }): Promise<ProgressLog> {
+    let photoPath: string | null = null;
+
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      if (params.compressedPhoto) {
+        photoPath = params.compressedPhoto.dataUrl;
+      }
+      const row: ProgressLog = {
+        id: uid(),
+        session_id: params.sessionId,
+        challenge_id: params.challengeId,
+        user_id: params.userId,
+        delta_value: params.deltaValue,
+        slot_index: params.slotIndex ?? null,
+        note: params.note?.trim() || null,
+        photo_path: photoPath,
+        photo_url: photoPath,
+        created_at: new Date().toISOString(),
+        deleted_at: null,
+      };
+      db.logs.unshift(row);
+      saveDemoDb(db);
+      return row;
+    }
+
+    if (params.compressedPhoto) {
+      const ext = params.compressedPhoto.mimeType === 'image/webp' ? 'webp' : 'jpg';
+      const storagePath = `${params.sessionId}/${params.userId}/${uid()}.${ext}`;
+      const { error: uploadErr } = await supabase.storage
+        .from('challenge-photos')
+        .upload(storagePath, params.compressedPhoto.blob, {
+          contentType: params.compressedPhoto.mimeType,
+          upsert: false,
+        });
+      if (uploadErr) throw uploadErr;
+      photoPath = storagePath;
+    }
+
+    const { data, error } = await supabase
+      .from('progress_logs')
+      .insert({
+        session_id: params.sessionId,
+        challenge_id: params.challengeId,
+        user_id: params.userId,
+        delta_value: params.deltaValue,
+        slot_index: params.slotIndex ?? null,
+        note: params.note?.trim() || null,
+        photo_path: photoPath,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    const [resolved] = await resolvePhotoUrls([data as ProgressLog]);
+    return resolved;
+  },
+
+  async undoProgressLog(logId: string): Promise<void> {
+    const deletedAt = new Date().toISOString();
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const target = db.logs.find((l) => l.id === logId);
+      if (target) {
+        target.deleted_at = deletedAt;
+        saveDemoDb(db);
+      }
+      return;
+    }
+
+    const { error } = await supabase
+      .from('progress_logs')
+      .update({ deleted_at: deletedAt })
+      .eq('id', logId);
+    if (error) throw error;
+  },
+
+  // ======================== REALTIME ========================
+  subscribeSession(sessionId: string, onChange: () => void): () => void {
+    if (!isSupabaseConfigured || !supabase) {
+      const handler = () => onChange();
+      window.addEventListener('rush-defis-demo-update', handler);
+      return () => window.removeEventListener('rush-defis-demo-update', handler);
+    }
+
+    const channel = supabase
+      .channel(`session-live-${sessionId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'sessions', filter: `id=eq.${sessionId}` },
+        onChange,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'session_participants', filter: `session_id=eq.${sessionId}` },
+        onChange,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'challenges', filter: `session_id=eq.${sessionId}` },
+        onChange,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'progress_logs', filter: `session_id=eq.${sessionId}` },
+        onChange,
+      )
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  },
+};
