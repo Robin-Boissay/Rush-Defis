@@ -235,10 +235,14 @@ alter table public.session_participants enable row level security;
 alter table public.challenges enable row level security;
 alter table public.progress_logs enable row level security;
 
--- PROFILES : tout utilisateur connecté peut lire les profils publics (pseudo/avatar) et modifier le sien
+-- PROFILES : tout utilisateur connecté peut lire les profils publics (pseudo/avatar) et créer/modifier le sien
 drop policy if exists "profiles_select_auth" on public.profiles;
 create policy "profiles_select_auth" on public.profiles
   for select to authenticated using (true);
+
+drop policy if exists "profiles_insert_own" on public.profiles;
+create policy "profiles_insert_own" on public.profiles
+  for insert to authenticated with check (id = auth.uid());
 
 drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own" on public.profiles
@@ -337,6 +341,25 @@ drop policy if exists "logs_update_owner_or_host" on public.progress_logs;
 create policy "logs_update_owner_or_host" on public.progress_logs
   for update to authenticated
   using (user_id = auth.uid() or public.is_session_host(session_id));
+
+-- ============================================================================
+-- DROITS SQL EXPLICITES POUR LE RÔLE AUTHENTICATED (sécurisés par RLS)
+-- ============================================================================
+grant usage on schema public to anon, authenticated;
+
+grant select, insert, update, delete on table
+  public.profiles,
+  public.friendships,
+  public.sessions,
+  public.session_participants,
+  public.challenges,
+  public.progress_logs
+to authenticated;
+
+grant execute on function public.is_session_member(uuid) to authenticated;
+grant execute on function public.is_session_host(uuid) to authenticated;
+grant execute on function public.join_session_by_code(text, text) to authenticated;
+grant execute on function public.find_profile_by_friend_code(text) to authenticated;
 
 -- ============================================================================
 -- REALTIME (Synchronisation instantanée)

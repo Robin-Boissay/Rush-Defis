@@ -13,8 +13,10 @@ import {
   computeHourlyActivity,
   computeSessionBadges,
   computeStandings,
-  getChallengeValueForTarget,
+  getChallengePooledValue,
   getCompletionRatio,
+  getEffectiveChallengeTarget,
+  getUserContributionForChallenge,
 } from '../lib/stats';
 import { formatChallengeValue, formatHumanDuration } from '../lib/format';
 import { Avatar } from './Avatar';
@@ -161,17 +163,18 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
           </table>
         </div>
 
-        {/* Matrice Défis individuels */}
-        {bundle.challenges.some((c) => c.scope === 'individual') && (
+        {/* Matrice complète : Qui a fait combien sur chaque défi */}
+        {bundle.challenges.length > 0 && (
           <div className="pt-3 border-t border-zinc-800/80 space-y-2.5">
             <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-              Avancement sur les défis individuels
+              Contributions personnelles sur chaque défi
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-zinc-800 text-zinc-400">
                     <th className="pb-2 pr-3 font-medium">Défi</th>
+                    <th className="pb-2 px-2 font-medium text-right">Total groupe</th>
                     {standings.participants.map((p) => (
                       <th key={p.userId} className="pb-2 px-2 font-medium text-right">
                         {p.profile.display_name.split(' ')[0]}
@@ -180,23 +183,37 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/60">
-                  {bundle.challenges
-                    .filter((c) => c.scope === 'individual')
-                    .map((c) => (
+                  {bundle.challenges.map((c) => {
+                    const groupTotal = getChallengePooledValue(c, bundle.logs);
+                    const effectiveTarget = getEffectiveChallengeTarget(
+                      c,
+                      bundle.session.mode,
+                      bundle.participants.length,
+                    );
+                    const done = getCompletionRatio(groupTotal, effectiveTarget) >= 1;
+                    return (
                       <tr key={c.id}>
                         <td className="py-2.5 pr-3 font-medium text-zinc-200">{c.title}</td>
+                        <td className="py-2.5 px-2 text-right font-mono-num">
+                          <span className={done ? 'text-emerald-400 font-bold' : 'text-zinc-300'}>
+                            {formatChallengeValue(c.type, groupTotal, '')}
+                            {c.type !== 'boolean' && (
+                              <span className="text-zinc-500 font-normal">
+                                /{formatChallengeValue(c.type, effectiveTarget, '')}
+                              </span>
+                            )}
+                          </span>
+                        </td>
                         {standings.participants.map((p) => {
-                          const val = getChallengeValueForTarget(c, bundle.logs, {
-                            userId: p.userId,
-                          });
-                          const pct = Math.round(getCompletionRatio(val, c.target_value) * 100);
+                          const val = getUserContributionForChallenge(c, bundle.logs, p.userId);
+                          const hitBase = val >= c.target_value;
                           return (
                             <td key={p.userId} className="py-2.5 px-2 text-right font-mono-num">
                               <span
                                 className={
-                                  pct >= 100
+                                  hitBase
                                     ? 'text-emerald-400 font-bold'
-                                    : pct > 0
+                                    : val > 0
                                       ? 'text-zinc-200'
                                       : 'text-zinc-600'
                                 }
@@ -207,7 +224,8 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
                           );
                         })}
                       </tr>
-                    ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

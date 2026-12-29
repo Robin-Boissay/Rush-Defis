@@ -4,10 +4,13 @@ import {
   computeHourlyActivity,
   computeSessionBadges,
   computeStandings,
+  getChallengePooledValue,
   getChallengeValueForTarget,
   getCurrentPhotoSlot,
+  getEffectiveChallengeTarget,
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
+  getUserContributionForChallenge,
 } from './stats';
 import type { SessionBundle } from '../types';
 
@@ -201,6 +204,52 @@ describe('RushDéfis stats engine', () => {
     expect(badges.some((b) => b.id === 'mvp' && b.userId === 'u2')).toBe(true);
     expect(badges.some((b) => b.id === 'timer-king' && b.userId === 'u1')).toBe(true);
     expect(badges.some((b) => b.id === 'photographer' && b.userId === 'u1')).toBe(true);
+  });
+
+  it('pools per-person targets in coop mode (e.g. 400 x 2 = 800 split 600/200) while preserving personal stats', () => {
+    const bundle = makeBundle();
+    bundle.session.mode = 'coop';
+    bundle.challenges = [bundle.challenges[0]]; // 400 pompes par personne
+    bundle.logs = [
+      {
+        id: 'coop-1',
+        session_id: 's1',
+        challenge_id: 'c-pompes',
+        user_id: 'u1',
+        delta_value: 600,
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: '2026-12-29T10:30:00Z',
+        deleted_at: null,
+      },
+      {
+        id: 'coop-2',
+        session_id: 's1',
+        challenge_id: 'c-pompes',
+        user_id: 'u2',
+        delta_value: 200,
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: '2026-12-29T11:00:00Z',
+        deleted_at: null,
+      },
+    ];
+
+    const target = getEffectiveChallengeTarget(bundle.challenges[0], 'coop', 2);
+    expect(target).toBe(800);
+    expect(getChallengePooledValue(bundle.challenges[0], bundle.logs)).toBe(800);
+    expect(getUserContributionForChallenge(bundle.challenges[0], bundle.logs, 'u1')).toBe(600);
+    expect(getUserContributionForChallenge(bundle.challenges[0], bundle.logs, 'u2')).toBe(200);
+
+    const standings = computeStandings(bundle);
+    expect(standings.overallCompletionPct).toBe(100);
+    expect(standings.completedChallengesCount).toBe(1);
+    expect(standings.totalChallengeInstances).toBe(1);
+    expect(standings.participants[0].userId).toBe('u1');
+    expect(standings.participants[0].repsTotal).toBe(600);
+    expect(standings.participants[1].repsTotal).toBe(200);
   });
 
   it('aggregates global user stats & friend head-to-head stats', () => {

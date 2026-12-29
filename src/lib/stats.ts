@@ -5,6 +5,7 @@ import type {
   Session,
   SessionBadge,
   SessionBundle,
+  SessionMode,
   SessionParticipant,
 } from '../types';
 import { formatHumanDuration } from './format';
@@ -45,18 +46,38 @@ export function getCurrentPhotoSlot(session: Session, challenge: Challenge, nowM
   return Math.min(totalSlots, Math.floor(elapsed / (intervalMin * 60)) + 1);
 }
 
+/**
+ * En mode coopératif ou équipes, un défi "Par personne" (ex: 400 pompes)
+ * crée un objectif commun multiplié par le nombre de participants du groupe/équipe
+ * (ex: 2 joueurs => 800 pompes partageables 600/200).
+ * En mode compétitif solo, chacun garde son objectif individuel.
+ */
+export function isPooledPerPersonChallenge(challenge: Challenge, mode: SessionMode): boolean {
+  return challenge.scope === 'individual' && mode !== 'competitive_solo';
+}
+
+export function getEffectiveChallengeTarget(
+  challenge: Challenge,
+  mode: SessionMode,
+  groupSize: number,
+): number {
+  if (isPooledPerPersonChallenge(challenge, mode)) {
+    return challenge.target_value * Math.max(1, groupSize);
+  }
+  return challenge.target_value;
+}
+
 export function getChallengeValueForTarget(
   challenge: Challenge,
   logs: ProgressLog[],
-  options?: { userId?: string; teamMemberIds?: Set<string> },
+  options?: { userId?: string; teamMemberIds?: Set<string>; forceUserOnly?: boolean },
 ): number {
   const active = logs.filter((l) => !l.deleted_at && l.challenge_id === challenge.id);
-  const filtered =
-    challenge.scope === 'individual' && options?.userId
-      ? active.filter((l) => l.user_id === options.userId)
-      : options?.teamMemberIds
-        ? active.filter((l) => options.teamMemberIds!.has(l.user_id))
-        : active;
+  const filtered = options?.userId && (options.forceUserOnly || challenge.scope === 'individual')
+    ? active.filter((l) => l.user_id === options.userId)
+    : options?.teamMemberIds
+      ? active.filter((l) => options.teamMemberIds!.has(l.user_id))
+      : active;
 
   if (challenge.type === 'boolean') {
     const sum = filtered.reduce((acc, l) => acc + Number(l.delta_value), 0);
@@ -74,6 +95,42 @@ export function getChallengeValueForTarget(
     0,
     filtered.reduce((acc, l) => acc + Number(l.delta_value), 0),
   );
+}
+
+/** Somme de tous les logs actifs d'un défi (pour tout le groupe ou une équipe). */
+export function getChallengePooledValue(
+  challenge: Challenge,
+  logs: ProgressLog[],
+  teamMemberIds?: Set<string>,
+): number {
+  const active = logs.filter((l) => !l.deleted_at && l.challenge_id === challenge.id);
+  const filtered = teamMemberIds ? active.filter((l) => teamMemberIds.has(l.user_id)) : active;
+
+  if (challenge.type === 'boolean') {
+    const sum = filtered.reduce((acc, l) => acc + Number(l.delta_value), 0);
+    return sum > 0 ? 1 : 0;
+  }
+
+  if (challenge.type === 'photo_periodic') {
+    const slots = new Set(
+      filtered.map((l) => (l.slot_index !== null ? `slot-${l.slot_index}` : l.id)),
+    );
+    return slots.size;
+  }
+
+  return Math.max(
+    0,
+    filtered.reduce((acc, l) => acc + Number(l.delta_value), 0),
+  );
+}
+
+/** Contribution exacte d'un joueur donné sur n'importe quel défi (collectif ou par personne). */
+export function getUserContributionForChallenge(
+  challenge: Challenge,
+  logs: ProgressLog[],
+  userId: string,
+): number {
+  return getChallengeValueForTarget(challenge, logs, { userId, forceUserOnly: true });
 }
 
 export function getCompletionRatio(value: number, target: number): number {
@@ -113,6 +170,7 @@ export function computeStandings(bundle: SessionBundle): {
   const { challenges, participants, session } = bundle;
   const collectiveChallenges = challenges.filter((c) => c.scope === 'collective');
   const individualChallenges = challenges.filter((c) => c.scope === 'individual');
+  const groupSize = Math.max(1, participants.length);
 
   const participantStandings: ParticipantStanding[] = participants.map((p) => {
     const profile: Profile = p.profile || {
@@ -129,14 +187,17 @@ export function computeStandings(bundle: SessionBundle): {
     let completedIndividual = 0;
 
     for (const c of individualChallenges) {
-      const val = getChallengeValueForTarget(c, activeLogs, { userId: p.user_id });
-      const ratio = getCompletionRatio(val, c.target_value);
-      ratioSum += ratio;
-      points += Math.round(ratio * c.points);
-      if (ratio >= 1) completedIndividual += 1;
+      const val = getUserContributionForChallenge(c, activeLogs, p.user_id);
+      const rawRatio = c.target_value > 0 ? Math.max(0, val / c.target_value) : 0;
+      const cappedRatio = Math.min(1, rawRatio);
+      ratioSum += cappedRatio;
+      // En coop/équipes, faire plus que sa part (ex: 600 sur 400/pers) valorise la contribution aux points MVP
+      const pointsRatio = session.mode === 'competitive_solo' ? cappedRatio : rawRatio;
+      points += Math.round(pointsRatio * c.points);
+      if (cappedRatio >= 1) completedIndividual += 1;
     }
 
-    // Contribution aux défis collectifs (valorisation des efforts collectifs)
+    // Contribution aux défis collectifs
     for (const c of collectiveChallenges) {
       const cLogs = activeLogs.filter((l) => l.challenge_id === c.id);
       const userContribution = userLogs
@@ -184,7 +245,7 @@ export function computeStandings(bundle: SessionBundle): {
 
   participantStandings.sort((a, b) => b.points - a.points || b.completionPct - a.completionPct);
 
-  // Calcul par équipe si mode competitive_teams
+  // Calcul par équipe si mode competitive_teams (objectif "par personne" mutualisé par équipe)
   const teamNames = Array.from(
     new Set(participants.map((p) => p.team_name).filter((t): t is string => Boolean(t))),
   );
@@ -192,26 +253,26 @@ export function computeStandings(bundle: SessionBundle): {
   const teams: TeamStanding[] = teamNames.map((teamName) => {
     const members = participantStandings.filter((s) => s.teamName === teamName);
     const memberIds = new Set(members.map((m) => m.userId));
+    const teamSize = Math.max(1, members.length);
     let teamPoints = 0;
     let ratioSum = 0;
     let count = 0;
 
     for (const c of collectiveChallenges) {
-      const val = getChallengeValueForTarget(c, activeLogs, { teamMemberIds: memberIds });
+      const val = getChallengePooledValue(c, activeLogs, memberIds);
       const ratio = getCompletionRatio(val, c.target_value);
       teamPoints += Math.round(ratio * c.points);
       ratioSum += ratio;
       count += 1;
     }
 
-    for (const m of members) {
-      for (const c of individualChallenges) {
-        const val = getChallengeValueForTarget(c, activeLogs, { userId: m.userId });
-        const ratio = getCompletionRatio(val, c.target_value);
-        teamPoints += Math.round(ratio * c.points);
-        ratioSum += ratio;
-        count += 1;
-      }
+    for (const c of individualChallenges) {
+      const val = getChallengePooledValue(c, activeLogs, memberIds);
+      const target = c.target_value * teamSize;
+      const ratio = getCompletionRatio(val, target);
+      teamPoints += Math.round(ratio * c.points * teamSize);
+      ratioSum += ratio;
+      count += 1;
     }
 
     return {
@@ -229,18 +290,30 @@ export function computeStandings(bundle: SessionBundle): {
   let totalInstances = 0;
   let completedInstances = 0;
 
-  for (const c of collectiveChallenges) {
-    const val = getChallengeValueForTarget(c, activeLogs);
-    const ratio = getCompletionRatio(val, c.target_value);
-    totalRatio += ratio;
-    totalInstances += 1;
-    if (ratio >= 1) completedInstances += 1;
-  }
-
-  for (const p of participants) {
-    for (const c of individualChallenges) {
-      const val = getChallengeValueForTarget(c, activeLogs, { userId: p.user_id });
+  if (session.mode === 'competitive_solo') {
+    for (const c of collectiveChallenges) {
+      const val = getChallengePooledValue(c, activeLogs);
       const ratio = getCompletionRatio(val, c.target_value);
+      totalRatio += ratio;
+      totalInstances += 1;
+      if (ratio >= 1) completedInstances += 1;
+    }
+
+    for (const p of participants) {
+      for (const c of individualChallenges) {
+        const val = getUserContributionForChallenge(c, activeLogs, p.user_id);
+        const ratio = getCompletionRatio(val, c.target_value);
+        totalRatio += ratio;
+        totalInstances += 1;
+        if (ratio >= 1) completedInstances += 1;
+      }
+    }
+  } else {
+    // En coop & équipes : chaque défi compte une fois avec objectif mutualisé (ex: 400 × nb joueurs)
+    for (const c of challenges) {
+      const val = getChallengePooledValue(c, activeLogs);
+      const target = getEffectiveChallengeTarget(c, session.mode, groupSize);
+      const ratio = getCompletionRatio(val, target);
       totalRatio += ratio;
       totalInstances += 1;
       if (ratio >= 1) completedInstances += 1;

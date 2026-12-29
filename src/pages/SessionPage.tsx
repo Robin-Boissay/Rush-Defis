@@ -523,6 +523,7 @@ export function SessionPage() {
                 key={c.id}
                 session={session}
                 challenge={c}
+                participants={participants}
                 logs={logs}
                 currentUserId={profile.id}
                 nowMs={nowMs}

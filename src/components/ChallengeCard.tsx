@@ -16,18 +16,22 @@ import {
   Users,
   User,
 } from 'lucide-react';
-import type { Challenge, ProgressLog, Session } from '../types';
+import type { Challenge, ProgressLog, Session, SessionParticipant } from '../types';
 import { formatChallengeValue, formatMinutesSeconds } from '../lib/format';
 import {
-  getChallengeValueForTarget,
+  getChallengePooledValue,
   getCompletionRatio,
   getCurrentPhotoSlot,
+  getEffectiveChallengeTarget,
+  getUserContributionForChallenge,
+  isPooledPerPersonChallenge,
 } from '../lib/stats';
 import { compressPhoto, type CompressedImage } from '../lib/imageCompression';
 
 interface ChallengeCardProps {
   session: Session;
   challenge: Challenge;
+  participants: SessionParticipant[];
   logs: ProgressLog[];
   currentUserId: string;
   nowMs: number;
@@ -52,6 +56,7 @@ const CATEGORY_ICON = {
 export function ChallengeCard({
   session,
   challenge,
+  participants,
   logs,
   currentUserId,
   nowMs,
@@ -94,21 +99,47 @@ export function ChallengeCard({
     return () => clearInterval(id);
   }, [swRunning]);
 
-  const currentVal = getChallengeValueForTarget(challenge, logs, {
-    userId: challenge.scope === 'individual' ? currentUserId : undefined,
-  });
-  const ratio = getCompletionRatio(currentVal, challenge.target_value);
+  // Déterminer le groupe concerné (toute la session en coop, ou l'équipe du joueur en mode équipes)
+  const myParticipant = participants.find((p) => p.user_id === currentUserId);
+  const scopedParticipants =
+    session.mode === 'competitive_teams' && myParticipant?.team_name
+      ? participants.filter((p) => p.team_name === myParticipant.team_name)
+      : participants;
+  const scopedMemberIds =
+    session.mode === 'competitive_teams' && myParticipant?.team_name
+      ? new Set(scopedParticipants.map((p) => p.user_id))
+      : undefined;
+
+  const isPooledPerPerson = isPooledPerPersonChallenge(challenge, session.mode);
+  const effectiveTarget = getEffectiveChallengeTarget(
+    challenge,
+    session.mode,
+    scopedParticipants.length,
+  );
+
+  const currentVal =
+    session.mode === 'competitive_solo' && challenge.scope === 'individual'
+      ? getUserContributionForChallenge(challenge, logs, currentUserId)
+      : getChallengePooledValue(challenge, logs, scopedMemberIds);
+
+  const myPersonalVal = getUserContributionForChallenge(challenge, logs, currentUserId);
+  const ratio = getCompletionRatio(currentVal, effectiveTarget);
   const pct = Math.round(ratio * 100);
   const isDone = ratio >= 1;
 
+  // Contributions par joueur dans le groupe concerné (pour afficher ex: "Toi : 600 · Lucas : 200")
+  const contributions = scopedParticipants
+    .map((p) => ({
+      userId: p.user_id,
+      name: p.user_id === currentUserId ? 'Toi' : p.profile?.display_name.split(' ')[0] || 'Ami',
+      value: getUserContributionForChallenge(challenge, logs, p.user_id),
+    }))
+    .filter((c) => c.value > 0 || c.userId === currentUserId)
+    .sort((a, b) => b.value - a.value);
+
   // Dernier log actif de l'utilisateur sur ce défi (pour Undo rapide)
   const myLastLog = logs
-    .filter(
-      (l) =>
-        !l.deleted_at &&
-        l.challenge_id === challenge.id &&
-        (challenge.scope === 'collective' ? l.user_id === currentUserId : l.user_id === currentUserId),
-    )
+    .filter((l) => !l.deleted_at && l.challenge_id === challenge.id && l.user_id === currentUserId)
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
 
   const CatIcon = CATEGORY_ICON[challenge.category] || CheckCircle2;
@@ -128,7 +159,6 @@ export function ChallengeCard({
     setBusy(true);
     try {
       if (isDone) {
-        // Annule le dernier log de validation de ce défi si c'est le nôtre (ou crée un -1 si besoin)
         const anyValLog = logs
           .filter((l) => !l.deleted_at && l.challenge_id === challenge.id && l.delta_value > 0)
           .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
@@ -194,7 +224,6 @@ export function ChallengeCard({
     }
   };
 
-  // Slots déjà remplis pour photo_periodic
   const filledSlots = new Set(
     logs
       .filter((l) => !l.deleted_at && l.challenge_id === challenge.id && l.slot_index !== null)
@@ -229,12 +258,18 @@ export function ChallengeCard({
                 className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                   challenge.scope === 'collective'
                     ? 'bg-indigo-500/15 text-indigo-300'
-                    : 'bg-zinc-800 text-zinc-300'
+                    : isPooledPerPerson
+                      ? 'bg-emerald-500/15 text-emerald-300'
+                      : 'bg-zinc-800 text-zinc-300'
                 }`}
               >
                 {challenge.scope === 'collective' ? (
                   <>
                     <Users className="h-2.5 w-2.5" /> Collectif
+                  </>
+                ) : isPooledPerPerson ? (
+                  <>
+                    <Users className="h-2.5 w-2.5" /> Par pers. (×{Math.max(1, scopedParticipants.length)})
                   </>
                 ) : (
                   <>
@@ -251,6 +286,11 @@ export function ChallengeCard({
             <h3 className="mt-1 font-display text-base font-bold text-zinc-100 leading-snug">
               {challenge.title}
             </h3>
+            {isPooledPerPerson && challenge.type !== 'boolean' && (
+              <p className="text-[11px] text-zinc-500">
+                Base {formatChallengeValue(challenge.type, challenge.target_value, challenge.unit)}/pers. · Total à partager
+              </p>
+            )}
           </div>
         </div>
 
@@ -261,7 +301,7 @@ export function ChallengeCard({
             {challenge.type !== 'boolean' && (
               <span className="text-zinc-500 font-normal">
                 {' '}
-                / {formatChallengeValue(challenge.type, challenge.target_value, challenge.unit)}
+                / {formatChallengeValue(challenge.type, effectiveTarget, challenge.unit)}
               </span>
             )}
           </p>
@@ -280,6 +320,25 @@ export function ChallengeCard({
             }`}
             style={{ width: `${pct}%` }}
           />
+        </div>
+      )}
+
+      {/* Répartition par joueur (visible dès qu'on partage l'objectif en groupe/équipe) */}
+      {challenge.type !== 'boolean' && session.mode !== 'competitive_solo' && (myPersonalVal > 0 || contributions.some((c) => c.value > 0)) && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {contributions.map((c) => (
+            <span
+              key={c.userId}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-mono-num ${
+                c.userId === currentUserId
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
+                  : 'bg-zinc-950 text-zinc-400 border border-zinc-800'
+              }`}
+            >
+              <span className="font-sans font-medium">{c.name}</span>
+              <span className="font-bold">{formatChallengeValue(challenge.type, c.value, '')}</span>
+            </span>
+          ))}
         </div>
       )}
 
@@ -449,7 +508,6 @@ export function ChallengeCard({
           {/* 4. PHOTO PERIODIC */}
           {challenge.type === 'photo_periodic' && (
             <div className="space-y-3">
-              {/* Grille des créneaux horaires */}
               <div className="flex flex-wrap gap-1.5">
                 {Array.from({ length: totalSlots }, (_, idx) => {
                   const slot = idx + 1;

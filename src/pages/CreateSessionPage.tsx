@@ -507,8 +507,8 @@ export function CreateSessionPage() {
                 onChange={(e) => setNewScope(e.target.value as ChallengeScope)}
                 className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
               >
-                <option value="individual">Par personne</option>
-                <option value="collective">Collectif</option>
+                <option value="individual">Par personne (× nb joueurs)</option>
+                <option value="collective">Collectif (objectif fixe)</option>
               </select>
               <select
                 value={newCategory}
