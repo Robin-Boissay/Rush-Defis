@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Camera, Clock, Filter, History as HistoryIcon, Swords, Trophy, Users } from 'lucide-react';
+import {
+  Bookmark,
+  Camera,
+  Clock,
+  Filter,
+  History as HistoryIcon,
+  Swords,
+  Trophy,
+  Users,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import type { Profile, SessionBundle, SessionMode } from '../types';
 import { computeStandings, getActiveLogs, getSessionElapsedSeconds } from '../lib/stats';
 import { formatHumanDuration, formatShortDate } from '../lib/format';
 import { Avatar } from '../components/Avatar';
+import { SessionTemplateActions } from '../components/SessionTemplateActions';
 
 const MODE_LABELS: Record<SessionMode, string> = {
   coop: 'Coopératif',
@@ -21,6 +31,7 @@ export function HistoryPage() {
   const [loading, setLoading] = useState(true);
   const [modeFilter, setModeFilter] = useState<'all' | SessionMode>('all');
   const [friendFilter, setFriendFilter] = useState<string>('all');
+  const [templatesOnly, setTemplatesOnly] = useState(false);
 
   const load = useCallback(async () => {
     if (!profile) return;
@@ -39,6 +50,14 @@ export function HistoryPage() {
 
   if (!profile) return null;
 
+  const handleTemplateChange = (sessionId: string, isTemplate: boolean) => {
+    setBundles((prev) =>
+      prev.map((b) =>
+        b.session.id === sessionId ? { ...b, session: { ...b.session, is_template: isTemplate } } : b,
+      ),
+    );
+  };
+
   // Liste unique de toutes les personnes avec qui on a joué
   const teammateMap = new Map<string, Profile>();
   for (const b of bundles) {
@@ -49,12 +68,14 @@ export function HistoryPage() {
     }
   }
   const teammates = Array.from(teammateMap.values());
+  const templatesCount = bundles.filter((b) => Boolean(b.session.is_template)).length;
 
   const filtered = bundles.filter((b) => {
     if (modeFilter !== 'all' && b.session.mode !== modeFilter) return false;
     if (friendFilter !== 'all' && !b.participants.some((p) => p.user_id === friendFilter)) {
       return false;
     }
+    if (templatesOnly && !b.session.is_template) return false;
     return true;
   });
 
@@ -98,6 +119,20 @@ export function HistoryPage() {
           ))}
         </select>
 
+        <button
+          type="button"
+          aria-pressed={templatesOnly}
+          onClick={() => setTemplatesOnly((v) => !v)}
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            templatesOnly
+              ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+              : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-amber-500/40 hover:text-amber-300'
+          }`}
+        >
+          <Bookmark className={`h-3.5 w-3.5 ${templatesOnly ? 'fill-current' : ''}`} />
+          Modèles{templatesCount > 0 ? ` (${templatesCount})` : ''}
+        </button>
+
         <span className="ml-auto font-mono-num text-xs text-zinc-500">
           {filtered.length} session{filtered.length > 1 ? 's' : ''}
         </span>
@@ -122,6 +157,7 @@ export function HistoryPage() {
             const photosCount = activeLogs.filter((l) => Boolean(l.photo_path)).length;
             const mvp = standings.participants[0];
             const elapsed = getSessionElapsedSeconds(session);
+            const isHost = session.host_id === profile.id;
 
             return (
               <div
@@ -149,6 +185,12 @@ export function HistoryPage() {
                         )}
                         {MODE_LABELS[session.mode]}
                       </span>
+                      {session.is_template && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2.5 py-0.5 font-semibold text-amber-300">
+                          <Bookmark className="h-3 w-3 fill-current" />
+                          Modèle
+                        </span>
+                      )}
                       <span className="text-zinc-500">
                         {formatShortDate(session.started_at || session.created_at)}
                       </span>
@@ -188,23 +230,38 @@ export function HistoryPage() {
                   </div>
                 </div>
 
-                {/* Participants */}
-                <div className="mt-4 pt-3.5 border-t border-zinc-800/80 flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] uppercase tracking-wider text-zinc-500 mr-1">
-                    Avec :
-                  </span>
-                  {participants.map((p) => (
-                    <div
-                      key={p.id}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-950/70 py-1 pl-1 pr-2.5 text-xs text-zinc-200"
-                    >
-                      <Avatar name={p.profile?.display_name || 'Ami'} src={p.profile?.avatar_url} size="xs" />
-                      <span>{p.profile?.display_name || 'Joueur'}</span>
-                      {p.team_name && (
-                        <span className="text-[10px] text-indigo-300">({p.team_name})</span>
-                      )}
-                    </div>
-                  ))}
+                {/* Participants & actions modèles/relance */}
+                <div className="mt-4 pt-3.5 border-t border-zinc-800/80 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] uppercase tracking-wider text-zinc-500 mr-1">
+                      Avec :
+                    </span>
+                    {participants.map((p) => (
+                      <div
+                        key={p.id}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-950/70 py-1 pl-1 pr-2.5 text-xs text-zinc-200"
+                      >
+                        <Avatar
+                          name={p.profile?.display_name || 'Ami'}
+                          src={p.profile?.avatar_url}
+                          size="xs"
+                        />
+                        <span>{p.profile?.display_name || 'Joueur'}</span>
+                        {p.team_name && (
+                          <span className="text-[10px] text-indigo-300">({p.team_name})</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="shrink-0">
+                    <SessionTemplateActions
+                      session={session}
+                      isHost={isHost}
+                      compact
+                      onTemplateChange={(next) => handleTemplateChange(session.id, next)}
+                    />
+                  </div>
                 </div>
               </div>
             );

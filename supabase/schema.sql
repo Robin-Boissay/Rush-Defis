@@ -98,6 +98,8 @@ create table if not exists public.sessions (
   created_at timestamptz not null default now()
 );
 
+create index if not exists idx_sessions_host_templates on public.sessions (host_id) where is_template = true;
+
 -- 4. SESSION PARTICIPANTS
 create table if not exists public.session_participants (
   id uuid primary key default gen_random_uuid(),

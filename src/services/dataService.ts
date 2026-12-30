@@ -1,6 +1,7 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { generateInviteCode } from '../lib/format';
 import { canLogProgressForSession, getSessionElapsedSeconds } from '../lib/stats';
+import { buildDuplicateSessionInput, type DuplicateSessionOptions } from '../lib/templates';
 import type { CompressedImage } from '../lib/imageCompression';
 import type {
   Challenge,
@@ -20,6 +21,55 @@ const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+function sanitizeChallengeDraft(draft: CreateChallengeDraft) {
+  const title = draft.title.trim();
+  if (!title) {
+    throw new Error('Indique un titre pour ce défi.');
+  }
+  const targetValue = draft.type === 'boolean' ? 1 : Number(draft.target_value);
+  if (!Number.isFinite(targetValue) || targetValue <= 0) {
+    throw new Error('L’objectif du défi doit être supérieur à 0.');
+  }
+  const rawSteps = Array.isArray(draft.quick_steps)
+    ? Array.from(new Set(draft.quick_steps.map(Number).filter((n) => Number.isFinite(n) && n > 0)))
+    : [];
+  const quickSteps =
+    draft.type === 'counter'
+      ? rawSteps.length > 0
+        ? rawSteps
+        : [1, 5, 10, 25]
+      : draft.type === 'timer'
+        ? rawSteps.length > 0
+          ? rawSteps
+          : [30, 60, 120]
+        : [1];
+  const points = Math.max(0, Math.round(Number(draft.points) || 100));
+  const intervalMinutes =
+    draft.type === 'photo_periodic'
+      ? Math.max(5, Math.round(Number(draft.interval_minutes) || 60))
+      : null;
+  const unit =
+    draft.type === 'boolean'
+      ? ''
+      : draft.type === 'timer'
+        ? 'min'
+        : draft.type === 'photo_periodic'
+          ? 'photos'
+          : draft.unit.trim();
+
+  return {
+    title,
+    category: draft.category,
+    scope: draft.scope,
+    type: draft.type,
+    target_value: targetValue,
+    unit,
+    quick_steps: quickSteps,
+    points,
+    interval_minutes: intervalMinutes,
+  };
+}
 
 async function resolvePhotoUrls(logs: ProgressLog[]): Promise<ProgressLog[]> {
   if (!isSupabaseConfigured || !supabase) {
@@ -401,7 +451,7 @@ export const dataService = {
         ended_at: null,
         elapsed_seconds_before_pause: 0,
         invite_code: inviteCode,
-        is_template: false,
+        is_template: Boolean(input.is_template),
         created_at: nowIso,
       };
       db.sessions.unshift(session);
@@ -453,6 +503,7 @@ export const dataService = {
         status: 'waiting',
         duration_seconds: input.duration_seconds,
         invite_code: inviteCode,
+        is_template: Boolean(input.is_template),
       })
       .select()
       .single();
@@ -491,6 +542,95 @@ export const dataService = {
     }
 
     return session;
+  },
+
+  async setSessionTemplate(sessionId: string, isTemplate: boolean): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const target = db.sessions.find((s) => s.id === sessionId);
+      if (target) {
+        target.is_template = isTemplate;
+        saveDemoDb(db);
+      }
+      return;
+    }
+
+    const { error } = await supabase
+      .from('sessions')
+      .update({ is_template: isTemplate })
+      .eq('id', sessionId);
+    if (error) throw error;
+  },
+
+  async listMyTemplates(userId: string): Promise<SessionBundle[]> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const profileMap = new Map(db.profiles.map((p) => [p.id, p]));
+      const sessions = db.sessions
+        .filter((s) => s.host_id === userId && Boolean(s.is_template))
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+      return sessions.map((session) => ({
+        session,
+        participants: db.participants
+          .filter((p) => p.session_id === session.id)
+          .map((p) => ({ ...p, profile: profileMap.get(p.user_id) })),
+        challenges: db.challenges
+          .filter((c) => c.session_id === session.id)
+          .sort((a, b) => a.sort_order - b.sort_order),
+        logs: [],
+      }));
+    }
+
+    const { data: sessionsData, error: sErr } = await supabase
+      .from('sessions')
+      .select('*')
+      .eq('host_id', userId)
+      .eq('is_template', true)
+      .order('created_at', { ascending: false });
+    if (sErr) throw sErr;
+
+    const sessions = (sessionsData || []) as Session[];
+    if (sessions.length === 0) return [];
+    const sessionIds = sessions.map((s) => s.id);
+
+    const [partRes, chalRes] = await Promise.all([
+      supabase
+        .from('session_participants')
+        .select('*, profile:profiles(*)')
+        .in('session_id', sessionIds),
+      supabase
+        .from('challenges')
+        .select('*')
+        .in('session_id', sessionIds)
+        .order('sort_order', { ascending: true }),
+    ]);
+
+    if (partRes.error) throw partRes.error;
+    if (chalRes.error) throw chalRes.error;
+
+    const allParticipants = (partRes.data || []) as SessionParticipant[];
+    const allChallenges = (chalRes.data || []) as Challenge[];
+
+    return sessions.map((session) => ({
+      session,
+      participants: allParticipants.filter((p) => p.session_id === session.id),
+      challenges: allChallenges.filter((c) => c.session_id === session.id),
+      logs: [],
+    }));
+  },
+
+  async duplicateSession(
+    sourceSessionId: string,
+    hostId: string,
+    options?: DuplicateSessionOptions,
+  ): Promise<Session> {
+    const source = await this.getSessionBundle(sourceSessionId);
+    if (!source) {
+      throw new Error('Session source introuvable.');
+    }
+    const input = buildDuplicateSessionInput(source, hostId, options);
+    return this.createSession(hostId, input);
   },
 
   async joinSessionByCode(userId: string, inviteCode: string, teamName?: string): Promise<string> {
@@ -568,20 +708,19 @@ export const dataService = {
   },
 
   async addChallengeToSession(sessionId: string, draft: CreateChallengeDraft, sortOrder: number): Promise<void> {
+    const clean = sanitizeChallengeDraft(draft);
+
     if (!isSupabaseConfigured || !supabase) {
       const db = loadDemoDb();
+      const session = db.sessions.find((s) => s.id === sessionId);
+      if (!session) throw new Error('Session introuvable.');
+      if (session.status === 'completed') {
+        throw new Error('Impossible d’ajouter un défi à une session terminée.');
+      }
       db.challenges.push({
         id: uid(),
         session_id: sessionId,
-        title: draft.title.trim(),
-        category: draft.category,
-        scope: draft.scope,
-        type: draft.type,
-        target_value: draft.target_value,
-        unit: draft.unit,
-        quick_steps: draft.quick_steps,
-        points: draft.points,
-        interval_minutes: draft.interval_minutes,
+        ...clean,
         sort_order: sortOrder,
         created_at: new Date().toISOString(),
       });
@@ -591,44 +730,36 @@ export const dataService = {
 
     const { error } = await supabase.from('challenges').insert({
       session_id: sessionId,
-      title: draft.title.trim(),
-      category: draft.category,
-      scope: draft.scope,
-      type: draft.type,
-      target_value: draft.target_value,
-      unit: draft.unit,
-      quick_steps: draft.quick_steps,
-      points: draft.points,
-      interval_minutes: draft.interval_minutes,
+      ...clean,
       sort_order: sortOrder,
     });
     if (error) throw error;
   },
 
   async updateChallenge(challengeId: string, draft: CreateChallengeDraft): Promise<void> {
-    const patch = {
-      title: draft.title.trim(),
-      category: draft.category,
-      scope: draft.scope,
-      type: draft.type,
-      target_value: draft.target_value,
-      unit: draft.unit,
-      quick_steps: draft.quick_steps,
-      points: draft.points,
-      interval_minutes: draft.interval_minutes,
-    };
+    const patch = sanitizeChallengeDraft(draft);
 
     if (!isSupabaseConfigured || !supabase) {
       const db = loadDemoDb();
       const target = db.challenges.find((c) => c.id === challengeId);
-      if (target) {
-        Object.assign(target, patch);
-        saveDemoDb(db);
+      if (!target) {
+        throw new Error('Défi introuvable.');
       }
+      const session = db.sessions.find((s) => s.id === target.session_id);
+      if (session?.status === 'completed') {
+        throw new Error('Impossible de modifier un défi d’une session terminée.');
+      }
+      Object.assign(target, patch);
+      saveDemoDb(db);
       return;
     }
 
-    const { error } = await supabase.from('challenges').update(patch).eq('id', challengeId);
+    const { error } = await supabase
+      .from('challenges')
+      .update(patch)
+      .eq('id', challengeId)
+      .select('id')
+      .single();
     if (error) throw error;
   },
 

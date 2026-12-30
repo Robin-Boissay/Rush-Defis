@@ -1,18 +1,38 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Suspense, lazy, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Layout } from './components/Layout';
-import { LoginPage } from './pages/LoginPage';
-import { HomePage } from './pages/HomePage';
-import { CreateSessionPage } from './pages/CreateSessionPage';
-import { SessionPage } from './pages/SessionPage';
-import { HistoryPage } from './pages/HistoryPage';
-import { StatsPage } from './pages/StatsPage';
-import { FriendsPage } from './pages/FriendsPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { JoinPage } from './pages/JoinPage';
-import { useEffect } from 'react';
+
+const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
+const CreateSessionPage = lazy(() =>
+  import('./pages/CreateSessionPage').then((m) => ({ default: m.CreateSessionPage })),
+);
+const SessionPage = lazy(() =>
+  import('./pages/SessionPage').then((m) => ({ default: m.SessionPage })),
+);
+const HistoryPage = lazy(() =>
+  import('./pages/HistoryPage').then((m) => ({ default: m.HistoryPage })),
+);
+const StatsPage = lazy(() => import('./pages/StatsPage').then((m) => ({ default: m.StatsPage })));
+const FriendsPage = lazy(() =>
+  import('./pages/FriendsPage').then((m) => ({ default: m.FriendsPage })),
+);
+const ProfilePage = lazy(() =>
+  import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+);
+const JoinPage = lazy(() => import('./pages/JoinPage').then((m) => ({ default: m.JoinPage })));
 
 const PENDING_REDIRECT_KEY = 'rush_defis_pending_redirect';
+
+function PageFallback() {
+  return (
+    <div className="min-h-dvh flex flex-col items-center justify-center gap-3 bg-zinc-950 text-sm text-zinc-400">
+      <div className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-700 border-t-emerald-400" />
+      <span>Chargement en cours...</span>
+    </div>
+  );
+}
 
 function AppRoutes() {
   const { profile, loading } = useAuth();
@@ -34,7 +54,11 @@ function AppRoutes() {
   }
 
   if (!profile) {
-    return <LoginPage />;
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <LoginPage />
+      </Suspense>
+    );
   }
 
   const pendingRedirect = sessionStorage.getItem(PENDING_REDIRECT_KEY);
@@ -44,20 +68,22 @@ function AppRoutes() {
   }
 
   return (
-    <Routes>
-      <Route element={<Layout />}>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/sessions/new" element={<CreateSessionPage />} />
-        <Route path="/sessions/:id" element={<SessionPage />} />
-        <Route path="/join" element={<JoinPage />} />
-        <Route path="/join/:code" element={<JoinPage />} />
-        <Route path="/history" element={<HistoryPage />} />
-        <Route path="/stats" element={<StatsPage />} />
-        <Route path="/friends" element={<FriendsPage />} />
-        <Route path="/profile" element={<ProfilePage />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <Suspense fallback={<PageFallback />}>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/sessions/new" element={<CreateSessionPage />} />
+          <Route path="/sessions/:id" element={<SessionPage />} />
+          <Route path="/join" element={<JoinPage />} />
+          <Route path="/join/:code" element={<JoinPage />} />
+          <Route path="/history" element={<HistoryPage />} />
+          <Route path="/stats" element={<StatsPage />} />
+          <Route path="/friends" element={<FriendsPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   );
 }
 
