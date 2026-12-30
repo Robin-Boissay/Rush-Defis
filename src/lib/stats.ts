@@ -635,7 +635,12 @@ export interface ChallengeTargetPace {
   remainingValue: number;
   remainingSeconds: number;
   ratePerHour: number;
+  perPersonRatePerHour: number | null;
+  perPersonRemainingValue: number | null;
+  status: 'waiting' | 'active' | 'paused';
+  isUnderOneHour: boolean;
   label: string;
+  perPersonLabel: string | null;
 }
 
 export function computeChallengeTargetPace(params: {
@@ -644,29 +649,67 @@ export function computeChallengeTargetPace(params: {
   effectiveTarget: number;
   remainingSeconds: number;
   sessionStatus: Session['status'];
+  groupSize?: number;
 }): ChallengeTargetPace | null {
-  const { challenge, currentValue, effectiveTarget, remainingSeconds, sessionStatus } = params;
+  const { challenge, currentValue, effectiveTarget, remainingSeconds, sessionStatus, groupSize } =
+    params;
   if (sessionStatus === 'completed' || challenge.type === 'boolean') return null;
-  if (remainingSeconds <= 0) return null;
+  if (!Number.isFinite(remainingSeconds) || remainingSeconds <= 0) return null;
+  if (!Number.isFinite(effectiveTarget) || effectiveTarget <= 0) return null;
 
-  const remainingValue = Math.max(0, effectiveTarget - currentValue);
+  const safeCurrent = Number.isFinite(currentValue) ? Math.max(0, currentValue) : 0;
+  const remainingValue = Math.max(0, effectiveTarget - safeCurrent);
   if (remainingValue <= 0) return null;
 
   const remainingHours = remainingSeconds / 3600;
-  const ratePerHour = Math.ceil(remainingValue / remainingHours);
+  const isUnderOneHour = remainingSeconds < 3600;
+  const normalizedGroupSize =
+    typeof groupSize === 'number' && Number.isFinite(groupSize) && groupSize > 1
+      ? Math.floor(groupSize)
+      : 1;
+  const hasPerPersonSplit =
+    normalizedGroupSize > 1 && (challenge.type === 'counter' || challenge.type === 'timer');
 
-  if (remainingSeconds >= 3600) {
+  const ratePerHour =
+    challenge.type === 'photo_periodic'
+      ? Math.max(0.1, Math.ceil((remainingValue / remainingHours) * 10) / 10)
+      : Math.ceil(remainingValue / remainingHours);
+
+  const perPersonRatePerHour = hasPerPersonSplit
+    ? Math.ceil(remainingValue / (remainingHours * normalizedGroupSize))
+    : null;
+  const perPersonRemainingValue = hasPerPersonSplit
+    ? Math.ceil(remainingValue / normalizedGroupSize)
+    : null;
+
+  const unitSuffix = challenge.unit ? ` ${challenge.unit}` : '';
+
+  if (!isUnderOneHour) {
     const hours = Math.floor(remainingSeconds / 3600);
     const mins = Math.floor((remainingSeconds % 3600) / 60);
     const timeStr = mins >= 5 ? `${hours}h${String(mins).padStart(2, '0')}` : `${hours}h`;
+    const prefix =
+      sessionStatus === 'waiting'
+        ? `Prévu sur ${timeStr}`
+        : sessionStatus === 'paused'
+          ? `En pause (${timeStr})`
+          : `Il reste ${timeStr}`;
+    const suffix = sessionStatus === 'waiting' ? 'conseillé' : 'pour finir';
 
     if (challenge.type === 'counter') {
-      const unitSuffix = challenge.unit ? ` ${challenge.unit}` : '';
       return {
         remainingValue,
         remainingSeconds,
         ratePerHour,
-        label: `Il reste ${timeStr} → ${ratePerHour}${unitSuffix}/h pour finir`,
+        perPersonRatePerHour,
+        perPersonRemainingValue,
+        status: sessionStatus,
+        isUnderOneHour: false,
+        label: `${prefix} → ${ratePerHour}${unitSuffix}/h ${suffix}`,
+        perPersonLabel:
+          perPersonRatePerHour !== null
+            ? `soit ~${perPersonRatePerHour}${unitSuffix}/h par pers.`
+            : null,
       };
     }
 
@@ -675,51 +718,102 @@ export function computeChallengeTargetPace(params: {
         remainingValue,
         remainingSeconds,
         ratePerHour,
-        label: `Il reste ${timeStr} → ${formatHumanDuration(ratePerHour)}/h pour finir`,
+        perPersonRatePerHour,
+        perPersonRemainingValue,
+        status: sessionStatus,
+        isUnderOneHour: false,
+        label: `${prefix} → ${formatHumanDuration(ratePerHour)}/h ${suffix}`,
+        perPersonLabel:
+          perPersonRatePerHour !== null
+            ? `soit ~${formatHumanDuration(perPersonRatePerHour)}/h par pers.`
+            : null,
       };
     }
 
     // photo_periodic
-    const photosPerHour = Math.max(0.5, Math.ceil((remainingValue / remainingHours) * 10) / 10);
-    const unitLabel = photosPerHour > 1 ? 'photos' : 'photo';
+    const unitLabel = ratePerHour > 1 ? 'photos' : 'photo';
     return {
       remainingValue,
       remainingSeconds,
-      ratePerHour: photosPerHour,
-      label: `Il reste ${timeStr} → ${photosPerHour} ${unitLabel}/h pour finir`,
+      ratePerHour,
+      perPersonRatePerHour: null,
+      perPersonRemainingValue: null,
+      status: sessionStatus,
+      isUnderOneHour: false,
+      label: `${prefix} → ${ratePerHour} ${unitLabel}/h ${suffix}`,
+      perPersonLabel: null,
     };
   }
 
   // Moins d'une heure restante : afficher le reste concret plutôt qu'un taux horaire gonflé
   const mins = Math.max(1, Math.ceil(remainingSeconds / 60));
   const timeStr = `${mins} min`;
+  const prefix =
+    sessionStatus === 'waiting'
+      ? `Prévu sur ${timeStr}`
+      : sessionStatus === 'paused'
+        ? `En pause (${timeStr})`
+        : `Il reste ${timeStr}`;
 
   if (challenge.type === 'counter') {
     const remRounded = Math.ceil(remainingValue);
-    const unitSuffix = challenge.unit ? ` ${challenge.unit}` : '';
+    const tail =
+      sessionStatus === 'waiting'
+        ? `${remRounded}${unitSuffix} à faire`
+        : `encore ${remRounded}${unitSuffix} pour finir`;
     return {
       remainingValue,
       remainingSeconds,
       ratePerHour,
-      label: `Il reste ${timeStr} → encore ${remRounded}${unitSuffix} pour finir`,
+      perPersonRatePerHour,
+      perPersonRemainingValue,
+      status: sessionStatus,
+      isUnderOneHour: true,
+      label: `${prefix} → ${tail}`,
+      perPersonLabel:
+        perPersonRemainingValue !== null
+          ? `soit ~${perPersonRemainingValue}${unitSuffix}/pers.`
+          : null,
     };
   }
 
   if (challenge.type === 'timer') {
+    const tail =
+      sessionStatus === 'waiting'
+        ? `${formatHumanDuration(remainingValue)} à tenir`
+        : `encore ${formatHumanDuration(remainingValue)} à tenir`;
     return {
       remainingValue,
       remainingSeconds,
       ratePerHour,
-      label: `Il reste ${timeStr} → encore ${formatHumanDuration(remainingValue)} à tenir`,
+      perPersonRatePerHour,
+      perPersonRemainingValue,
+      status: sessionStatus,
+      isUnderOneHour: true,
+      label: `${prefix} → ${tail}`,
+      perPersonLabel:
+        perPersonRemainingValue !== null
+          ? `soit ~${formatHumanDuration(perPersonRemainingValue)}/pers.`
+          : null,
     };
   }
 
   const remRounded = Math.ceil(remainingValue);
+  const photoPlural = remRounded > 1 ? 's' : '';
+  const tail =
+    sessionStatus === 'waiting'
+      ? `${remRounded} photo${photoPlural} à prendre`
+      : `encore ${remRounded} photo${photoPlural}`;
   return {
     remainingValue,
     remainingSeconds,
     ratePerHour,
-    label: `Il reste ${timeStr} → encore ${remRounded} photo${remRounded > 1 ? 's' : ''}`,
+    perPersonRatePerHour: null,
+    perPersonRemainingValue: null,
+    status: sessionStatus,
+    isUnderOneHour: true,
+    label: `${prefix} → ${tail}`,
+    perPersonLabel: null,
   };
 }
 
