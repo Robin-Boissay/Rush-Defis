@@ -934,3 +934,156 @@ export function sortChallengesByCompletion(
     ordered: [...active, ...completed],
   };
 }
+
+export interface SessionGlobalPace {
+  status: 'waiting' | 'completed' | 'ahead' | 'on_track' | 'behind';
+  timePct: number;
+  completionPct: number;
+  deltaPct: number;
+  label: string;
+}
+
+/**
+ * Compare l'avancement global des défis au pourcentage de temps écoulé
+ * afin d'indiquer si le groupe est en avance, dans le rythme ou en retard.
+ */
+export function computeSessionGlobalPace(
+  session: Session,
+  overallCompletionPct: number,
+  nowMs = Date.now(),
+): SessionGlobalPace {
+  const safeCompletion = Math.max(0, Math.min(100, Math.round(overallCompletionPct)));
+  if (session.status === 'waiting') {
+    return {
+      status: 'waiting',
+      timePct: 0,
+      completionPct: safeCompletion,
+      deltaPct: 0,
+      label: 'Prêt au départ',
+    };
+  }
+  const elapsed = getSessionElapsedSeconds(session, nowMs);
+  const timePct = Math.min(100, Math.round((elapsed / Math.max(1, session.duration_seconds)) * 100));
+  const deltaPct = safeCompletion - timePct;
+
+  if (session.status === 'completed' || safeCompletion >= 100) {
+    return {
+      status: 'completed',
+      timePct,
+      completionPct: safeCompletion,
+      deltaPct,
+      label: safeCompletion >= 100 ? 'Objectif 100 % atteint !' : `Terminé à ${safeCompletion}%`,
+    };
+  }
+
+  if (deltaPct >= 5) {
+    return {
+      status: 'ahead',
+      timePct,
+      completionPct: safeCompletion,
+      deltaPct,
+      label: `En avance (+${deltaPct}%)`,
+    };
+  }
+
+  if (deltaPct <= -5) {
+    return {
+      status: 'behind',
+      timePct,
+      completionPct: safeCompletion,
+      deltaPct,
+      label: `En retard (${deltaPct}%)`,
+    };
+  }
+
+  return {
+    status: 'on_track',
+    timePct,
+    completionPct: safeCompletion,
+    deltaPct,
+    label: 'Dans le rythme',
+  };
+}
+
+export interface NextPhotoSlotCountdown {
+  challenge: Challenge;
+  currentSlot: number;
+  nextSlot: number | null;
+  currentSlotFilled: boolean;
+  secondsUntilNextSlot: number | null;
+  allSlotsFilled: boolean;
+}
+
+/**
+ * Calcule l'état du créneau photo courant et le temps restant avant le prochain créneau
+ * (en ignorant toujours les logs soft-deleted).
+ */
+export function getNextPhotoSlotCountdown(
+  session: Session,
+  challenge: Challenge,
+  logs: ProgressLog[],
+  nowMs = Date.now(),
+): NextPhotoSlotCountdown | null {
+  if (challenge.type !== 'photo_periodic') return null;
+
+  const totalSlots = Math.max(1, Math.round(challenge.target_value));
+  const intervalSeconds = Math.max(60, (challenge.interval_minutes || 60) * 60);
+  const currentSlot = getCurrentPhotoSlot(session, challenge, nowMs);
+  const activeChallengeLogs = getActiveLogs(logs).filter((l) => l.challenge_id === challenge.id);
+  const filledSlots = new Set(
+    activeChallengeLogs
+      .map((l) => l.slot_index)
+      .filter((s): s is number => typeof s === 'number' && s >= 1 && s <= totalSlots),
+  );
+
+  const allSlotsFilled = filledSlots.size >= totalSlots;
+  const currentSlotFilled = filledSlots.has(currentSlot);
+
+  if (allSlotsFilled || session.status === 'completed') {
+    return {
+      challenge,
+      currentSlot,
+      nextSlot: null,
+      currentSlotFilled,
+      secondsUntilNextSlot: null,
+      allSlotsFilled,
+    };
+  }
+
+  if (session.status === 'waiting') {
+    return {
+      challenge,
+      currentSlot: 1,
+      nextSlot: 1,
+      currentSlotFilled: false,
+      secondsUntilNextSlot: 0,
+      allSlotsFilled: false,
+    };
+  }
+
+  const nextSlot = currentSlot < totalSlots ? currentSlot + 1 : null;
+  if (nextSlot === null) {
+    return {
+      challenge,
+      currentSlot,
+      nextSlot: null,
+      currentSlotFilled,
+      secondsUntilNextSlot: null,
+      allSlotsFilled,
+    };
+  }
+
+  const elapsed = getSessionElapsedSeconds(session, nowMs);
+  const nextSlotStartsAt = (nextSlot - 1) * intervalSeconds;
+  const secondsUntilNextSlot = Math.max(0, nextSlotStartsAt - elapsed);
+
+  return {
+    challenge,
+    currentSlot,
+    nextSlot,
+    currentSlotFilled,
+    secondsUntilNextSlot,
+    allSlotsFilled: false,
+  };
+}
+

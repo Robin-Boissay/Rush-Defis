@@ -905,6 +905,43 @@ export const dataService = {
     }
   },
 
+  async updateSessionDetails(
+    session: Session,
+    updates: { title: string; description?: string | null; duration_seconds: number },
+  ): Promise<void> {
+    const cleanTitle = updates.title.trim();
+    if (!cleanTitle) {
+      throw new Error('Le titre de la session ne peut pas être vide.');
+    }
+    const cleanDescription = updates.description?.trim() || null;
+    const durationSeconds = Math.round(Number(updates.duration_seconds));
+    if (!Number.isFinite(durationSeconds) || durationSeconds < 60) {
+      throw new Error('La durée de la session doit être d’au moins 1 minute.');
+    }
+    const elapsed = getSessionElapsedSeconds(session);
+    if (session.status !== 'waiting' && durationSeconds < elapsed) {
+      throw new Error('La durée ne peut pas être inférieure au temps déjà écoulé.');
+    }
+
+    const patch = {
+      title: cleanTitle,
+      description: cleanDescription,
+      duration_seconds: durationSeconds,
+    };
+
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const target = db.sessions.find((s) => s.id === session.id);
+      if (!target) throw new Error('Session introuvable.');
+      Object.assign(target, patch);
+      saveDemoDb(db);
+      return;
+    }
+
+    const { error } = await supabase.from('sessions').update(patch).eq('id', session.id);
+    if (error) throw error;
+  },
+
   async deleteSession(sessionId: string): Promise<void> {
     if (!isSupabaseConfigured || !supabase) {
       const db = loadDemoDb();
