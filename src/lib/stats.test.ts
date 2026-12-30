@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canLogProgressForSession,
   computeChallengeTargetPace,
   computeGlobalStats,
   computeHourlyActivity,
@@ -373,5 +374,12 @@ describe('RushDéfis stats engine', () => {
         bundles: [bundle],
       }),
     ).toBeNull();
+  });
+
+  it('blocks progress logging before session start (waiting) and after completion', () => {
+    expect(canLogProgressForSession({ status: 'waiting' })).toBe(false);
+    expect(canLogProgressForSession({ status: 'active' })).toBe(true);
+    expect(canLogProgressForSession({ status: 'paused' })).toBe(true);
+    expect(canLogProgressForSession({ status: 'completed' })).toBe(false);
   });
 });

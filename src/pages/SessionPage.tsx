@@ -13,6 +13,7 @@ import {
   Download,
   EyeOff,
   Flag,
+  Lock,
   Pause,
   Play,
   Plus,
@@ -34,6 +35,7 @@ import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import type { Challenge, CreateChallengeDraft, ProgressLog, SessionBundle } from '../types';
 import {
+  canLogProgressForSession,
   computeStandings,
   detectPersonalRecord,
   getActiveLogs,
@@ -334,7 +336,9 @@ export function SessionPage() {
 
   const { session, participants, challenges, logs } = bundle;
   const isHost = session.host_id === profile.id;
+  const isWaiting = session.status === 'waiting';
   const isCompleted = session.status === 'completed';
+  const canLogProgress = canLogProgressForSession(session);
   const elapsed = getSessionElapsedSeconds(session, nowMs);
   const remaining = getSessionRemainingSeconds(session, nowMs);
   const isTimeUp = session.status === 'active' && remaining === 0;
@@ -367,6 +371,10 @@ export function SessionPage() {
     note?: string | null;
     compressedPhoto?: CompressedImage | null;
   }) => {
+    if (!canLogProgress) {
+      showToast('Lance la session avant de remplir les défis !');
+      return;
+    }
     const wasChallengeDone = computeChallengeRatioForViewer(bundle, params.challenge, profile.id) >= 1;
     const wasSessionDone =
       standings.totalChallengeInstances > 0 &&
@@ -1038,6 +1046,27 @@ export function SessionPage() {
             </div>
           )}
 
+          {isWaiting && !manageMode && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2.5 text-xs text-indigo-200">
+              <div className="flex items-center gap-2">
+                <Lock className="h-3.5 w-3.5 shrink-0 text-indigo-300" />
+                <span>
+                  La session n’est pas encore lancée — les défis se débloqueront dès le top départ.
+                </span>
+              </div>
+              {isHost && (
+                <button
+                  type="button"
+                  onClick={() => void handleStatusChange('start')}
+                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
+                >
+                  <Play className="h-3 w-3 fill-current" />
+                  Lancer
+                </button>
+              )}
+            </div>
+          )}
+
           {filteredChallenges.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-8 text-center">
               <p className="text-sm text-zinc-300">
@@ -1066,7 +1095,7 @@ export function SessionPage() {
                   logs={logs}
                   currentUserId={profile.id}
                   nowMs={nowMs}
-                  disabled={isCompleted}
+                  disabled={!canLogProgress}
                   manageMode={manageMode}
                   canMoveUp={idx > 0}
                   canMoveDown={idx < filteredChallenges.length - 1}
@@ -1192,7 +1221,7 @@ export function SessionPage() {
               const ch = challengeMap.get(log.challenge_id);
               const player = participants.find((p) => p.user_id === log.user_id)?.profile;
               const playerName = getParticipantName(participants, log.user_id);
-              const canUndo = !isCompleted && (log.user_id === profile.id || isHost);
+              const canUndo = canLogProgress && (log.user_id === profile.id || isHost);
 
               return (
                 <div

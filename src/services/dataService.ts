@@ -1,6 +1,6 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { generateInviteCode } from '../lib/format';
-import { getSessionElapsedSeconds } from '../lib/stats';
+import { canLogProgressForSession, getSessionElapsedSeconds } from '../lib/stats';
 import type { CompressedImage } from '../lib/imageCompression';
 import type {
   Challenge,
@@ -802,6 +802,10 @@ export const dataService = {
 
     if (!isSupabaseConfigured || !supabase) {
       const db = loadDemoDb();
+      const session = db.sessions.find((s) => s.id === params.sessionId);
+      if (!session || !canLogProgressForSession(session)) {
+        throw new Error('La session doit être lancée pour enregistrer une progression.');
+      }
       if (params.compressedPhoto) {
         photoPath = params.compressedPhoto.dataUrl;
       }
@@ -821,6 +825,15 @@ export const dataService = {
       db.logs.unshift(row);
       saveDemoDb(db);
       return row;
+    }
+
+    const { data: sessRow, error: sessErr } = await supabase
+      .from('sessions')
+      .select('status')
+      .eq('id', params.sessionId)
+      .single();
+    if (sessErr || !sessRow || !canLogProgressForSession(sessRow as Pick<Session, 'status'>)) {
+      throw new Error('La session doit être lancée pour enregistrer une progression.');
     }
 
     if (params.compressedPhoto) {
