@@ -107,6 +107,7 @@ export interface CreateSessionInput {
   invited_friend_ids: string[];
   team_assignments?: Record<string, string>; // user_id -> team_name
   challenges: CreateChallengeDraft[];
+  is_template?: boolean;
 }
 
 export interface SessionBadge {

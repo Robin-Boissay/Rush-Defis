@@ -1,6 +1,7 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { generateInviteCode } from '../lib/format';
 import { canLogProgressForSession, getSessionElapsedSeconds } from '../lib/stats';
+import { buildDuplicateSessionInput, type DuplicateSessionOptions } from '../lib/templates';
 import type { CompressedImage } from '../lib/imageCompression';
 import type {
   Challenge,
@@ -401,7 +402,7 @@ export const dataService = {
         ended_at: null,
         elapsed_seconds_before_pause: 0,
         invite_code: inviteCode,
-        is_template: false,
+        is_template: Boolean(input.is_template),
         created_at: nowIso,
       };
       db.sessions.unshift(session);
@@ -453,6 +454,7 @@ export const dataService = {
         status: 'waiting',
         duration_seconds: input.duration_seconds,
         invite_code: inviteCode,
+        is_template: Boolean(input.is_template),
       })
       .select()
       .single();
@@ -491,6 +493,95 @@ export const dataService = {
     }
 
     return session;
+  },
+
+  async setSessionTemplate(sessionId: string, isTemplate: boolean): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const target = db.sessions.find((s) => s.id === sessionId);
+      if (target) {
+        target.is_template = isTemplate;
+        saveDemoDb(db);
+      }
+      return;
+    }
+
+    const { error } = await supabase
+      .from('sessions')
+      .update({ is_template: isTemplate })
+      .eq('id', sessionId);
+    if (error) throw error;
+  },
+
+  async listMyTemplates(userId: string): Promise<SessionBundle[]> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const profileMap = new Map(db.profiles.map((p) => [p.id, p]));
+      const sessions = db.sessions
+        .filter((s) => s.host_id === userId && Boolean(s.is_template))
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+      return sessions.map((session) => ({
+        session,
+        participants: db.participants
+          .filter((p) => p.session_id === session.id)
+          .map((p) => ({ ...p, profile: profileMap.get(p.user_id) })),
+        challenges: db.challenges
+          .filter((c) => c.session_id === session.id)
+          .sort((a, b) => a.sort_order - b.sort_order),
+        logs: [],
+      }));
+    }
+
+    const { data: sessionsData, error: sErr } = await supabase
+      .from('sessions')
+      .select('*')
+      .eq('host_id', userId)
+      .eq('is_template', true)
+      .order('created_at', { ascending: false });
+    if (sErr) throw sErr;
+
+    const sessions = (sessionsData || []) as Session[];
+    if (sessions.length === 0) return [];
+    const sessionIds = sessions.map((s) => s.id);
+
+    const [partRes, chalRes] = await Promise.all([
+      supabase
+        .from('session_participants')
+        .select('*, profile:profiles(*)')
+        .in('session_id', sessionIds),
+      supabase
+        .from('challenges')
+        .select('*')
+        .in('session_id', sessionIds)
+        .order('sort_order', { ascending: true }),
+    ]);
+
+    if (partRes.error) throw partRes.error;
+    if (chalRes.error) throw chalRes.error;
+
+    const allParticipants = (partRes.data || []) as SessionParticipant[];
+    const allChallenges = (chalRes.data || []) as Challenge[];
+
+    return sessions.map((session) => ({
+      session,
+      participants: allParticipants.filter((p) => p.session_id === session.id),
+      challenges: allChallenges.filter((c) => c.session_id === session.id),
+      logs: [],
+    }));
+  },
+
+  async duplicateSession(
+    sourceSessionId: string,
+    hostId: string,
+    options?: DuplicateSessionOptions,
+  ): Promise<Session> {
+    const source = await this.getSessionBundle(sourceSessionId);
+    if (!source) {
+      throw new Error('Session source introuvable.');
+    }
+    const input = buildDuplicateSessionInput(source, hostId, options);
+    return this.createSession(hostId, input);
   },
 
   async joinSessionByCode(userId: string, inviteCode: string, teamName?: string): Promise<string> {

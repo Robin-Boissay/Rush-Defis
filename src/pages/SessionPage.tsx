@@ -77,6 +77,7 @@ import { CelebrationOverlay, type CelebrationEvent } from '../components/Celebra
 import { InviteModal } from '../components/InviteModal';
 import { SessionLobby } from '../components/SessionLobby';
 import { SessionRecapCharts } from '../components/SessionRecapCharts';
+import { SessionTemplateActions } from '../components/SessionTemplateActions';
 
 type TabKey = 'challenges' | 'leaderboard' | 'feed' | 'photos' | 'recap';
 type CategoryFilter = 'all' | 'sport' | 'gaming' | 'fun' | 'other';
@@ -795,6 +796,16 @@ export function SessionPage() {
             )}
           </div>
         )}
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 pt-3">
+          <span className="text-[11px] font-medium text-zinc-500">Réutilisation :</span>
+          <SessionTemplateActions
+            session={session}
+            isHost={isHost}
+            onTemplateChange={() => void loadBundle()}
+            onNotify={showToast}
+          />
+        </div>
       </section>
 
       {/* Lobby / Salle d'attente quand la session est en statut waiting */}

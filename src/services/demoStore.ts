@@ -164,7 +164,7 @@ function buildInitialDemoDb(): DemoDatabase {
       ended_at: s2End,
       elapsed_seconds_before_pause: 0,
       invite_code: 'RUSH-AUT1',
-      is_template: false,
+      is_template: true,
       created_at: new Date(now - 12 * d - h).toISOString(),
     },
     {
@@ -432,7 +432,14 @@ export function loadDemoDb(): DemoDatabase {
       saveDemoDb(seeded);
       return seeded;
     }
-    return JSON.parse(raw) as DemoDatabase;
+    const parsed = JSON.parse(raw) as DemoDatabase;
+    if (Array.isArray(parsed.sessions)) {
+      parsed.sessions = parsed.sessions.map((s) => ({
+        ...s,
+        is_template: Boolean(s.is_template),
+      }));
+    }
+    return parsed;
   } catch {
     const seeded = buildInitialDemoDb();
     saveDemoDb(seeded);
