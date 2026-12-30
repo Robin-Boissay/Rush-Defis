@@ -20,6 +20,7 @@ import {
 } from '../lib/stats';
 import { formatChallengeValue, formatHumanDuration } from '../lib/format';
 import { Avatar } from './Avatar';
+import { ShareCardButton } from './ShareCardButton';
 
 const BADGE_ICONS = {
   crown: Crown,
@@ -41,6 +42,21 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
 
   return (
     <div className="space-y-6">
+      {/* Carte bilan partageable (PNG) */}
+      <section className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-zinc-900/80 to-indigo-500/10 p-4 sm:p-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1">
+            <h3 className="font-display text-base font-bold text-zinc-100">
+              Carte bilan &amp; mosaïque photo
+            </h3>
+            <p className="text-xs text-zinc-400">
+              Exporte le récapitulatif complet (score, podium, trophées et clichés) en image PNG prête à partager.
+            </p>
+          </div>
+          <ShareCardButton bundle={bundle} />
+        </div>
+      </section>
+
       {/* Trophées / Badges de la session */}
       {badges.length > 0 && (
         <section className="space-y-3">
