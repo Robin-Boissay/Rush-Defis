@@ -151,6 +151,20 @@ create index if not exists idx_progress_logs_session on public.progress_logs(ses
 create index if not exists idx_progress_logs_challenge on public.progress_logs(challenge_id);
 create index if not exists idx_progress_logs_user on public.progress_logs(user_id);
 
+-- 7. PROGRESS LOG REACTIONS (Encouragements temps réel sur le Fil Live)
+create table if not exists public.progress_log_reactions (
+  id uuid primary key default gen_random_uuid(),
+  session_id uuid not null references public.sessions(id) on delete cascade,
+  log_id uuid not null references public.progress_logs(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  emoji text not null check (emoji in ('🔥', '💪', '👏', '🏆', '😂')),
+  created_at timestamptz not null default now(),
+  unique (log_id, user_id, emoji)
+);
+
+create index if not exists idx_progress_log_reactions_session on public.progress_log_reactions(session_id);
+create index if not exists idx_progress_log_reactions_log on public.progress_log_reactions(log_id);
+
 -- ============================================================================
 -- FONCTIONS HELPER (SECURITY DEFINER pour éviter toute récursion RLS)
 -- ============================================================================
@@ -236,6 +250,7 @@ alter table public.sessions enable row level security;
 alter table public.session_participants enable row level security;
 alter table public.challenges enable row level security;
 alter table public.progress_logs enable row level security;
+alter table public.progress_log_reactions enable row level security;
 
 -- PROFILES : tout utilisateur connecté peut lire les profils publics (pseudo/avatar) et créer/modifier le sien
 drop policy if exists "profiles_select_auth" on public.profiles;
@@ -348,6 +363,25 @@ create policy "logs_update_owner_or_host" on public.progress_logs
   for update to authenticated
   using (user_id = auth.uid() or public.is_session_host(session_id));
 
+-- PROGRESS LOG REACTIONS
+drop policy if exists "reactions_select_member" on public.progress_log_reactions;
+create policy "reactions_select_member" on public.progress_log_reactions
+  for select to authenticated
+  using (public.is_session_member(session_id) or public.is_session_host(session_id));
+
+drop policy if exists "reactions_insert_member" on public.progress_log_reactions;
+create policy "reactions_insert_member" on public.progress_log_reactions
+  for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and (public.is_session_member(session_id) or public.is_session_host(session_id))
+  );
+
+drop policy if exists "reactions_delete_owner_or_host" on public.progress_log_reactions;
+create policy "reactions_delete_owner_or_host" on public.progress_log_reactions
+  for delete to authenticated
+  using (user_id = auth.uid() or public.is_session_host(session_id));
+
 -- ============================================================================
 -- DROITS SQL EXPLICITES POUR LE RÔLE AUTHENTICATED (sécurisés par RLS)
 -- ============================================================================
@@ -359,7 +393,8 @@ grant select, insert, update, delete on table
   public.sessions,
   public.session_participants,
   public.challenges,
-  public.progress_logs
+  public.progress_logs,
+  public.progress_log_reactions
 to authenticated;
 
 grant execute on function public.is_session_member(uuid) to authenticated;
@@ -391,6 +426,12 @@ end $$;
 do $$
 begin
   alter publication supabase_realtime add table public.progress_logs;
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.progress_log_reactions;
 exception when duplicate_object then null;
 end $$;
 
