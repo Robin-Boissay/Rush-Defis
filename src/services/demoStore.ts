@@ -17,7 +17,7 @@ export interface DemoDatabase {
   participants: SessionParticipant[];
   challenges: Challenge[];
   logs: ProgressLog[];
-  reactions: ProgressLogReaction[];
+  reactions?: ProgressLogReaction[];
 }
 
 const STORAGE_KEY = 'rush_defis_demo_db_v1';
