@@ -10,7 +10,6 @@ import {
   Camera,
   CheckCircle2,
   Clock,
-  Download,
   EyeOff,
   Flag,
   Lock,
@@ -68,12 +67,15 @@ import {
 } from '../lib/alerts';
 import { clearSessionStopwatches, hasAnyRunningStopwatch } from '../lib/stopwatch';
 import { useWakeLock } from '../lib/wakeLock';
+import { sortPhotosChronologically } from '../lib/photoTimeline';
 import { Avatar } from '../components/Avatar';
 import { ChallengeCard } from '../components/ChallengeCard';
 import { ChallengeFormModal } from '../components/ChallengeFormModal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { CelebrationOverlay, type CelebrationEvent } from '../components/CelebrationOverlay';
 import { InviteModal } from '../components/InviteModal';
+import { PhotoGalleryTab } from '../components/PhotoGalleryTab';
+import { PhotoLightboxModal } from '../components/PhotoLightboxModal';
 import { SessionLobby } from '../components/SessionLobby';
 import { SessionRecapCharts } from '../components/SessionRecapCharts';
 import { SessionTemplateBookmarkButton } from '../components/SessionTemplateActions';
@@ -114,6 +116,7 @@ export function SessionPage() {
   // Modales, célébrations & toasts
   const [inviteOpen, setInviteOpen] = useState(false);
   const [lightboxLog, setLightboxLog] = useState<ProgressLog | null>(null);
+  const [lightboxAutoplay, setLightboxAutoplay] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{
     title: string;
     description: string;
@@ -1381,53 +1384,25 @@ export function SessionPage() {
 
       {/* TAB 4: PHOTO GALLERY */}
       {!isWaiting && activeTab === 'photos' && (
-        <div>
-          {photoLogs.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-zinc-800 p-10 text-center">
-              <Camera className="mx-auto h-8 w-8 text-zinc-600" />
-              <p className="mt-2 text-sm text-zinc-300">Aucune photo souvenir pour le moment</p>
-              <p className="mt-1 text-xs text-zinc-500">
-                Ajoute des photos depuis la carte « 1 photo / heure » dans l’onglet Défis.
-              </p>
-            </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {[...photoLogs]
-                .sort((a, b) => (a.slot_index || 0) - (b.slot_index || 0))
-                .map((log) => {
-                  const author = getParticipantName(participants, log.user_id);
-                  return (
-                    <div
-                      key={log.id}
-                      onClick={() => setLightboxLog(log)}
-                      className="group overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 cursor-pointer hover:border-emerald-500/40 transition-all"
-                    >
-                      <div className="relative aspect-[4/3] overflow-hidden bg-zinc-950">
-                        <img
-                          src={log.photo_url || log.photo_path || ''}
-                          alt={log.note || 'Photo défi'}
-                          className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                        {log.slot_index && (
-                          <span className="absolute left-3 top-3 rounded-lg bg-zinc-950/80 px-2 py-1 font-mono-num text-xs font-bold text-emerald-400 backdrop-blur-sm">
-                            Heure {log.slot_index}
-                          </span>
-                        )}
-                      </div>
-                      <div className="p-3.5">
-                        <p className="text-sm font-medium text-zinc-100 truncate">
-                          {log.note || `Souvenir H${log.slot_index || ''}`}
-                        </p>
-                        <p className="mt-0.5 text-xs text-zinc-500">
-                          Par {author} · {formatRelativeTime(log.created_at)}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          )}
-        </div>
+        <PhotoGalleryTab
+          session={session}
+          challenges={challenges}
+          participants={participants}
+          photoLogs={photoLogs}
+          nowMs={nowMs}
+          canLogProgress={canLogProgress}
+          onOpenLightbox={(log, autoplay = false) => {
+            setLightboxAutoplay(autoplay);
+            setLightboxLog(log);
+          }}
+          onGoToPhotoChallenge={(challengeTitle) => {
+            setActiveTab('challenges');
+            setFilterScope('all');
+            setFilterCategory('all');
+            setHideCompleted(false);
+            setSearchQuery(challengeTitle);
+          }}
+        />
       )}
 
       {/* TAB 5: RECAP & CHARTS */}
@@ -1450,52 +1425,22 @@ export function SessionPage() {
         </div>
       )}
 
-      {/* Lightbox Photo Modal */}
-      {lightboxLog && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
-          onClick={() => setLightboxLog(null)}
-        >
-          <div
-            className="relative max-w-3xl w-full overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img
-              src={lightboxLog.photo_url || lightboxLog.photo_path || ''}
-              alt={lightboxLog.note || 'Photo souvenir'}
-              className="max-h-[75vh] w-full object-contain bg-black"
-            />
-            <div className="flex items-center justify-between gap-4 p-4 border-t border-zinc-800">
-              <div>
-                <p className="text-sm font-semibold text-zinc-100">
-                  {lightboxLog.note || `Photo H${lightboxLog.slot_index || ''}`}
-                </p>
-                <p className="text-xs text-zinc-400">
-                  Postée par {getParticipantName(participants, lightboxLog.user_id)} ·{' '}
-                  {formatRelativeTime(lightboxLog.created_at)}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <a
-                  href={lightboxLog.photo_url || lightboxLog.photo_path || '#'}
-                  download={`rushdefis-h${lightboxLog.slot_index || 'photo'}.webp`}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-800 px-3 py-2 text-xs font-semibold text-zinc-100 hover:bg-zinc-700"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Télécharger
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setLightboxLog(null)}
-                  className="rounded-xl p-2 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Lightbox Photo & Timelapse Modal */}
+      <PhotoLightboxModal
+        photos={sortPhotosChronologically(photoLogs)}
+        currentPhotoId={lightboxLog?.id ?? null}
+        autoplay={lightboxAutoplay}
+        participants={participants}
+        currentUserId={profile.id}
+        isHost={isHost}
+        canDelete={canLogProgress}
+        onSelectPhoto={(log) => setLightboxLog(log)}
+        onClose={() => {
+          setLightboxAutoplay(false);
+          setLightboxLog(null);
+        }}
+        onDeletePhoto={handleUndo}
+      />
 
       {/* Modale complète de création / modification de défi */}
       {challengeModalOpen && (
