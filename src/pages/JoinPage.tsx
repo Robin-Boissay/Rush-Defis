@@ -1,12 +1,20 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowRight, Loader2, Users } from 'lucide-react';
+import { ArrowRight, ClipboardPaste, Loader2, Sparkles, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
+import { parseInviteCode } from '../lib/inviteCode';
+
+const QUICK_TEAMS = ['Équipe A', 'Équipe B', 'Équipe C'];
+const DEMO_CODES = [
+  { code: 'RUSH-10H0', label: 'Marathon 10h (Live)' },
+  { code: 'RUSH-AUT1', label: 'Édition Automne' },
+  { code: 'RUSH-CLSH', label: 'Clash Équipes 6h' },
+];
 
 export function JoinPage() {
   const { code } = useParams<{ code: string }>();
-  const { profile } = useAuth();
+  const { profile, isDemoMode } = useAuth();
   const navigate = useNavigate();
   const [inviteCode, setInviteCode] = useState(code || '');
   const [teamName, setTeamName] = useState('');
@@ -26,15 +34,36 @@ export function JoinPage() {
     }
   }, [code, profile, navigate]);
 
+  const parsedCode = parseInviteCode(inviteCode);
+  const showDetectedHint =
+    Boolean(parsedCode) && parsedCode !== inviteCode.trim().toUpperCase();
+  const canPaste =
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.clipboard) &&
+    typeof navigator.clipboard.readText === 'function';
+
+  const handlePaste = async () => {
+    if (!canPaste) return;
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) {
+        setInviteCode(text.trim());
+        setError(null);
+      }
+    } catch {
+      // Permission presse-papiers refusée
+    }
+  };
+
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profile || !inviteCode.trim()) return;
+    if (!profile || !parsedCode) return;
     setBusy(true);
     setError(null);
     try {
       const sessionId = await dataService.joinSessionByCode(
         profile.id,
-        inviteCode,
+        parsedCode,
         teamName.trim() || undefined,
       );
       navigate(`/sessions/${sessionId}`, { replace: true });
@@ -45,38 +74,80 @@ export function JoinPage() {
   };
 
   return (
-    <div className="mx-auto max-w-md py-8">
+    <div className="mx-auto max-w-md py-6 space-y-4">
       <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6">
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
           <Users className="h-5 w-5" />
         </div>
         <h1 className="mt-4 font-display text-xl font-bold text-zinc-100">Rejoindre une session</h1>
-        <p className="mt-1 text-sm text-zinc-400">Entre le code partagé par ton ami (ex: RUSH-10H0).</p>
+        <p className="mt-1 text-sm text-zinc-400">
+          Colle le code (ex : <span className="font-mono-num text-zinc-200">RUSH-10H0</span>) ou le
+          lien complet partagé par ton ami.
+        </p>
 
         <form onSubmit={(e) => void handleJoin(e)} className="mt-5 space-y-4">
           <div>
-            <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400">
-              Code de session
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400">
+                Code ou lien d’invitation
+              </label>
+              {canPaste && (
+                <button
+                  type="button"
+                  onClick={() => void handlePaste()}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                >
+                  <ClipboardPaste className="h-3.5 w-3.5" />
+                  Coller
+                </button>
+              )}
+            </div>
             <input
               type="text"
               value={inviteCode}
-              onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-              placeholder="RUSH-XXXX"
-              className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-3 font-mono-num text-lg uppercase tracking-widest text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+              onChange={(e) => {
+                setInviteCode(e.target.value);
+                setError(null);
+              }}
+              placeholder="RUSH-XXXX ou lien https://..."
+              className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-3 font-mono-num text-base tracking-wider text-zinc-100 placeholder:font-sans placeholder:tracking-normal placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
             />
+            {showDetectedHint && (
+              <p className="mt-1.5 text-xs text-emerald-400">
+                Code détecté : <strong className="font-mono-num">{parsedCode}</strong>
+              </p>
+            )}
           </div>
 
-          <div>
+          <div className="space-y-2">
             <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400">
               Équipe (optionnel, si mode équipes)
             </label>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_TEAMS.map((team) => {
+                const selected = teamName === team;
+                return (
+                  <button
+                    key={team}
+                    type="button"
+                    onClick={() => setTeamName(selected ? '' : team)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      selected
+                        ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-300'
+                        : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {team}
+                  </button>
+                );
+              })}
+            </div>
             <input
               type="text"
               value={teamName}
               onChange={(e) => setTeamName(e.target.value)}
-              placeholder="Ex : Équipe A"
-              className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+              placeholder="Ou un nom d’équipe personnalisé..."
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
             />
           </div>
 
@@ -88,7 +159,7 @@ export function JoinPage() {
 
           <button
             type="submit"
-            disabled={busy || !inviteCode.trim()}
+            disabled={busy || !parsedCode}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
@@ -96,6 +167,31 @@ export function JoinPage() {
           </button>
         </form>
       </div>
+
+      {isDemoMode && (
+        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/45 p-4 space-y-2.5">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
+            <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+            Codes disponibles en Mode Démo
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {DEMO_CODES.map((item) => (
+              <button
+                key={item.code}
+                type="button"
+                onClick={() => {
+                  setInviteCode(item.code);
+                  setError(null);
+                }}
+                className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-left hover:border-emerald-500/40 cursor-pointer"
+              >
+                <p className="font-mono-num text-xs font-bold text-emerald-400">{item.code}</p>
+                <p className="text-[10px] text-zinc-500">{item.label}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
