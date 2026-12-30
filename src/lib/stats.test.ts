@@ -6,12 +6,14 @@ import {
   computeGlobalStats,
   computeHourlyActivity,
   computeSessionBadges,
+  computeSessionGlobalPace,
   computeStandings,
   detectPersonalRecord,
   getChallengePooledValue,
   getChallengeValueForTarget,
   getCurrentPhotoSlot,
   getEffectiveChallengeTarget,
+  getNextPhotoSlotCountdown,
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
   getUserContributionForChallenge,
@@ -634,4 +636,63 @@ describe('RushDéfis stats engine', () => {
     });
     expect(computeChallengeRatioForViewer(bundle, pompes, 'u1')).toBe(1);
   });
+
+  it('computes global session pace (ahead, on_track, behind, waiting, completed)', () => {
+    const bundle = makeBundle();
+    // 5h elapsed out of 10h -> 50% time elapsed
+    const halfTimeMs = new Date('2026-12-29T15:00:00Z').getTime();
+
+    const ahead = computeSessionGlobalPace(bundle.session, 62, halfTimeMs);
+    expect(ahead.status).toBe('ahead');
+    expect(ahead.deltaPct).toBe(12);
+    expect(ahead.label).toBe('En avance (+12%)');
+
+    const onTrack = computeSessionGlobalPace(bundle.session, 52, halfTimeMs);
+    expect(onTrack.status).toBe('on_track');
+    expect(onTrack.label).toBe('Dans le rythme');
+
+    const behind = computeSessionGlobalPace(bundle.session, 38, halfTimeMs);
+    expect(behind.status).toBe('behind');
+    expect(behind.deltaPct).toBe(-12);
+    expect(behind.label).toBe('En retard (-12%)');
+
+    const done = computeSessionGlobalPace(bundle.session, 100, halfTimeMs);
+    expect(done.status).toBe('completed');
+    expect(done.label).toBe('Objectif 100 % atteint !');
+
+    const waiting = computeSessionGlobalPace({ ...bundle.session, status: 'waiting' }, 0, halfTimeMs);
+    expect(waiting.status).toBe('waiting');
+  });
+
+  it('computes next photo slot countdown while ignoring soft-deleted photo logs', () => {
+    const bundle = makeBundle();
+    const photoCh = bundle.challenges[2]; // 10 slots, 60 min each
+    // 1h40 elapsed -> current slot is H2 (60..120m), next slot is H3 in 20 min (1200s)
+    const nowMs = new Date('2026-12-29T11:40:00Z').getTime();
+
+    // Add a soft-deleted H2 log that must be ignored
+    bundle.logs.push({
+      id: 'l-photo-deleted',
+      session_id: 's1',
+      challenge_id: photoCh.id,
+      user_id: 'u1',
+      delta_value: 1,
+      slot_index: 2,
+      note: null,
+      photo_path: 's1/u1/h2.webp',
+      created_at: '2026-12-29T11:10:00Z',
+      deleted_at: '2026-12-29T11:11:00Z',
+    });
+
+    const cd = getNextPhotoSlotCountdown(bundle.session, photoCh, bundle.logs, nowMs);
+    expect(cd).not.toBeNull();
+    expect(cd?.currentSlot).toBe(2);
+    expect(cd?.currentSlotFilled).toBe(false);
+    expect(cd?.nextSlot).toBe(3);
+    expect(cd?.secondsUntilNextSlot).toBe(20 * 60);
+
+    // Non-photo challenge returns null
+    expect(getNextPhotoSlotCountdown(bundle.session, bundle.challenges[0], bundle.logs, nowMs)).toBeNull();
+  });
 });
+

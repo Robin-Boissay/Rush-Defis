@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, Flame, History, Plus, User, Users, Zap } from 'lucide-react';
+import { BarChart3, Flame, History, Plus, User, Users, WifiOff, Zap } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { usePwa } from '../context/pwaContextStore';
 import { dataService } from '../services/dataService';
 import { Avatar } from './Avatar';
 
@@ -15,6 +16,7 @@ const NAV_ITEMS = [
 
 export function Layout() {
   const { profile, isDemoMode } = useAuth();
+  const { isOnline } = usePwa();
   const navigate = useNavigate();
   const location = useLocation();
   const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
@@ -126,6 +128,21 @@ export function Layout() {
             )}
           </div>
         </div>
+
+        {!isOnline && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="border-t border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-center text-xs font-medium text-amber-200"
+          >
+            <span className="inline-flex items-center justify-center gap-1.5">
+              <WifiOff className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+              {isDemoMode
+                ? 'Hors ligne — Mode Démo local toujours opérationnel.'
+                : 'Connexion perdue — reconnexion en cours dès le retour du réseau.'}
+            </span>
+          </div>
+        )}
       </header>
 
       {/* Main Content */}

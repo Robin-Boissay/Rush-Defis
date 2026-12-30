@@ -1,19 +1,24 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   Bookmark,
   BookmarkX,
+  BookOpen,
   Camera,
   CheckSquare,
   Clock,
   Hash,
+  Pencil,
   Plus,
   RotateCcw,
   Sparkles,
   Swords,
   Timer,
   Trash2,
+  TrendingUp,
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -21,6 +26,7 @@ import { dataService } from '../services/dataService';
 import { SESSION_PRESETS } from '../lib/presets';
 import { formatHumanDuration } from '../lib/format';
 import { sessionBundleToDraft } from '../lib/templates';
+import { computeBuilderWorkloadSummary } from '../lib/challengeLibrary';
 import type {
   ChallengeScope,
   ChallengeType,
@@ -30,6 +36,8 @@ import type {
   SessionMode,
 } from '../types';
 import { Avatar } from '../components/Avatar';
+import { ChallengeFormModal } from '../components/ChallengeFormModal';
+import { ChallengeLibraryModal } from '../components/ChallengeLibraryModal';
 
 const DURATION_CHIPS = [
   { label: '3h', hours: 3 },
@@ -57,6 +65,7 @@ export function CreateSessionPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const fromSessionId = searchParams.get('from');
+  const inviteFriendId = searchParams.get('invite');
 
   const [title, setTitle] = useState('Marathon 10h — Entre amis');
   const [description, setDescription] = useState('');
@@ -67,6 +76,10 @@ export function CreateSessionPage() {
     () => SESSION_PRESETS[0].challenges.map((c) => ({ ...c })),
   );
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
+
+  // Modales bibliothèque & édition de défi
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
 
   // Modèles personnalisés & pré-remplissage (?from=)
   const [customTemplates, setCustomTemplates] = useState<SessionBundle[]>([]);
@@ -110,11 +123,12 @@ export function CreateSessionPage() {
         setFriends(accepted);
         setCustomTemplates(templatesList);
 
+        const acceptedIds = new Set(
+          accepted.map((f) => f.friend?.id).filter((id): id is string => Boolean(id)),
+        );
+
         if (fromSessionId) {
           if (sourceBundle) {
-            const acceptedIds = new Set(
-              accepted.map((f) => f.friend?.id).filter((id): id is string => Boolean(id)),
-            );
             const draft = sessionBundleToDraft(sourceBundle, profile.id, acceptedIds);
             setTitle(draft.title);
             setDescription(draft.description);
@@ -128,6 +142,10 @@ export function CreateSessionPage() {
           } else {
             setPrefillError('Session source introuvable — formulaire par défaut chargé.');
           }
+        } else if (inviteFriendId && acceptedIds.has(inviteFriendId)) {
+          setSelectedFriendIds((prev) =>
+            prev.includes(inviteFriendId) ? prev : [...prev, inviteFriendId],
+          );
         }
       })
       .catch(() => {
@@ -143,7 +161,7 @@ export function CreateSessionPage() {
     return () => {
       active = false;
     };
-  }, [profile, fromSessionId]);
+  }, [profile, fromSessionId, inviteFriendId]);
 
   const applyPreset = (presetId: string) => {
     const preset = SESSION_PRESETS.find((p) => p.id === presetId);
@@ -245,6 +263,17 @@ export function CreateSessionPage() {
     setChallenges((prev) => prev.filter((_, idx) => idx !== index));
   };
 
+  const moveChallenge = (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= challenges.length) return;
+    setChallenges((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(targetIdx, 0, moved);
+      return next;
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
@@ -292,6 +321,7 @@ export function CreateSessionPage() {
   );
 
   return (
+    <>
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6 pb-8">
       <div className="flex items-center gap-3">
         <button
@@ -613,12 +643,63 @@ export function CreateSessionPage() {
 
       {/* Liste des défis */}
       <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-zinc-100">
-            Liste des défis ({challenges.length})
-          </h2>
-          <span className="text-xs text-zinc-500">Collectifs & individuels</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-100">
+              Liste des défis ({challenges.length})
+            </h2>
+            <p className="text-xs text-zinc-500">
+              Réorganise, ajuste les objectifs ou pioche dans la bibliothèque.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLibraryOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            Bibliothèque d’idées
+          </button>
         </div>
+
+        {/* Aperçu de la charge & du rythme conseillé */}
+        {challenges.length > 0 && (() => {
+          const durationSec = Math.max(60, hours * 3600 + minutes * 60);
+          const summary = computeBuilderWorkloadSummary({
+            challenges,
+            durationSeconds: durationSec,
+            participantsCount: selectedFriendIds.length + 1,
+            mode,
+          });
+          return (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-zinc-800 bg-zinc-950/75 px-3.5 py-2.5 text-[11px] text-zinc-400">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-200">
+                <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+                Charge estimée :
+              </span>
+              {summary.repsPerHourPerPerson > 0 && (
+                <span>
+                  ~<strong className="font-mono-num text-emerald-300">{summary.repsPerHourPerPerson}</strong> reps/h par pers.
+                </span>
+              )}
+              {summary.timerMinutesPerPerson > 0 && (
+                <span>
+                  <strong className="font-mono-num text-sky-300">{summary.timerMinutesPerPerson} min</strong> chrono/pers.
+                </span>
+              )}
+              {summary.totalPhotos > 0 && (
+                <span>
+                  <strong className="font-mono-num text-amber-300">{summary.totalPhotos}</strong> photos
+                </span>
+              )}
+              {mode !== 'coop' && (
+                <span className="ml-auto font-mono-num text-amber-300 font-semibold">
+                  {summary.totalPoints} pts en jeu
+                </span>
+              )}
+            </div>
+          );
+        })()}
 
         <div className="space-y-2">
           {challenges.map((c, idx) => {
@@ -626,7 +707,7 @@ export function CreateSessionPage() {
             return (
               <div
                 key={`${c.title}-${idx}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/75 px-3.5 py-2.5"
+                className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950/75 px-3.5 py-2.5"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800 text-emerald-400 shrink-0">
@@ -660,14 +741,46 @@ export function CreateSessionPage() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => removeChallenge(idx)}
-                  className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400 cursor-pointer"
-                  title="Supprimer ce défi"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => moveChallenge(idx, -1)}
+                    className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-25 cursor-pointer"
+                    title="Monter"
+                    aria-label={`Monter ${c.title}`}
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === challenges.length - 1}
+                    onClick={() => moveChallenge(idx, 1)}
+                    className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-25 cursor-pointer"
+                    title="Descendre"
+                    aria-label={`Descendre ${c.title}`}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingIndex(idx)}
+                    className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-emerald-300 cursor-pointer"
+                    title="Modifier ce défi"
+                    aria-label={`Modifier ${c.title}`}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeChallenge(idx)}
+                    className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400 cursor-pointer"
+                    title="Supprimer ce défi"
+                    aria-label={`Supprimer ${c.title}`}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             );
           })}
@@ -832,5 +945,31 @@ export function CreateSessionPage() {
         </button>
       </div>
     </form>
+
+      <ChallengeLibraryModal
+        open={libraryOpen}
+        durationSeconds={Math.max(60, hours * 3600 + minutes * 60)}
+        existingTitles={challenges.map((c) => c.title)}
+        onAdd={(draft) => setChallenges((prev) => [...prev, draft])}
+        onClose={() => setLibraryOpen(false)}
+      />
+
+      {editingIndex !== null && challenges[editingIndex] && (
+        <ChallengeFormModal
+          key={`edit-draft-${editingIndex}`}
+          open={editingIndex !== null}
+          mode={mode}
+          sessionDurationSeconds={Math.max(60, hours * 3600 + minutes * 60)}
+          initialChallenge={challenges[editingIndex]}
+          onClose={() => setEditingIndex(null)}
+          onSubmit={async (updatedDraft) => {
+            setChallenges((prev) =>
+              prev.map((item, idx) => (idx === editingIndex ? updatedDraft : item)),
+            );
+            setEditingIndex(null);
+          }}
+        />
+      )}
+    </>
   );
 }
