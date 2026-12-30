@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  ArrowUpDown,
   Bookmark,
   Camera,
   Clock,
   Filter,
   History as HistoryIcon,
+  Search,
   Swords,
   Trophy,
   Users,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import type { Profile, SessionBundle, SessionMode } from '../types';
 import { computeStandings, getActiveLogs, getSessionElapsedSeconds } from '../lib/stats';
+import { filterAndSortHistory, type HistorySortKey } from '../lib/recapExport';
 import { formatHumanDuration, formatShortDate } from '../lib/format';
 import { Avatar } from '../components/Avatar';
 import { SessionTemplateActions } from '../components/SessionTemplateActions';
@@ -29,9 +33,11 @@ export function HistoryPage() {
   const navigate = useNavigate();
   const [bundles, setBundles] = useState<SessionBundle[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
   const [modeFilter, setModeFilter] = useState<'all' | SessionMode>('all');
   const [friendFilter, setFriendFilter] = useState<string>('all');
   const [templatesOnly, setTemplatesOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<HistorySortKey>('newest');
 
   const load = useCallback(async () => {
     if (!profile) return;
@@ -70,14 +76,43 @@ export function HistoryPage() {
   const teammates = Array.from(teammateMap.values());
   const templatesCount = bundles.filter((b) => Boolean(b.session.is_template)).length;
 
-  const filtered = bundles.filter((b) => {
-    if (modeFilter !== 'all' && b.session.mode !== modeFilter) return false;
-    if (friendFilter !== 'all' && !b.participants.some((p) => p.user_id === friendFilter)) {
-      return false;
-    }
-    if (templatesOnly && !b.session.is_template) return false;
-    return true;
+  const filtered = filterAndSortHistory(bundles, {
+    searchQuery,
+    modeFilter,
+    friendFilter,
+    templatesOnly,
+    sortBy,
   });
+
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    modeFilter !== 'all' ||
+    friendFilter !== 'all' ||
+    templatesOnly;
+
+  const resetFilters = () => {
+    setSearchQuery('');
+    setModeFilter('all');
+    setFriendFilter('all');
+    setTemplatesOnly(false);
+  };
+
+  // Résumé rapide sur les sessions affichées
+  const subsetAvgCompletion =
+    filtered.length > 0
+      ? Math.round(
+          filtered.reduce((acc, b) => acc + computeStandings(b).overallCompletionPct, 0) /
+            filtered.length,
+        )
+      : 0;
+  const subsetHours =
+    Math.round(
+      (filtered.reduce((acc, b) => acc + getSessionElapsedSeconds(b.session), 0) / 3600) * 10,
+    ) / 10;
+  const subsetPhotos = filtered.reduce(
+    (acc, b) => acc + getActiveLogs(b.logs).filter((l) => Boolean(l.photo_path || l.photo_url)).length,
+    0,
+  );
 
   return (
     <div className="space-y-6">
@@ -88,55 +123,129 @@ export function HistoryPage() {
         </p>
       </div>
 
-      {/* Filtres */}
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-3.5">
-        <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-400">
-          <Filter className="h-3.5 w-3.5" />
-          Filtres :
+      {/* Recherche, Filtres & Tri */}
+      <div className="space-y-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-3.5">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Rechercher par titre, défi ou ami..."
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2 pl-9 pr-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Effacer la recherche"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <ArrowUpDown className="h-3.5 w-3.5 text-zinc-500" />
+            <select
+              aria-label="Trier les sessions"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as HistorySortKey)}
+              className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 focus:border-emerald-500/60 focus:outline-none"
+            >
+              <option value="newest">Plus récentes</option>
+              <option value="oldest">Plus anciennes</option>
+              <option value="completion_desc">Meilleure complétion</option>
+              <option value="duration_desc">Plus longues</option>
+              <option value="photos_desc">Plus de photos</option>
+            </select>
+          </div>
         </div>
 
-        <select
-          value={modeFilter}
-          onChange={(e) => setModeFilter(e.target.value as 'all' | SessionMode)}
-          className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 focus:outline-none"
-        >
-          <option value="all">Tous les modes</option>
-          <option value="coop">Coopératif</option>
-          <option value="competitive_solo">Compétitif Solo</option>
-          <option value="competitive_teams">Compétitif Équipes</option>
-        </select>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-400">
+            <Filter className="h-3.5 w-3.5" />
+            Filtres :
+          </div>
 
-        <select
-          value={friendFilter}
-          onChange={(e) => setFriendFilter(e.target.value)}
-          className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 focus:outline-none"
-        >
-          <option value="all">Avec n’importe quel ami</option>
-          {teammates.map((t) => (
-            <option key={t.id} value={t.id}>
-              Avec {t.display_name}
-            </option>
-          ))}
-        </select>
+          <select
+            aria-label="Filtrer par mode"
+            value={modeFilter}
+            onChange={(e) => setModeFilter(e.target.value as 'all' | SessionMode)}
+            className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 focus:outline-none"
+          >
+            <option value="all">Tous les modes</option>
+            <option value="coop">Coopératif</option>
+            <option value="competitive_solo">Compétitif Solo</option>
+            <option value="competitive_teams">Compétitif Équipes</option>
+          </select>
 
-        <button
-          type="button"
-          aria-pressed={templatesOnly}
-          onClick={() => setTemplatesOnly((v) => !v)}
-          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-            templatesOnly
-              ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-              : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-amber-500/40 hover:text-amber-300'
-          }`}
-        >
-          <Bookmark className={`h-3.5 w-3.5 ${templatesOnly ? 'fill-current' : ''}`} />
-          Modèles{templatesCount > 0 ? ` (${templatesCount})` : ''}
-        </button>
+          <select
+            aria-label="Filtrer par ami"
+            value={friendFilter}
+            onChange={(e) => setFriendFilter(e.target.value)}
+            className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 focus:outline-none"
+          >
+            <option value="all">Avec n’importe quel ami</option>
+            {teammates.map((t) => (
+              <option key={t.id} value={t.id}>
+                Avec {t.display_name}
+              </option>
+            ))}
+          </select>
 
-        <span className="ml-auto font-mono-num text-xs text-zinc-500">
-          {filtered.length} session{filtered.length > 1 ? 's' : ''}
-        </span>
+          <button
+            type="button"
+            aria-pressed={templatesOnly}
+            onClick={() => setTemplatesOnly((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              templatesOnly
+                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-amber-500/40 hover:text-amber-300'
+            }`}
+          >
+            <Bookmark className={`h-3.5 w-3.5 ${templatesOnly ? 'fill-current' : ''}`} />
+            Modèles{templatesCount > 0 ? ` (${templatesCount})` : ''}
+          </button>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 hover:text-zinc-100 cursor-pointer"
+            >
+              <X className="h-3 w-3" />
+              Réinitialiser
+            </button>
+          )}
+
+          <span className="ml-auto font-mono-num text-xs text-zinc-500">
+            {filtered.length} session{filtered.length > 1 ? 's' : ''}
+          </span>
+        </div>
       </div>
+
+      {/* Mini bandeau stats de la sélection */}
+      {!loading && filtered.length > 0 && (
+        <div className="grid grid-cols-3 gap-2.5">
+          <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/45 px-3.5 py-2.5">
+            <p className="text-[11px] text-zinc-500">Complétion moy.</p>
+            <p className="font-mono-num text-base font-bold text-emerald-400">
+              {subsetAvgCompletion}%
+            </p>
+          </div>
+          <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/45 px-3.5 py-2.5">
+            <p className="text-[11px] text-zinc-500">Heures jouées</p>
+            <p className="font-mono-num text-base font-bold text-indigo-300">{subsetHours}h</p>
+          </div>
+          <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/45 px-3.5 py-2.5">
+            <p className="text-[11px] text-zinc-500">Photos souvenirs</p>
+            <p className="font-mono-num text-base font-bold text-amber-300">{subsetPhotos}</p>
+          </div>
+        </div>
+      )}
 
       {/* Liste */}
       {loading ? (
@@ -144,9 +253,18 @@ export function HistoryPage() {
           Chargement de l’historique...
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 p-10 text-center">
+        <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 p-10 text-center space-y-3">
           <HistoryIcon className="mx-auto h-8 w-8 text-zinc-600" />
-          <p className="mt-2 text-sm text-zinc-300">Aucune session ne correspond à ces filtres.</p>
+          <p className="text-sm text-zinc-300">Aucune session ne correspond à ces filtres.</p>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+            >
+              Réinitialiser les filtres
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3.5">
