@@ -18,11 +18,13 @@ import {
   Play,
   Plus,
   Search,
+  Settings,
   Share2,
   SlidersHorizontal,
   Smartphone,
   Swords,
   Trash2,
+  TrendingUp,
   Trophy,
   Undo2,
   UserPlus,
@@ -43,10 +45,12 @@ import type {
 import {
   canLogProgressForSession,
   computeChallengeRatioForViewer,
+  computeSessionGlobalPace,
   computeStandings,
   detectPersonalRecord,
   getActiveLogs,
   getCurrentPhotoSlot,
+  getNextPhotoSlotCountdown,
   getParticipantName,
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
@@ -55,6 +59,7 @@ import {
 import {
   formatChallengeValue,
   formatClock,
+  formatHumanDuration,
   formatMinutesSeconds,
   formatRelativeTime,
 } from '../lib/format';
@@ -83,6 +88,7 @@ import { CelebrationOverlay, type CelebrationEvent } from '../components/Celebra
 import { InviteModal } from '../components/InviteModal';
 import { SessionLobby } from '../components/SessionLobby';
 import { SessionRecapCharts } from '../components/SessionRecapCharts';
+import { SessionSettingsModal } from '../components/SessionSettingsModal';
 import { SessionTemplateBookmarkButton } from '../components/SessionTemplateActions';
 
 type TabKey = 'challenges' | 'leaderboard' | 'feed' | 'photos' | 'recap';
@@ -120,6 +126,7 @@ export function SessionPage() {
 
   // Modales, célébrations & toasts
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [lightboxLog, setLightboxLog] = useState<ProgressLog | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
     title: string;
@@ -330,10 +337,19 @@ export function SessionPage() {
   const isTimeUp = session.status === 'active' && remaining === 0;
   const timePct = Math.min(100, Math.round((elapsed / Math.max(1, session.duration_seconds)) * 100));
   const standings = computeStandings(bundle);
+  const globalPace = computeSessionGlobalPace(session, standings.overallCompletionPct, nowMs);
   const activeLogs = getActiveLogs(logs).sort(
     (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
   );
   const photoLogs = activeLogs.filter((l) => Boolean(l.photo_url || l.photo_path));
+
+  // Prochain créneau photo (compte à rebours)
+  const photoCountdown =
+    session.status === 'active' || session.status === 'paused'
+      ? challenges
+          .map((c) => getNextPhotoSlotCountdown(session, c, activeLogs, nowMs))
+          .find((item) => item !== null && !item.allSlotsFilled) ?? null
+      : null;
 
   // Rappel photo horaire
   const missingPhotoReminder =
@@ -622,12 +638,24 @@ export function SessionPage() {
             <Share2 className="h-3.5 w-3.5 text-emerald-400" />
             Inviter ({session.invite_code})
           </button>
+          {isHost && !isCompleted && (
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="rounded-xl border border-zinc-800 bg-zinc-900 p-2 text-zinc-400 hover:border-emerald-500/40 hover:text-emerald-300 cursor-pointer"
+              title="Paramètres de la session (titre, durée)"
+              aria-label="Paramètres de la session"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+          )}
           {isHost && (
             <button
               type="button"
               onClick={() => void handleDeleteSession()}
               className="rounded-xl border border-zinc-800 bg-zinc-900 p-2 text-zinc-500 hover:border-rose-500/40 hover:text-rose-400 cursor-pointer"
               title="Supprimer la session"
+              aria-label="Supprimer la session"
             >
               <Trash2 className="h-4 w-4" />
             </button>
@@ -787,6 +815,34 @@ export function SessionPage() {
               </div>
             </div>
           </div>
+
+          {/* Rythme global & prochain créneau photo */}
+          {!isCompleted && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                  globalPace.status === 'ahead' || globalPace.status === 'completed'
+                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                    : globalPace.status === 'behind'
+                      ? 'border-amber-500/35 bg-amber-500/15 text-amber-300'
+                      : 'border-indigo-500/35 bg-indigo-500/15 text-indigo-300'
+                }`}
+              >
+                <TrendingUp className="h-3 w-3" />
+                {globalPace.label}
+              </span>
+
+              {photoCountdown && photoCountdown.currentSlotFilled && photoCountdown.nextSlot !== null && photoCountdown.secondsUntilNextSlot !== null && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-950/80 px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
+                  <Camera className="h-3 w-3 text-amber-300" />
+                  Prochaine photo H{photoCountdown.nextSlot} dans{' '}
+                  <strong className="font-mono-num text-zinc-100">
+                    {formatHumanDuration(Math.max(60, photoCountdown.secondsUntilNextSlot))}
+                  </strong>
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Alert controls bar (Sons, Vibrations, Notifications PWA) */}
           {!isCompleted && (
@@ -1472,6 +1528,20 @@ export function SessionPage() {
         sessionTitle={session.title}
         inviteCode={session.invite_code}
       />
+
+      {settingsOpen && (
+        <SessionSettingsModal
+          key={`${session.id}-${session.duration_seconds}-${session.title}`}
+          open={settingsOpen}
+          session={session}
+          onClose={() => setSettingsOpen(false)}
+          onSave={async (updates) => {
+            await dataService.updateSessionDetails(session, updates);
+            showToast('Paramètres de la session mis à jour !');
+            await loadBundle();
+          }}
+        />
+      )}
 
       <ConfirmModal
         open={Boolean(confirmDialog)}
