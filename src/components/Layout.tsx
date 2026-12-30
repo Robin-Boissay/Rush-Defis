@@ -1,6 +1,8 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { BarChart3, Flame, History, Plus, User, Users, Zap } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { dataService } from '../services/dataService';
 import { Avatar } from './Avatar';
 
 const NAV_ITEMS = [
@@ -14,6 +16,38 @@ const NAV_ITEMS = [
 export function Layout() {
   const { profile, isDemoMode } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
+
+  const refreshPendingFriends = useCallback(async () => {
+    if (!profile) {
+      setPendingFriendsCount(0);
+      return;
+    }
+    try {
+      const list = await dataService.listFriendships(profile.id);
+      const incoming = list.filter(
+        (f) => f.status === 'pending' && f.addressee_id === profile.id,
+      ).length;
+      setPendingFriendsCount(incoming);
+    } catch {
+      // ignorer les erreurs réseau ponctuelles dans la nav
+    }
+  }, [profile]);
+
+  useEffect(() => {
+    void refreshPendingFriends();
+  }, [refreshPendingFriends, location.pathname]);
+
+  useEffect(() => {
+    const onUpdate = () => void refreshPendingFriends();
+    window.addEventListener('rush-defis-demo-update', onUpdate);
+    window.addEventListener('rush-defis-friends-update', onUpdate);
+    return () => {
+      window.removeEventListener('rush-defis-demo-update', onUpdate);
+      window.removeEventListener('rush-defis-friends-update', onUpdate);
+    };
+  }, [refreshPendingFriends]);
 
   return (
     <div className="min-h-dvh flex flex-col bg-zinc-950 text-zinc-100">
@@ -42,23 +76,31 @@ export function Layout() {
 
           {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center gap-1">
-            {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={end}
-                className={({ isActive }) =>
-                  `flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                    isActive
-                      ? 'bg-zinc-800/90 text-zinc-100'
-                      : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-                  }`
-                }
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </NavLink>
-            ))}
+            {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => {
+              const badge = to === '/friends' ? pendingFriendsCount : 0;
+              return (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  className={({ isActive }) =>
+                    `relative flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                      isActive
+                        ? 'bg-zinc-800/90 text-zinc-100'
+                        : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                    }`
+                  }
+                >
+                  <Icon className="h-4 w-4" />
+                  {label}
+                  {badge > 0 && (
+                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 font-mono-num text-[10px] font-bold text-zinc-950">
+                      {badge}
+                    </span>
+                  )}
+                </NavLink>
+              );
+            })}
           </nav>
 
           {/* Right Action */}
@@ -94,21 +136,31 @@ export function Layout() {
       {/* Mobile Bottom Nav */}
       <nav className="fixed bottom-0 inset-x-0 z-30 border-t border-zinc-800/90 bg-zinc-950/95 backdrop-blur-md md:hidden safe-pb">
         <div className="grid grid-cols-5 px-2 pt-1.5">
-          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                `flex flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-medium transition-colors ${
-                  isActive ? 'text-emerald-400' : 'text-zinc-500 hover:text-zinc-300'
-                }`
-              }
-            >
-              <Icon className="h-5 w-5" />
-              <span>{label}</span>
-            </NavLink>
-          ))}
+          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => {
+            const badge = to === '/friends' ? pendingFriendsCount : 0;
+            return (
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
+                className={({ isActive }) =>
+                  `relative flex flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-medium transition-colors ${
+                    isActive ? 'text-emerald-400' : 'text-zinc-500 hover:text-zinc-300'
+                  }`
+                }
+              >
+                <div className="relative">
+                  <Icon className="h-5 w-5" />
+                  {badge > 0 && (
+                    <span className="absolute -right-2 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 font-mono-num text-[9px] font-bold text-zinc-950 ring-2 ring-zinc-950">
+                      {badge}
+                    </span>
+                  )}
+                </div>
+                <span>{label}</span>
+              </NavLink>
+            );
+          })}
         </div>
       </nav>
     </div>
