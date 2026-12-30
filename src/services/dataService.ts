@@ -1,5 +1,6 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { generateInviteCode } from '../lib/format';
+import { parseInviteCode } from '../lib/inviteCode';
 import { canLogProgressForSession, getSessionElapsedSeconds } from '../lib/stats';
 import { buildDuplicateSessionInput, type DuplicateSessionOptions } from '../lib/templates';
 import type { CompressedImage } from '../lib/imageCompression';
@@ -644,7 +645,7 @@ export const dataService = {
   },
 
   async joinSessionByCode(userId: string, inviteCode: string, teamName?: string): Promise<string> {
-    const cleanCode = inviteCode.trim().toUpperCase();
+    const cleanCode = parseInviteCode(inviteCode);
     if (!cleanCode) throw new Error('Saisis un code d’invitation.');
 
     if (!isSupabaseConfigured || !supabase) {
