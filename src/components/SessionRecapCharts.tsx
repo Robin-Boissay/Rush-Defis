@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -7,7 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Camera, Crown, Flame, Timer, Trophy, Zap } from 'lucide-react';
+import { Camera, Check, Copy, Crown, FileSpreadsheet, Flame, Timer, Trophy, Zap } from 'lucide-react';
 import type { SessionBundle } from '../types';
 import {
   computeHourlyActivity,
@@ -19,6 +20,11 @@ import {
   getUserContributionForChallenge,
 } from '../lib/stats';
 import { formatChallengeValue, formatHumanDuration } from '../lib/format';
+import {
+  buildCsvFilename,
+  buildSessionLogsCsv,
+  buildSessionTextRecap,
+} from '../lib/recapExport';
 import { Avatar } from './Avatar';
 import { ShareCardButton } from './ShareCardButton';
 
@@ -36,24 +42,73 @@ interface SessionRecapChartsProps {
 }
 
 export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
+  const [copiedRecap, setCopiedRecap] = useState(false);
   const hourly = computeHourlyActivity(bundle);
   const badges = computeSessionBadges(bundle);
   const standings = computeStandings(bundle);
 
+  const handleCopyTextRecap = async () => {
+    try {
+      const text = buildSessionTextRecap(bundle);
+      await navigator.clipboard.writeText(text);
+      setCopiedRecap(true);
+      setTimeout(() => setCopiedRecap(false), 2200);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleExportCsv = () => {
+    const csv = buildSessionLogsCsv(bundle);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = buildCsvFilename(bundle.session.title);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
-      {/* Carte bilan partageable (PNG) */}
-      <section className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-zinc-900/80 to-indigo-500/10 p-4 sm:p-5">
+      {/* Carte bilan partageable (PNG) + Exports Texte & CSV */}
+      <section className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-zinc-900/80 to-indigo-500/10 p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
             <h3 className="font-display text-base font-bold text-zinc-100">
-              Carte bilan &amp; mosaïque photo
+              Carte bilan &amp; exports
             </h3>
             <p className="text-xs text-zinc-400">
-              Exporte le récapitulatif complet (score, podium, trophées et clichés) en image PNG prête à partager.
+              Exporte le récapitulatif en image PNG, en texte prêt pour WhatsApp/Discord ou en fichier CSV.
             </p>
           </div>
           <ShareCardButton bundle={bundle} />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800/70 pt-3">
+          <button
+            type="button"
+            onClick={() => void handleCopyTextRecap()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700/90 bg-zinc-950/80 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:border-emerald-500/40 hover:text-emerald-300 transition-colors cursor-pointer"
+          >
+            {copiedRecap ? (
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
+            ) : (
+              <Copy className="h-3.5 w-3.5 text-emerald-400" />
+            )}
+            {copiedRecap ? 'Bilan copié !' : 'Copier bilan texte (Discord / WhatsApp)'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700/90 bg-zinc-950/80 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:border-indigo-500/40 hover:text-indigo-300 transition-colors cursor-pointer"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-indigo-400" />
+            Exporter journal (.csv)
+          </button>
         </div>
       </section>
 
