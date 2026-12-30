@@ -10,6 +10,7 @@ import {
   Dumbbell,
   Gamepad2,
   Loader2,
+  MessageSquarePlus,
   Pause,
   Pencil,
   Play,
@@ -100,6 +101,8 @@ export function ChallengeCard({
 }: ChallengeCardProps) {
   const [busy, setBusy] = useState(false);
   const [customVal, setCustomVal] = useState('');
+  const [showCounterNote, setShowCounterNote] = useState(false);
+  const [counterNote, setCounterNote] = useState('');
 
   // Persisted stopwatch state for timer challenges (gainage, chaise...)
   const [swState, setSwState] = useState<PersistedStopwatch>(() =>
@@ -578,7 +581,12 @@ export function ChallengeCard({
                     key={step}
                     type="button"
                     disabled={busy}
-                    onClick={() => void triggerLog(step)}
+                    onClick={() => {
+                      const noteToSend = counterNote.trim() || null;
+                      setCounterNote('');
+                      setShowCounterNote(false);
+                      void triggerLog(step, noteToSend);
+                    }}
                     className="flex-1 min-w-[54px] rounded-xl border border-zinc-700/80 bg-zinc-950 px-3 py-2 font-mono-num text-sm font-bold text-emerald-400 hover:border-emerald-500/50 hover:bg-emerald-500/10 active:scale-95 transition-all cursor-pointer"
                   >
                     +{step}
@@ -597,12 +605,29 @@ export function ChallengeCard({
                 />
                 <button
                   type="button"
+                  onClick={() => setShowCounterNote((v) => !v)}
+                  title="Ajouter une note à cette entrée"
+                  aria-label="Ajouter une note"
+                  aria-pressed={showCounterNote}
+                  className={`rounded-xl border p-1.5 transition-colors cursor-pointer shrink-0 ${
+                    showCounterNote || counterNote.trim()
+                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                      : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <MessageSquarePlus className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
                   disabled={busy || !Number(customVal)}
                   onClick={() => {
                     const v = Number(customVal);
                     if (v > 0) {
+                      const noteToSend = counterNote.trim() || null;
                       setCustomVal('');
-                      void triggerLog(v);
+                      setCounterNote('');
+                      setShowCounterNote(false);
+                      void triggerLog(v, noteToSend);
                     }
                   }}
                   className="inline-flex items-center gap-1 rounded-xl bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 cursor-pointer shrink-0"
@@ -623,6 +648,17 @@ export function ChallengeCard({
                   </button>
                 )}
               </div>
+
+              {showCounterNote && (
+                <input
+                  type="text"
+                  value={counterNote}
+                  onChange={(e) => setCounterNote(e.target.value)}
+                  maxLength={120}
+                  placeholder="Note rapide (ex : Série de 50 non-stop !)"
+                  className="w-full rounded-xl border border-emerald-500/35 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
+                />
+              )}
             </div>
           )}
 
