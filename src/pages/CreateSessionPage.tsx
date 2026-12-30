@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  Bookmark,
+  BookmarkX,
   Camera,
   CheckSquare,
   Clock,
   Hash,
   Plus,
+  RotateCcw,
   Sparkles,
   Swords,
   Timer,
@@ -16,11 +19,14 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import { SESSION_PRESETS } from '../lib/presets';
+import { formatHumanDuration } from '../lib/format';
+import { sessionBundleToDraft } from '../lib/templates';
 import type {
   ChallengeScope,
   ChallengeType,
   CreateChallengeDraft,
   Friendship,
+  SessionBundle,
   SessionMode,
 } from '../types';
 import { Avatar } from '../components/Avatar';
@@ -33,6 +39,12 @@ const DURATION_CHIPS = [
   { label: '24h', hours: 24 },
 ];
 
+const MODE_LABELS: Record<SessionMode, string> = {
+  coop: 'Coopératif',
+  competitive_solo: 'Compétitif Solo',
+  competitive_teams: 'Équipes',
+};
+
 const TYPE_META: Record<ChallengeType, { label: string; icon: typeof CheckSquare }> = {
   boolean: { label: 'Validation', icon: CheckSquare },
   counter: { label: 'Compteur', icon: Hash },
@@ -43,6 +55,8 @@ const TYPE_META: Record<ChallengeType, { label: string; icon: typeof CheckSquare
 export function CreateSessionPage() {
   const { profile } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const fromSessionId = searchParams.get('from');
 
   const [title, setTitle] = useState('Marathon 10h — Entre amis');
   const [description, setDescription] = useState('');
@@ -52,6 +66,14 @@ export function CreateSessionPage() {
   const [challenges, setChallenges] = useState<CreateChallengeDraft[]>(
     () => SESSION_PRESETS[0].challenges.map((c) => ({ ...c })),
   );
+  const [saveAsTemplate, setSaveAsTemplate] = useState(false);
+
+  // Modèles personnalisés & pré-remplissage (?from=)
+  const [customTemplates, setCustomTemplates] = useState<SessionBundle[]>([]);
+  const [templatesLoading, setTemplatesLoading] = useState(true);
+  const [removingTemplateId, setRemovingTemplateId] = useState<string | null>(null);
+  const [activeSourceLabel, setActiveSourceLabel] = useState<string | null>(null);
+  const [prefillError, setPrefillError] = useState<string | null>(null);
 
   // Friends invite
   const [friends, setFriends] = useState<Friendship[]>([]);
@@ -73,19 +95,99 @@ export function CreateSessionPage() {
 
   useEffect(() => {
     if (!profile) return;
-    dataService.listFriendships(profile.id).then((list) => {
-      setFriends(list.filter((f) => f.status === 'accepted'));
-    });
-  }, [profile]);
+    let active = true;
+    setTemplatesLoading(true);
+    setPrefillError(null);
+
+    Promise.all([
+      dataService.listFriendships(profile.id),
+      dataService.listMyTemplates(profile.id),
+      fromSessionId ? dataService.getSessionBundle(fromSessionId) : Promise.resolve(null),
+    ])
+      .then(([friendshipsList, templatesList, sourceBundle]) => {
+        if (!active) return;
+        const accepted = friendshipsList.filter((f) => f.status === 'accepted');
+        setFriends(accepted);
+        setCustomTemplates(templatesList);
+
+        if (fromSessionId) {
+          if (sourceBundle) {
+            const acceptedIds = new Set(
+              accepted.map((f) => f.friend?.id).filter((id): id is string => Boolean(id)),
+            );
+            const draft = sessionBundleToDraft(sourceBundle, profile.id, acceptedIds);
+            setTitle(draft.title);
+            setDescription(draft.description);
+            setMode(draft.mode);
+            setHours(draft.hours);
+            setMinutes(draft.minutes);
+            setChallenges(draft.challenges);
+            setSelectedFriendIds(draft.invitedFriendIds);
+            setTeamAssignments(draft.teamAssignments);
+            setActiveSourceLabel(sourceBundle.session.title);
+          } else {
+            setPrefillError('Session source introuvable — formulaire par défaut chargé.');
+          }
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        if (fromSessionId) {
+          setPrefillError('Impossible de charger la session source.');
+        }
+      })
+      .finally(() => {
+        if (active) setTemplatesLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [profile, fromSessionId]);
 
   const applyPreset = (presetId: string) => {
     const preset = SESSION_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     setTitle(preset.name);
+    setDescription('');
     setMode(preset.mode);
     setHours(Math.floor(preset.duration_seconds / 3600));
     setMinutes(Math.floor((preset.duration_seconds % 3600) / 60));
     setChallenges(preset.challenges.map((c) => ({ ...c })));
+    setActiveSourceLabel(null);
+    setPrefillError(null);
+  };
+
+  const applyCustomTemplate = (template: SessionBundle) => {
+    if (!profile) return;
+    const acceptedIds = new Set(
+      friends.map((f) => f.friend?.id).filter((id): id is string => Boolean(id)),
+    );
+    const draft = sessionBundleToDraft(template, profile.id, acceptedIds);
+    setTitle(draft.title);
+    setDescription(draft.description);
+    setMode(draft.mode);
+    setHours(draft.hours);
+    setMinutes(draft.minutes);
+    setChallenges(draft.challenges);
+    setSelectedFriendIds(draft.invitedFriendIds);
+    setTeamAssignments(draft.teamAssignments);
+    setActiveSourceLabel(template.session.title);
+    setPrefillError(null);
+  };
+
+  const handleRemoveTemplate = async (e: React.MouseEvent, sessionId: string) => {
+    e.stopPropagation();
+    if (removingTemplateId) return;
+    setRemovingTemplateId(sessionId);
+    try {
+      await dataService.setSessionTemplate(sessionId, false);
+      setCustomTemplates((prev) => prev.filter((t) => t.session.id !== sessionId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Impossible de retirer ce modèle.');
+    } finally {
+      setRemovingTemplateId(null);
+    }
   };
 
   const toggleFriend = (friendId: string) => {
@@ -174,6 +276,7 @@ export function CreateSessionPage() {
           ...teamAssignments,
         },
         challenges,
+        is_template: saveAsTemplate,
       });
       navigate(`/sessions/${created.id}`);
     } catch (err) {
@@ -183,6 +286,10 @@ export function CreateSessionPage() {
   };
 
   if (!profile) return null;
+
+  const teamOptions = Array.from(
+    new Set(['Équipe A', 'Équipe B', 'Équipe C', ...Object.values(teamAssignments).filter(Boolean)]),
+  );
 
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6 pb-8">
@@ -201,6 +308,83 @@ export function CreateSessionPage() {
           </p>
         </div>
       </div>
+
+      {activeSourceLabel && (
+        <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+          <RotateCcw className="h-4 w-4 shrink-0 text-emerald-400" />
+          <span>
+            Pré-rempli depuis <strong className="font-semibold text-emerald-100">« {activeSourceLabel} »</strong> — ajuste les défis, la durée ou les amis avant de lancer.
+          </span>
+        </div>
+      )}
+
+      {prefillError && (
+        <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          {prefillError}
+        </div>
+      )}
+
+      {/* Mes modèles personnalisés */}
+      <section className="space-y-2.5">
+        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+          <Bookmark className="h-3.5 w-3.5 text-amber-400" />
+          Mes modèles personnalisés
+        </p>
+
+        {templatesLoading ? (
+          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 px-4 py-3 text-xs text-zinc-500">
+            Chargement de tes modèles...
+          </div>
+        ) : customTemplates.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 px-4 py-3.5 text-xs text-zinc-500">
+            Aucun modèle enregistré pour le moment. Coche « Sauvegarder comme modèle réutilisable » ci-dessous ou marque une session depuis l’historique.
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {customTemplates.map((tpl) => {
+              const isRemoving = removingTemplateId === tpl.session.id;
+              return (
+                <div
+                  key={tpl.session.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => applyCustomTemplate(tpl)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      applyCustomTemplate(tpl);
+                    }
+                  }}
+                  className="group relative rounded-2xl border border-amber-500/25 bg-zinc-900/70 p-4 text-left hover:border-amber-400/60 hover:bg-zinc-900 transition-all cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-display text-sm font-bold text-zinc-100 line-clamp-1">
+                      {tpl.session.title}
+                    </p>
+                    <button
+                      type="button"
+                      disabled={isRemoving}
+                      onClick={(e) => void handleRemoveTemplate(e, tpl.session.id)}
+                      className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400 transition-colors cursor-pointer shrink-0 disabled:opacity-40"
+                      title="Retirer des modèles"
+                      aria-label={`Retirer « ${tpl.session.title} » des modèles`}
+                    >
+                      <BookmarkX className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs text-zinc-400 line-clamp-2">
+                    {tpl.session.description || MODE_LABELS[tpl.session.mode]}
+                  </p>
+                  <p className="mt-2.5 text-[11px] font-medium text-amber-300">
+                    {tpl.challenges.length} défis · {formatHumanDuration(tpl.session.duration_seconds)} ·{' '}
+                    {MODE_LABELS[tpl.session.mode]}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Modèles rapides */}
       <section className="space-y-2.5">
@@ -403,9 +587,11 @@ export function CreateSessionPage() {
                       }
                       className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-100"
                     >
-                      <option value="Équipe A">Équipe A</option>
-                      <option value="Équipe B">Équipe B</option>
-                      <option value="Équipe C">Équipe C</option>
+                      {teamOptions.map((teamName) => (
+                        <option key={teamName} value={teamName}>
+                          {teamName}
+                        </option>
+                      ))}
                     </select>
                   ) : (
                     <span
@@ -604,6 +790,24 @@ export function CreateSessionPage() {
           </button>
         </div>
       </section>
+
+      <label className="flex items-start gap-3 rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 hover:border-amber-500/40 transition-colors cursor-pointer">
+        <input
+          type="checkbox"
+          checked={saveAsTemplate}
+          onChange={(e) => setSaveAsTemplate(e.target.checked)}
+          className="mt-0.5 h-4 w-4 rounded border-zinc-700 bg-zinc-950 accent-amber-400 cursor-pointer"
+        />
+        <div className="min-w-0">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
+            <Bookmark className="h-3.5 w-3.5 text-amber-400" />
+            Sauvegarder comme modèle réutilisable
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-400">
+            Retrouve cette configuration dans « Mes modèles personnalisés » pour la relancer en 1 clic.
+          </p>
+        </div>
+      </label>
 
       {error && (
         <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
