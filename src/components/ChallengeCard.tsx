@@ -10,6 +10,7 @@ import {
   Dumbbell,
   Gamepad2,
   Loader2,
+  Maximize2,
   Pause,
   Pencil,
   Play,
@@ -47,6 +48,7 @@ import {
 } from '../lib/stopwatch';
 import { useWakeLock } from '../lib/wakeLock';
 import { playIntervalBeep } from '../lib/alerts';
+import { StopwatchFocusModal } from './StopwatchFocusModal';
 
 interface ChallengeCardProps {
   session: Session;
@@ -109,6 +111,7 @@ export function ChallengeCard({
   );
   const [swTickNowMs, setSwTickNowMs] = useState(() => Date.now());
   const [beepFlash, setBeepFlash] = useState(false);
+  const [focusOpen, setFocusOpen] = useState(false);
   const lastBeepedStepRef = useRef<number>(
     swState.intervalBeepSeconds > 0
       ? Math.floor(getStopwatchElapsedSeconds(swState, swTickNowMs) / swState.intervalBeepSeconds)
@@ -693,8 +696,36 @@ export function ChallengeCard({
                       </button>
                     </>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setFocusOpen(true)}
+                    className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-400 hover:border-emerald-500/40 hover:text-emerald-300 cursor-pointer"
+                    title="Ouvrir en plein écran (Mode Focus)"
+                    aria-label={`Ouvrir le chrono plein écran pour ${challenge.title}`}
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
+
+              <StopwatchFocusModal
+                open={focusOpen}
+                challengeTitle={challenge.title}
+                currentSavedSeconds={currentVal}
+                effectiveTargetSeconds={effectiveTarget}
+                swSeconds={swSeconds}
+                swRunning={swRunning}
+                beepFlash={beepFlash}
+                intervalBeepSeconds={swState.intervalBeepSeconds}
+                wakeLockActive={wakeLock.active}
+                busy={busy}
+                disabled={disabled}
+                onToggle={handleStopwatchToggle}
+                onSave={handleStopwatchSave}
+                onReset={handleStopwatchReset}
+                onBeepIntervalChange={handleBeepIntervalChange}
+                onClose={() => setFocusOpen(false)}
+              />
 
               {/* Interval beep selector */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
