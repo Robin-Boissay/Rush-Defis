@@ -35,7 +35,13 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
-import type { Challenge, CreateChallengeDraft, ProgressLog, SessionBundle } from '../types';
+import type {
+  Challenge,
+  CreateChallengeDraft,
+  ProgressLog,
+  ReactionEmoji,
+  SessionBundle,
+} from '../types';
 import {
   canLogProgressForSession,
   computeChallengeRatioForViewer,
@@ -73,6 +79,7 @@ import {
 } from '../lib/alerts';
 import { clearSessionStopwatches, hasAnyRunningStopwatch } from '../lib/stopwatch';
 import { useWakeLock } from '../lib/wakeLock';
+import { ActivityFeedTab } from '../components/ActivityFeedTab';
 import { Avatar } from '../components/Avatar';
 import { ChallengeCard } from '../components/ChallengeCard';
 import { ChallengeFormModal } from '../components/ChallengeFormModal';
@@ -597,7 +604,15 @@ export function SessionPage() {
     setSearchQuery('');
   };
 
-  const challengeMap = new Map(challenges.map((c) => [c.id, c]));
+  const handleToggleReaction = async (logId: string, emoji: ReactionEmoji) => {
+    await dataService.toggleLogReaction({
+      sessionId: session.id,
+      logId,
+      userId: profile.id,
+      emoji,
+    });
+    await loadBundle();
+  };
 
   return (
     <div className="space-y-5">
@@ -1354,85 +1369,18 @@ export function SessionPage() {
 
       {/* TAB 3: LIVE ACTIVITY FEED */}
       {!isWaiting && activeTab === 'feed' && (
-        <div className="space-y-2.5">
-          {activeLogs.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-zinc-800 p-8 text-center text-sm text-zinc-500">
-              Aucune activité enregistrée pour le moment. Coche un défi pour lancer la machine !
-            </div>
-          ) : (
-            activeLogs.map((log) => {
-              const ch = challengeMap.get(log.challenge_id);
-              const player = participants.find((p) => p.user_id === log.user_id)?.profile;
-              const playerName = getParticipantName(participants, log.user_id);
-              const canUndo = canLogProgress && (log.user_id === profile.id || isHost);
-
-              return (
-                <div
-                  key={log.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/55 px-4 py-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Avatar name={playerName} src={player?.avatar_url} size="sm" />
-                    <div className="min-w-0">
-                      <p className="text-sm text-zinc-200">
-                        <strong className="font-semibold text-zinc-100">{playerName}</strong>{' '}
-                        {ch?.type === 'boolean' ? (
-                          <span className="text-emerald-400">a validé {ch.title}</span>
-                        ) : ch?.type === 'photo_periodic' ? (
-                          <span className="text-amber-300">
-                            a posté la photo H{log.slot_index || '?'}
-                          </span>
-                        ) : (
-                          <>
-                            <span className="font-mono-num font-bold text-emerald-400">
-                              +{formatChallengeValue(ch?.type || 'counter', log.delta_value, ch?.unit || '')}
-                            </span>{' '}
-                            <span className="text-zinc-400">sur {ch?.title}</span>
-                          </>
-                        )}
-                      </p>
-                      <div className="flex items-center gap-2 text-xs text-zinc-500">
-                        <span>{formatRelativeTime(log.created_at)}</span>
-                        {log.note && (
-                          <>
-                            <span>•</span>
-                            <span className="truncate text-zinc-400">« {log.note} »</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {log.photo_url && (
-                      <button
-                        type="button"
-                        onClick={() => setLightboxLog(log)}
-                        className="h-10 w-10 overflow-hidden rounded-lg border border-zinc-700 cursor-pointer"
-                      >
-                        <img
-                          src={log.photo_url}
-                          alt="Miniature"
-                          className="h-full w-full object-cover"
-                        />
-                      </button>
-                    )}
-                    {canUndo && (
-                      <button
-                        type="button"
-                        onClick={() => void handleUndo(log)}
-                        className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400 cursor-pointer"
-                        title="Annuler cette entrée"
-                      >
-                        <Undo2 className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
+        <ActivityFeedTab
+          logs={activeLogs}
+          reactions={bundle.reactions || []}
+          challenges={challenges}
+          participants={participants}
+          currentUserId={profile.id}
+          isHost={isHost}
+          canLogProgress={canLogProgress}
+          onUndo={handleUndo}
+          onToggleReaction={handleToggleReaction}
+          onOpenPhoto={(log) => setLightboxLog(log)}
+        />
       )}
 
       {/* TAB 4: PHOTO GALLERY */}

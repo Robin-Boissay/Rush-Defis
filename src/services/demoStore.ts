@@ -3,6 +3,7 @@ import type {
   Friendship,
   Profile,
   ProgressLog,
+  ProgressLogReaction,
   Session,
   SessionParticipant,
 } from '../types';
@@ -16,6 +17,7 @@ export interface DemoDatabase {
   participants: SessionParticipant[];
   challenges: Challenge[];
   logs: ProgressLog[];
+  reactions?: ProgressLogReaction[];
 }
 
 const STORAGE_KEY = 'rush_defis_demo_db_v1';
@@ -413,6 +415,49 @@ function buildInitialDemoDb(): DemoDatabase {
     { id: 'log-c11', session_id: s3Id, challenge_id: 'ch-s3-3', user_id: 'demo-user-lucas', delta_value: 520, slot_index: null, note: null, photo_path: null, created_at: new Date(s3StartMs + 4.9 * h).toISOString(), deleted_at: null },
   ];
 
+  const reactions: ProgressLogReaction[] = [
+    {
+      id: 'react-1',
+      session_id: s1Id,
+      log_id: 'log-1',
+      user_id: 'demo-user-me',
+      emoji: '🏆',
+      created_at: new Date(s1StartMs + 1.15 * h).toISOString(),
+    },
+    {
+      id: 'react-2',
+      session_id: s1Id,
+      log_id: 'log-1',
+      user_id: 'demo-user-lucas',
+      emoji: '🔥',
+      created_at: new Date(s1StartMs + 1.16 * h).toISOString(),
+    },
+    {
+      id: 'react-3',
+      session_id: s1Id,
+      log_id: 'log-21',
+      user_id: 'demo-user-me',
+      emoji: '💪',
+      created_at: new Date(s1StartMs + 2.45 * h).toISOString(),
+    },
+    {
+      id: 'react-4',
+      session_id: s1Id,
+      log_id: 'log-21',
+      user_id: 'demo-user-hugo',
+      emoji: '💪',
+      created_at: new Date(s1StartMs + 2.46 * h).toISOString(),
+    },
+    {
+      id: 'react-5',
+      session_id: s1Id,
+      log_id: 'log-7',
+      user_id: 'demo-user-emma',
+      emoji: '👏',
+      created_at: new Date(s1StartMs + 2.35 * h).toISOString(),
+    },
+  ];
+
   return {
     signedInUserId: 'demo-user-me',
     profiles,
@@ -421,6 +466,7 @@ function buildInitialDemoDb(): DemoDatabase {
     participants,
     challenges,
     logs,
+    reactions,
   };
 }
 
@@ -438,6 +484,9 @@ export function loadDemoDb(): DemoDatabase {
         ...s,
         is_template: Boolean(s.is_template),
       }));
+    }
+    if (!Array.isArray(parsed.reactions)) {
+      parsed.reactions = [];
     }
     return parsed;
   } catch {
