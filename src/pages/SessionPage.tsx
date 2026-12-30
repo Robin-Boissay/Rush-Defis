@@ -73,6 +73,7 @@ import { useWakeLock } from '../lib/wakeLock';
 import { Avatar } from '../components/Avatar';
 import { ChallengeCard } from '../components/ChallengeCard';
 import { ChallengeFormModal } from '../components/ChallengeFormModal';
+import { ConfirmModal } from '../components/ConfirmModal';
 import { CelebrationOverlay, type CelebrationEvent } from '../components/CelebrationOverlay';
 import { InviteModal } from '../components/InviteModal';
 import { SessionLobby } from '../components/SessionLobby';
@@ -143,6 +144,14 @@ export function SessionPage() {
   // Modales, célébrations & toasts
   const [inviteOpen, setInviteOpen] = useState(false);
   const [lightboxLog, setLightboxLog] = useState<ProgressLog | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    variant: 'danger' | 'primary';
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
   const [toast, setToast] = useState<{ text: string; log?: ProgressLog } | null>(null);
   const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
   const [addedFriendIds, setAddedFriendIds] = useState<Set<string>>(new Set());
@@ -464,18 +473,24 @@ export function SessionPage() {
 
   const handleStatusChange = async (action: 'start' | 'pause' | 'resume' | 'complete') => {
     if (action === 'complete') {
-      const ok = window.confirm(
-        'Terminer définitivement la session ? Elle passera dans l’historique avec son bilan final.',
-      );
-      if (!ok) return;
-      clearSessionStopwatches(session.id);
-      setManageMode(false);
+      setConfirmDialog({
+        title: 'Clôturer la session ?',
+        description:
+          'Terminer définitivement la session ? Elle passera dans l’historique avec son bilan final.',
+        confirmLabel: 'Terminer la session',
+        variant: 'primary',
+        onConfirm: async () => {
+          clearSessionStopwatches(session.id);
+          setManageMode(false);
+          await dataService.updateSessionStatus(session, 'complete');
+          await loadBundle();
+          setActiveTab('recap');
+        },
+      });
+      return;
     }
     await dataService.updateSessionStatus(session, action);
     await loadBundle();
-    if (action === 'complete') {
-      setActiveTab('recap');
-    }
   };
 
   const handleSaveChallengeModal = async (draft: CreateChallengeDraft) => {
@@ -490,16 +505,23 @@ export function SessionPage() {
     await loadBundle();
   };
 
-  const handleDeleteChallenge = async (challenge: Challenge) => {
+  const handleDeleteChallenge = (challenge: Challenge) => {
     const chLogsCount = activeLogs.filter((l) => l.challenge_id === challenge.id).length;
     const msg =
       chLogsCount > 0
         ? `Supprimer « ${challenge.title} » ? Les ${chLogsCount} entrée(s) enregistrée(s) sur ce défi seront aussi supprimées.`
         : `Supprimer le défi « ${challenge.title} » ?`;
-    if (!window.confirm(msg)) return;
-    await dataService.deleteChallenge(challenge.id);
-    showToast(`Défi « ${challenge.title} » supprimé.`);
-    await loadBundle();
+    setConfirmDialog({
+      title: 'Supprimer ce défi ?',
+      description: msg,
+      confirmLabel: 'Supprimer',
+      variant: 'danger',
+      onConfirm: async () => {
+        await dataService.deleteChallenge(challenge.id);
+        showToast(`Défi « ${challenge.title} » supprimé.`);
+        await loadBundle();
+      },
+    });
   };
 
   const handleMoveChallenge = async (challenge: Challenge, direction: -1 | 1) => {
@@ -516,12 +538,18 @@ export function SessionPage() {
     await loadBundle();
   };
 
-  const handleDeleteSession = async () => {
-    const ok = window.confirm('Supprimer définitivement cette session et toutes ses données ?');
-    if (!ok) return;
-    clearSessionStopwatches(session.id);
-    await dataService.deleteSession(session.id);
-    navigate('/');
+  const handleDeleteSession = () => {
+    setConfirmDialog({
+      title: 'Supprimer la session ?',
+      description: 'Supprimer définitivement cette session et toutes ses données ?',
+      confirmLabel: 'Supprimer',
+      variant: 'danger',
+      onConfirm: async () => {
+        clearSessionStopwatches(session.id);
+        await dataService.deleteSession(session.id);
+        navigate('/');
+      },
+    });
   };
 
   const handleAddFriendFromSession = async (targetUserId: string) => {
@@ -1431,6 +1459,28 @@ export function SessionPage() {
         onClose={() => setInviteOpen(false)}
         sessionTitle={session.title}
         inviteCode={session.invite_code}
+      />
+
+      <ConfirmModal
+        open={Boolean(confirmDialog)}
+        title={confirmDialog?.title ?? ''}
+        description={confirmDialog?.description ?? ''}
+        confirmLabel={confirmDialog?.confirmLabel ?? 'Confirmer'}
+        variant={confirmDialog?.variant ?? 'primary'}
+        loading={confirmLoading}
+        onCancel={() => {
+          if (!confirmLoading) setConfirmDialog(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmDialog) return;
+          setConfirmLoading(true);
+          try {
+            await confirmDialog.onConfirm();
+            setConfirmDialog(null);
+          } finally {
+            setConfirmLoading(false);
+          }
+        }}
       />
     </div>
   );

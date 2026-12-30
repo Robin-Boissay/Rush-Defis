@@ -12,6 +12,7 @@ import {
 import type { Friendship, Session, SessionMode, SessionParticipant } from '../types';
 import { dataService } from '../services/dataService';
 import { Avatar } from './Avatar';
+import { ConfirmModal } from './ConfirmModal';
 
 interface SessionLobbyProps {
   session: Session;
@@ -42,6 +43,7 @@ export function SessionLobby({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [customTeamInput, setCustomTeamInput] = useState('');
   const [extraTeams, setExtraTeams] = useState<string[]>([]);
+  const [participantToRemove, setParticipantToRemove] = useState<SessionParticipant | null>(null);
 
   useEffect(() => {
     if (!isHost) return;
@@ -133,15 +135,21 @@ export function SessionLobby({
     }
   };
 
-  const handleRemoveParticipant = async (participant: SessionParticipant) => {
+  const handleRemoveParticipant = (participant: SessionParticipant) => {
     if (participant.role === 'host') return;
-    const name = participant.profile?.display_name || 'ce participant';
-    if (!window.confirm(`Retirer ${name} de la salle d’attente ?`)) return;
-    setBusyId(participant.id);
+    setParticipantToRemove(participant);
+  };
+
+  const handleConfirmRemoveParticipant = async () => {
+    if (!participantToRemove) return;
+    const target = participantToRemove;
+    const name = target.profile?.display_name || 'ce participant';
+    setBusyId(target.id);
     try {
-      await dataService.removeParticipantFromSession(participant.id);
+      await dataService.removeParticipantFromSession(target.id);
       await onRefresh();
       onNotify(`${name} a été retiré de la session.`);
+      setParticipantToRemove(null);
     } finally {
       setBusyId(null);
     }
@@ -360,6 +368,18 @@ export function SessionLobby({
           </div>
         </div>
       )}
+      <ConfirmModal
+        open={Boolean(participantToRemove)}
+        title="Retirer ce participant ?"
+        description={`Retirer ${participantToRemove?.profile?.display_name || 'ce participant'} de la salle d’attente ?`}
+        confirmLabel="Retirer"
+        variant="danger"
+        loading={Boolean(participantToRemove && busyId === participantToRemove.id)}
+        onCancel={() => {
+          if (!busyId) setParticipantToRemove(null);
+        }}
+        onConfirm={handleConfirmRemoveParticipant}
+      />
     </section>
   );
 }
