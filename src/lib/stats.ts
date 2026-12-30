@@ -625,3 +625,154 @@ export function computeGlobalStats(userId: string, bundles: SessionBundle[]): Gl
 export function getParticipantName(participants: SessionParticipant[], userId: string): string {
   return participants.find((p) => p.user_id === userId)?.profile?.display_name || 'Un joueur';
 }
+
+export interface ChallengeTargetPace {
+  remainingValue: number;
+  remainingSeconds: number;
+  ratePerHour: number;
+  label: string;
+}
+
+export function computeChallengeTargetPace(params: {
+  challenge: Challenge;
+  currentValue: number;
+  effectiveTarget: number;
+  remainingSeconds: number;
+  sessionStatus: Session['status'];
+}): ChallengeTargetPace | null {
+  const { challenge, currentValue, effectiveTarget, remainingSeconds, sessionStatus } = params;
+  if (sessionStatus === 'completed' || challenge.type === 'boolean') return null;
+  if (remainingSeconds <= 0) return null;
+
+  const remainingValue = Math.max(0, effectiveTarget - currentValue);
+  if (remainingValue <= 0) return null;
+
+  const remainingHours = remainingSeconds / 3600;
+  const ratePerHour = Math.ceil(remainingValue / remainingHours);
+
+  if (remainingSeconds >= 3600) {
+    const hours = Math.floor(remainingSeconds / 3600);
+    const mins = Math.floor((remainingSeconds % 3600) / 60);
+    const timeStr = mins >= 5 ? `${hours}h${String(mins).padStart(2, '0')}` : `${hours}h`;
+
+    if (challenge.type === 'counter') {
+      const unitSuffix = challenge.unit ? ` ${challenge.unit}` : '';
+      return {
+        remainingValue,
+        remainingSeconds,
+        ratePerHour,
+        label: `Il reste ${timeStr} → ${ratePerHour}${unitSuffix}/h pour finir`,
+      };
+    }
+
+    if (challenge.type === 'timer') {
+      return {
+        remainingValue,
+        remainingSeconds,
+        ratePerHour,
+        label: `Il reste ${timeStr} → ${formatHumanDuration(ratePerHour)}/h pour finir`,
+      };
+    }
+
+    // photo_periodic
+    const photosPerHour = Math.max(0.5, Math.ceil((remainingValue / remainingHours) * 10) / 10);
+    const unitLabel = photosPerHour > 1 ? 'photos' : 'photo';
+    return {
+      remainingValue,
+      remainingSeconds,
+      ratePerHour: photosPerHour,
+      label: `Il reste ${timeStr} → ${photosPerHour} ${unitLabel}/h pour finir`,
+    };
+  }
+
+  // Moins d'une heure restante : afficher le reste concret plutôt qu'un taux horaire gonflé
+  const mins = Math.max(1, Math.ceil(remainingSeconds / 60));
+  const timeStr = `${mins} min`;
+
+  if (challenge.type === 'counter') {
+    const remRounded = Math.ceil(remainingValue);
+    const unitSuffix = challenge.unit ? ` ${challenge.unit}` : '';
+    return {
+      remainingValue,
+      remainingSeconds,
+      ratePerHour,
+      label: `Il reste ${timeStr} → encore ${remRounded}${unitSuffix} pour finir`,
+    };
+  }
+
+  if (challenge.type === 'timer') {
+    return {
+      remainingValue,
+      remainingSeconds,
+      ratePerHour,
+      label: `Il reste ${timeStr} → encore ${formatHumanDuration(remainingValue)} à tenir`,
+    };
+  }
+
+  const remRounded = Math.ceil(remainingValue);
+  return {
+    remainingValue,
+    remainingSeconds,
+    ratePerHour,
+    label: `Il reste ${timeStr} → encore ${remRounded} photo${remRounded > 1 ? 's' : ''}`,
+  };
+}
+
+export interface PersonalRecordHit {
+  kind: 'counter' | 'timer';
+  value: number;
+  previousBest: number;
+  unit: string;
+  challengeTitle: string;
+}
+
+export function detectPersonalRecord(params: {
+  userId: string;
+  challenge: Challenge;
+  deltaValue: number;
+  bundles: SessionBundle[];
+  excludeLogId?: string;
+}): PersonalRecordHit | null {
+  const { userId, challenge, deltaValue, bundles, excludeLogId } = params;
+  if (deltaValue <= 0) return null;
+  if (challenge.type !== 'counter' && challenge.type !== 'timer') return null;
+
+  const targetCounterKey = (challenge.unit || challenge.title).toLowerCase().trim();
+  let previousBest = 0;
+
+  for (const bundle of bundles) {
+    const chMap = new Map(bundle.challenges.map((c) => [c.id, c]));
+    const activeLogs = getActiveLogs(bundle.logs);
+
+    for (const log of activeLogs) {
+      if (log.user_id !== userId) continue;
+      if (excludeLogId && log.id === excludeLogId) continue;
+
+      const ch = chMap.get(log.challenge_id);
+      if (!ch || ch.type !== challenge.type) continue;
+
+      if (challenge.type === 'counter') {
+        const key = (ch.unit || ch.title).toLowerCase().trim();
+        if (key !== targetCounterKey) continue;
+      }
+
+      const val = Math.max(0, Number(log.delta_value));
+      if (val > previousBest) {
+        previousBest = val;
+      }
+    }
+  }
+
+  if (previousBest <= 0 || deltaValue <= previousBest) {
+    return null;
+  }
+
+  return {
+    kind: challenge.type,
+    value: deltaValue,
+    previousBest,
+    unit: challenge.type === 'timer' ? 's' : challenge.unit || 'reps',
+    challengeTitle: challenge.title,
+  };
+}
+
