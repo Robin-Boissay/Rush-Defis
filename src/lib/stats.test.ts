@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeChallengeTargetPace,
   computeGlobalStats,
   computeHourlyActivity,
   computeSessionBadges,
   computeStandings,
+  detectPersonalRecord,
   getChallengePooledValue,
   getChallengeValueForTarget,
   getCurrentPhotoSlot,
@@ -263,5 +265,113 @@ describe('RushDéfis stats engine', () => {
     expect(global.friendStats).toHaveLength(1);
     expect(global.friendStats[0].friend.id).toBe('u2');
     expect(global.friendStats[0].sessionsTogether).toBe(1);
+  });
+
+  it('computes target pace per hour and handles <1h and completed challenges', () => {
+    const bundle = makeBundle();
+    const pompes = bundle.challenges[0]; // counter, unit = pompes
+    const gainage = bundle.challenges[1]; // timer
+
+    // 180 pompes restantes sur 4h -> 45 pompes/h
+    const pace4h = computeChallengeTargetPace({
+      challenge: pompes,
+      currentValue: 220,
+      effectiveTarget: 400,
+      remainingSeconds: 4 * 3600,
+      sessionStatus: 'active',
+    });
+    expect(pace4h).not.toBeNull();
+    expect(pace4h?.ratePerHour).toBe(45);
+    expect(pace4h?.label).toBe('Il reste 4h → 45 pompes/h pour finir');
+
+    // Moins d'1h restante : affichage du reste concret
+    const pace30m = computeChallengeTargetPace({
+      challenge: pompes,
+      currentValue: 350,
+      effectiveTarget: 400,
+      remainingSeconds: 30 * 60,
+      sessionStatus: 'active',
+    });
+    expect(pace30m?.label).toBe('Il reste 30 min → encore 50 pompes pour finir');
+
+    // Timer challenge : 600s restantes sur 4h -> 150s/h (2min 30s/h)
+    const timerPace = computeChallengeTargetPace({
+      challenge: gainage,
+      currentValue: 300,
+      effectiveTarget: 900,
+      remainingSeconds: 4 * 3600,
+      sessionStatus: 'active',
+    });
+    expect(timerPace?.label).toBe('Il reste 4h → 2min 30s/h pour finir');
+
+    // Défi terminé -> null
+    expect(
+      computeChallengeTargetPace({
+        challenge: pompes,
+        currentValue: 400,
+        effectiveTarget: 400,
+        remainingSeconds: 4 * 3600,
+        sessionStatus: 'active',
+      }),
+    ).toBeNull();
+
+    // Session terminée -> null
+    expect(
+      computeChallengeTargetPace({
+        challenge: pompes,
+        currentValue: 100,
+        effectiveTarget: 400,
+        remainingSeconds: 4 * 3600,
+        sessionStatus: 'completed',
+      }),
+    ).toBeNull();
+  });
+
+  it('detects live personal records while ignoring soft-deleted logs', () => {
+    const bundle = makeBundle();
+    const pompes = bundle.challenges[0];
+    const gainage = bundle.challenges[1];
+
+    // u1 a un log actif de 200 pompes (et un log annulé de 999 pompes qui doit être ignoré)
+    const recordCounter = detectPersonalRecord({
+      userId: 'u1',
+      challenge: pompes,
+      deltaValue: 250,
+      bundles: [bundle],
+    });
+    expect(recordCounter).not.toBeNull();
+    expect(recordCounter?.previousBest).toBe(200);
+    expect(recordCounter?.value).toBe(250);
+
+    // Pas de record si inférieur ou égal au meilleur précédent
+    expect(
+      detectPersonalRecord({
+        userId: 'u1',
+        challenge: pompes,
+        deltaValue: 200,
+        bundles: [bundle],
+      }),
+    ).toBeNull();
+
+    // Record chrono (u1 a 300s sur gainage)
+    const recordTimer = detectPersonalRecord({
+      userId: 'u1',
+      challenge: gainage,
+      deltaValue: 360,
+      bundles: [bundle],
+    });
+    expect(recordTimer).not.toBeNull();
+    expect(recordTimer?.kind).toBe('timer');
+    expect(recordTimer?.previousBest).toBe(300);
+
+    // Pas de record si aucun historique préalable (u2 n'a jamais fait de gainage)
+    expect(
+      detectPersonalRecord({
+        userId: 'u2',
+        challenge: gainage,
+        deltaValue: 120,
+        bundles: [bundle],
+      }),
+    ).toBeNull();
   });
 });

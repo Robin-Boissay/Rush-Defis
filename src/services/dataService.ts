@@ -11,6 +11,7 @@ import type {
   ProgressLog,
   Session,
   SessionBundle,
+  SessionMode,
   SessionParticipant,
 } from '../types';
 import { loadDemoDb, saveDemoDb } from './demoStore';
@@ -602,6 +603,175 @@ export const dataService = {
       sort_order: sortOrder,
     });
     if (error) throw error;
+  },
+
+  async updateChallenge(challengeId: string, draft: CreateChallengeDraft): Promise<void> {
+    const patch = {
+      title: draft.title.trim(),
+      category: draft.category,
+      scope: draft.scope,
+      type: draft.type,
+      target_value: draft.target_value,
+      unit: draft.unit,
+      quick_steps: draft.quick_steps,
+      points: draft.points,
+      interval_minutes: draft.interval_minutes,
+    };
+
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const target = db.challenges.find((c) => c.id === challengeId);
+      if (target) {
+        Object.assign(target, patch);
+        saveDemoDb(db);
+      }
+      return;
+    }
+
+    const { error } = await supabase.from('challenges').update(patch).eq('id', challengeId);
+    if (error) throw error;
+  },
+
+  async deleteChallenge(challengeId: string): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      db.challenges = db.challenges.filter((c) => c.id !== challengeId);
+      db.logs = db.logs.filter((l) => l.challenge_id !== challengeId);
+      saveDemoDb(db);
+      return;
+    }
+
+    const { error } = await supabase.from('challenges').delete().eq('id', challengeId);
+    if (error) throw error;
+  },
+
+  async reorderChallenges(sessionId: string, orderedChallengeIds: string[]): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const orderMap = new Map(orderedChallengeIds.map((cid, idx) => [cid, idx]));
+      for (const ch of db.challenges) {
+        if (ch.session_id === sessionId && orderMap.has(ch.id)) {
+          ch.sort_order = orderMap.get(ch.id)!;
+        }
+      }
+      saveDemoDb(db);
+      return;
+    }
+
+    const updates = orderedChallengeIds.map((cid, idx) =>
+      supabase!.from('challenges').update({ sort_order: idx }).eq('id', cid).eq('session_id', sessionId),
+    );
+    const results = await Promise.all(updates);
+    const failed = results.find((r) => r.error);
+    if (failed?.error) throw failed.error;
+  },
+
+  async addParticipantToSession(
+    sessionId: string,
+    userId: string,
+    teamName?: string | null,
+  ): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const exists = db.participants.some((p) => p.session_id === sessionId && p.user_id === userId);
+      if (exists) return;
+      const session = db.sessions.find((s) => s.id === sessionId);
+      db.participants.push({
+        id: uid(),
+        session_id: sessionId,
+        user_id: userId,
+        team_name:
+          session?.mode === 'competitive_teams' ? teamName?.trim() || 'Équipe A' : null,
+        role: 'member',
+        joined_at: new Date().toISOString(),
+      });
+      saveDemoDb(db);
+      return;
+    }
+
+    const { error } = await supabase.from('session_participants').insert({
+      session_id: sessionId,
+      user_id: userId,
+      team_name: teamName?.trim() || null,
+      role: 'member',
+    });
+    if (error && error.code !== '23505') throw error;
+  },
+
+  async updateParticipantTeam(participantId: string, teamName: string | null): Promise<void> {
+    const clean = teamName?.trim() || null;
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const target = db.participants.find((p) => p.id === participantId);
+      if (target) {
+        target.team_name = clean;
+        saveDemoDb(db);
+      }
+      return;
+    }
+
+    const { error } = await supabase
+      .from('session_participants')
+      .update({ team_name: clean })
+      .eq('id', participantId);
+    if (error) throw error;
+  },
+
+  async removeParticipantFromSession(participantId: string): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      db.participants = db.participants.filter((p) => p.id !== participantId);
+      saveDemoDb(db);
+      return;
+    }
+
+    const { error } = await supabase.from('session_participants').delete().eq('id', participantId);
+    if (error) throw error;
+  },
+
+  async updateSessionMode(sessionId: string, mode: SessionMode): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const target = db.sessions.find((s) => s.id === sessionId);
+      if (!target) return;
+      target.mode = mode;
+      const sessionParts = db.participants.filter((p) => p.session_id === sessionId);
+      if (mode === 'competitive_teams') {
+        sessionParts.forEach((p, idx) => {
+          if (!p.team_name) {
+            p.team_name = idx % 2 === 0 ? 'Équipe A' : 'Équipe B';
+          }
+        });
+      } else {
+        sessionParts.forEach((p) => {
+          p.team_name = null;
+        });
+      }
+      saveDemoDb(db);
+      return;
+    }
+
+    const { error } = await supabase.from('sessions').update({ mode }).eq('id', sessionId);
+    if (error) throw error;
+
+    const { data: parts, error: pErr } = await supabase
+      .from('session_participants')
+      .select('id, team_name')
+      .eq('session_id', sessionId);
+    if (pErr) throw pErr;
+
+    if (parts && parts.length > 0) {
+      const updates = parts.map((p, idx) => {
+        const nextTeam =
+          mode === 'competitive_teams'
+            ? p.team_name || (idx % 2 === 0 ? 'Équipe A' : 'Équipe B')
+            : null;
+        return supabase!.from('session_participants').update({ team_name: nextTeam }).eq('id', p.id);
+      });
+      const results = await Promise.all(updates);
+      const failed = results.find((r) => r.error);
+      if (failed?.error) throw failed.error;
+    }
   },
 
   async deleteSession(sessionId: string): Promise<void> {

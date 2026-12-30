@@ -1,50 +1,112 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Activity,
   ArrowLeft,
   BarChart3,
+  Bell,
+  BellOff,
   BellRing,
   Camera,
   CheckCircle2,
   Clock,
   Download,
+  EyeOff,
   Flag,
   Pause,
   Play,
   Plus,
+  Search,
   Share2,
+  SlidersHorizontal,
+  Smartphone,
   Swords,
   Trash2,
   Trophy,
   Undo2,
   UserPlus,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
-import type { Challenge, ProgressLog, SessionBundle } from '../types';
+import type { Challenge, CreateChallengeDraft, ProgressLog, SessionBundle } from '../types';
 import {
   computeStandings,
+  detectPersonalRecord,
   getActiveLogs,
+  getChallengePooledValue,
+  getCompletionRatio,
   getCurrentPhotoSlot,
+  getEffectiveChallengeTarget,
   getParticipantName,
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
+  getUserContributionForChallenge,
 } from '../lib/stats';
 import {
   formatChallengeValue,
   formatClock,
+  formatMinutesSeconds,
   formatRelativeTime,
 } from '../lib/format';
 import type { CompressedImage } from '../lib/imageCompression';
+import {
+  getNotificationPermission,
+  isNotificationSupported,
+  isVibrationSupported,
+  loadAlertPreferences,
+  playCelebrationAlert,
+  playCountdownFinishedAlert,
+  playPhotoSlotAlert,
+  requestNotificationPermission,
+  saveAlertPreferences,
+  sendPwaNotification,
+  type AlertPreferences,
+} from '../lib/alerts';
+import { clearSessionStopwatches, hasAnyRunningStopwatch } from '../lib/stopwatch';
+import { useWakeLock } from '../lib/wakeLock';
 import { Avatar } from '../components/Avatar';
 import { ChallengeCard } from '../components/ChallengeCard';
+import { ChallengeFormModal } from '../components/ChallengeFormModal';
+import { CelebrationOverlay, type CelebrationEvent } from '../components/CelebrationOverlay';
 import { InviteModal } from '../components/InviteModal';
+import { SessionLobby } from '../components/SessionLobby';
 import { SessionRecapCharts } from '../components/SessionRecapCharts';
 
 type TabKey = 'challenges' | 'leaderboard' | 'feed' | 'photos' | 'recap';
+type CategoryFilter = 'all' | 'sport' | 'gaming' | 'fun' | 'other';
+
+function computeChallengeRatioForViewer(
+  bundle: SessionBundle,
+  challenge: Challenge,
+  viewerId: string,
+): number {
+  const { session, participants, logs } = bundle;
+  const myParticipant = participants.find((p) => p.user_id === viewerId);
+  const scopedParticipants =
+    session.mode === 'competitive_teams' && myParticipant?.team_name
+      ? participants.filter((p) => p.team_name === myParticipant.team_name)
+      : participants;
+  const scopedMemberIds =
+    session.mode === 'competitive_teams' && myParticipant?.team_name
+      ? new Set(scopedParticipants.map((p) => p.user_id))
+      : undefined;
+
+  const effectiveTarget = getEffectiveChallengeTarget(
+    challenge,
+    session.mode,
+    scopedParticipants.length,
+  );
+  const currentVal =
+    session.mode === 'competitive_solo' && challenge.scope === 'individual'
+      ? getUserContributionForChallenge(challenge, logs, viewerId)
+      : getChallengePooledValue(challenge, logs, scopedMemberIds);
+
+  return getCompletionRatio(currentVal, effectiveTarget);
+}
 
 export function SessionPage() {
   const { id } = useParams<{ id: string }>();
@@ -52,30 +114,72 @@ export function SessionPage() {
   const navigate = useNavigate();
 
   const [bundle, setBundle] = useState<SessionBundle | null>(null);
+  const [historicalBundles, setHistoricalBundles] = useState<SessionBundle[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabKey>('challenges');
+
+  // Filtres & recherche défis
   const [filterScope, setFilterScope] = useState<'all' | 'collective' | 'individual'>('all');
-  const [nowMs, setNowMs] = useState(Date.now());
+  const [filterCategory, setFilterCategory] = useState<CategoryFilter>('all');
+  const [hideCompleted, setHideCompleted] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Gestion des défis (création/modification/réorganisation)
+  const [manageMode, setManageMode] = useState(false);
+  const [challengeModalOpen, setChallengeModalOpen] = useState(false);
+  const [editingChallenge, setEditingChallenge] = useState<Challenge | null>(null);
+
+  // Horloge live & alertes
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [alertPrefs, setAlertPrefs] = useState<AlertPreferences>(() => loadAlertPreferences());
+  const [notifPermission, setNotifPermission] = useState(() => getNotificationPermission());
+  const [countdownDismissed, setCountdownDismissed] = useState(false);
+  const [anyStopwatchRunning, setAnyStopwatchRunning] = useState(() =>
+    id ? hasAnyRunningStopwatch(id) : false,
+  );
+
+  // Modales, célébrations & toasts
   const [inviteOpen, setInviteOpen] = useState(false);
   const [lightboxLog, setLightboxLog] = useState<ProgressLog | null>(null);
   const [toast, setToast] = useState<{ text: string; log?: ProgressLog } | null>(null);
-  const [addingQuickChallenge, setAddingQuickChallenge] = useState(false);
-  const [quickTitle, setQuickTitle] = useState('');
+  const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
   const [addedFriendIds, setAddedFriendIds] = useState<Set<string>>(new Set());
 
-  const loadBundle = useCallback(async () => {
-    if (!id) return;
+  const lastSeenPhotoSlotsRef = useRef<Map<string, number>>(new Map());
+  const countdownAlertedRef = useRef(false);
+  const celebrationIdRef = useRef(0);
+
+  // Maintenir l'écran allumé tant qu'un chrono tourne dans cette session (même en changeant d'onglet)
+  useWakeLock(anyStopwatchRunning);
+
+  const loadBundle = useCallback(async (): Promise<SessionBundle | null> => {
+    if (!id) return null;
     const data = await dataService.getSessionBundle(id);
     setBundle(data);
     setLoading(false);
     if (data?.session.status === 'completed') {
       setActiveTab((prev) => (prev === 'challenges' ? 'recap' : prev));
     }
+    return data;
   }, [id]);
 
   useEffect(() => {
     void loadBundle();
   }, [loadBundle]);
+
+  useEffect(() => {
+    if (!profile) return;
+    let active = true;
+    dataService
+      .listMySessions(profile.id)
+      .then((list) => {
+        if (active) setHistoricalBundles(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [profile]);
 
   useEffect(() => {
     if (!id) return;
@@ -88,6 +192,122 @@ export function SessionPage() {
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!id) return;
+    const syncStopwatchStatus = () => {
+      setAnyStopwatchRunning(hasAnyRunningStopwatch(id));
+    };
+    syncStopwatchStatus();
+    window.addEventListener('rush-defis-stopwatch-update', syncStopwatchStatus);
+    return () => window.removeEventListener('rush-defis-stopwatch-update', syncStopwatchStatus);
+  }, [id]);
+
+  const showToast = useCallback((text: string, log?: ProgressLog) => {
+    setToast({ text, log });
+    setTimeout(() => {
+      setToast((curr) => (curr?.text === text ? null : curr));
+    }, 5500);
+  }, []);
+
+  const triggerCelebration = useCallback(
+    (kind: CelebrationEvent['kind'], title: string, subtitle?: string) => {
+      celebrationIdRef.current += 1;
+      setCelebration({ id: celebrationIdRef.current, kind, title, subtitle });
+      playCelebrationAlert(kind === 'session', alertPrefs);
+    },
+    [alertPrefs],
+  );
+
+  // Alertes automatiques : nouveau créneau photo horaire & fin du compte à rebours global
+  useEffect(() => {
+    if (!bundle || bundle.session.status !== 'active') return;
+    const { session, challenges, logs } = bundle;
+    const activeLogsList = getActiveLogs(logs);
+
+    // 1. Créneaux photo périodiques
+    const photoChallenges = challenges.filter((c) => c.type === 'photo_periodic');
+    for (const ch of photoChallenges) {
+      const slot = getCurrentPhotoSlot(session, ch, nowMs);
+      const prev = lastSeenPhotoSlotsRef.current.get(ch.id);
+      if (prev === undefined) {
+        lastSeenPhotoSlotsRef.current.set(ch.id, slot);
+        continue;
+      }
+      if (slot > prev) {
+        lastSeenPhotoSlotsRef.current.set(ch.id, slot);
+        const alreadyFilled = activeLogsList.some(
+          (l) => l.challenge_id === ch.id && l.slot_index === slot,
+        );
+        if (!alreadyFilled) {
+          playPhotoSlotAlert(alertPrefs);
+          void sendPwaNotification(
+            `Créneau photo H${slot} !`,
+            `Pensez à poster la photo de cette heure pour « ${ch.title} ».`,
+            `photo-${session.id}-${ch.id}-${slot}`,
+            alertPrefs,
+          );
+          showToast(`Nouveau créneau photo H${slot} pour « ${ch.title} » !`);
+        }
+      }
+    }
+
+    // 2. Fin du compte à rebours global (remaining === 0)
+    const rem = getSessionRemainingSeconds(session, nowMs);
+    if (rem > 0) {
+      countdownAlertedRef.current = false;
+    } else if (!countdownAlertedRef.current) {
+      countdownAlertedRef.current = true;
+      playCountdownFinishedAlert(alertPrefs);
+      void sendPwaNotification(
+        'Temps écoulé !',
+        `Le compte à rebours de « ${session.title} » est arrivé à 00:00:00.`,
+        `countdown-end-${session.id}`,
+        alertPrefs,
+      );
+      showToast('Temps écoulé ! Vous pouvez clôturer la session.');
+    }
+  }, [bundle, nowMs, alertPrefs, showToast]);
+
+  const updateAlertPrefs = (patch: Partial<AlertPreferences>) => {
+    const next = { ...alertPrefs, ...patch };
+    setAlertPrefs(next);
+    saveAlertPreferences(next);
+  };
+
+  const handleToggleNotifications = async () => {
+    if (!isNotificationSupported()) {
+      showToast('Notifications PWA non supportées par ce navigateur.');
+      return;
+    }
+    if (alertPrefs.notificationsEnabled) {
+      updateAlertPrefs({ notificationsEnabled: false });
+      showToast('Notifications PWA désactivées.');
+      return;
+    }
+    const perm = await requestNotificationPermission();
+    setNotifPermission(perm);
+    if (perm === 'granted') {
+      updateAlertPrefs({ notificationsEnabled: true });
+      showToast('Notifications PWA activées pour les rappels photo et fin de chrono !');
+    } else {
+      updateAlertPrefs({ notificationsEnabled: false });
+      showToast('Permission de notification refusée dans le navigateur.');
+    }
+  };
+
+  const dismissCelebration = useCallback(() => {
+    setCelebration(null);
+  }, []);
+
+  const challengeCompletionMap = useMemo(() => {
+    const map = new Map<string, boolean>();
+    if (!bundle || !profile) return map;
+    for (const ch of bundle.challenges) {
+      map.set(ch.id, computeChallengeRatioForViewer(bundle, ch, profile.id) >= 1);
+    }
+    return map;
+  }, [bundle, profile]);
 
   if (loading) {
     return (
@@ -117,6 +337,7 @@ export function SessionPage() {
   const isCompleted = session.status === 'completed';
   const elapsed = getSessionElapsedSeconds(session, nowMs);
   const remaining = getSessionRemainingSeconds(session, nowMs);
+  const isTimeUp = session.status === 'active' && remaining === 0;
   const timePct = Math.min(100, Math.round((elapsed / Math.max(1, session.duration_seconds)) * 100));
   const standings = computeStandings(bundle);
   const activeLogs = getActiveLogs(logs).sort(
@@ -139,13 +360,6 @@ export function SessionPage() {
           .find(Boolean)
       : null;
 
-  const showToast = (text: string, log?: ProgressLog) => {
-    setToast({ text, log });
-    setTimeout(() => {
-      setToast((curr) => (curr?.text === text ? null : curr));
-    }, 5500);
-  };
-
   const handleLog = async (params: {
     challenge: Challenge;
     deltaValue: number;
@@ -153,6 +367,11 @@ export function SessionPage() {
     note?: string | null;
     compressedPhoto?: CompressedImage | null;
   }) => {
+    const wasChallengeDone = computeChallengeRatioForViewer(bundle, params.challenge, profile.id) >= 1;
+    const wasSessionDone =
+      standings.totalChallengeInstances > 0 &&
+      standings.completedChallengesCount >= standings.totalChallengeInstances;
+
     const created = await dataService.addProgressLog({
       sessionId: session.id,
       challengeId: params.challenge.id,
@@ -162,7 +381,8 @@ export function SessionPage() {
       note: params.note,
       compressedPhoto: params.compressedPhoto,
     });
-    await loadBundle();
+
+    const refreshed = await loadBundle();
     const label =
       params.challenge.type === 'boolean'
         ? `${params.challenge.title} validé !`
@@ -170,6 +390,62 @@ export function SessionPage() {
           ? `Photo H${params.slotIndex || 1} ajoutée !`
           : `+${formatChallengeValue(params.challenge.type, params.deltaValue, params.challenge.unit)} sur ${params.challenge.title}`;
     showToast(label, created);
+
+    if (refreshed) {
+      const updatedChallenge =
+        refreshed.challenges.find((c) => c.id === params.challenge.id) || params.challenge;
+      const isChallengeNowDone =
+        !wasChallengeDone &&
+        computeChallengeRatioForViewer(refreshed, updatedChallenge, profile.id) >= 1;
+
+      const nextStandings = computeStandings(refreshed);
+      const isSessionNowDone =
+        !wasSessionDone &&
+        nextStandings.totalChallengeInstances > 0 &&
+        nextStandings.completedChallengesCount >= nextStandings.totalChallengeInstances;
+
+      const mergedBundles = [
+        ...historicalBundles.filter((b) => b.session.id !== refreshed.session.id),
+        refreshed,
+      ];
+      setHistoricalBundles(mergedBundles);
+
+      const recordHit = detectPersonalRecord({
+        userId: profile.id,
+        challenge: updatedChallenge,
+        deltaValue: params.deltaValue,
+        bundles: mergedBundles,
+        excludeLogId: created.id,
+      });
+
+      const recordLabel = recordHit
+        ? recordHit.kind === 'timer'
+          ? `${formatMinutesSeconds(recordHit.value)} (ancien : ${formatMinutesSeconds(recordHit.previousBest)})`
+          : `+${recordHit.value} ${recordHit.unit} (ancien : +${recordHit.previousBest})`
+        : undefined;
+
+      if (isSessionNowDone) {
+        triggerCelebration(
+          'session',
+          'Session complétée à 100 % !',
+          recordLabel ? `Tous les défis validés + record ${recordLabel}` : 'Bravo à toute l’équipe !',
+        );
+      } else if (recordHit && isChallengeNowDone) {
+        triggerCelebration(
+          'record',
+          `Défi validé + Record perso !`,
+          `${updatedChallenge.title} · ${recordLabel}`,
+        );
+      } else if (recordHit) {
+        triggerCelebration(
+          'record',
+          `Nouveau record personnel !`,
+          `${updatedChallenge.title} · ${recordLabel}`,
+        );
+      } else if (isChallengeNowDone) {
+        triggerCelebration('challenge', 'Défi complété à 100 % !', updatedChallenge.title);
+      }
+    }
   };
 
   const handleUndo = async (log: ProgressLog) => {
@@ -184,6 +460,8 @@ export function SessionPage() {
         'Terminer définitivement la session ? Elle passera dans l’historique avec son bilan final.',
       );
       if (!ok) return;
+      clearSessionStopwatches(session.id);
+      setManageMode(false);
     }
     await dataService.updateSessionStatus(session, action);
     await loadBundle();
@@ -192,32 +470,48 @@ export function SessionPage() {
     }
   };
 
-  const handleQuickAddChallenge = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!quickTitle.trim()) return;
-    await dataService.addChallengeToSession(
+  const handleSaveChallengeModal = async (draft: CreateChallengeDraft) => {
+    if (editingChallenge) {
+      await dataService.updateChallenge(editingChallenge.id, draft);
+      showToast(`Défi « ${draft.title} » mis à jour !`);
+    } else {
+      await dataService.addChallengeToSession(session.id, draft, challenges.length);
+      showToast(`Défi « ${draft.title} » ajouté !`);
+    }
+    setEditingChallenge(null);
+    await loadBundle();
+  };
+
+  const handleDeleteChallenge = async (challenge: Challenge) => {
+    const chLogsCount = activeLogs.filter((l) => l.challenge_id === challenge.id).length;
+    const msg =
+      chLogsCount > 0
+        ? `Supprimer « ${challenge.title} » ? Les ${chLogsCount} entrée(s) enregistrée(s) sur ce défi seront aussi supprimées.`
+        : `Supprimer le défi « ${challenge.title} » ?`;
+    if (!window.confirm(msg)) return;
+    await dataService.deleteChallenge(challenge.id);
+    showToast(`Défi « ${challenge.title} » supprimé.`);
+    await loadBundle();
+  };
+
+  const handleMoveChallenge = async (challenge: Challenge, direction: -1 | 1) => {
+    const idx = challenges.findIndex((c) => c.id === challenge.id);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= challenges.length) return;
+    const reordered = [...challenges];
+    const [moved] = reordered.splice(idx, 1);
+    reordered.splice(targetIdx, 0, moved);
+    await dataService.reorderChallenges(
       session.id,
-      {
-        title: quickTitle.trim(),
-        category: 'fun',
-        scope: 'collective',
-        type: 'boolean',
-        target_value: 1,
-        unit: '',
-        quick_steps: [1],
-        points: 100,
-        interval_minutes: null,
-      },
-      challenges.length,
+      reordered.map((c) => c.id),
     );
-    setQuickTitle('');
-    setAddingQuickChallenge(false);
     await loadBundle();
   };
 
   const handleDeleteSession = async () => {
     const ok = window.confirm('Supprimer définitivement cette session et toutes ses données ?');
     if (!ok) return;
+    clearSessionStopwatches(session.id);
     await dataService.deleteSession(session.id);
     navigate('/');
   };
@@ -228,13 +522,41 @@ export function SessionPage() {
     showToast('Demande d’ami envoyée !');
   };
 
-  const filteredChallenges = challenges.filter((c) =>
-    filterScope === 'all' ? true : c.scope === filterScope,
-  );
+  const completedCount = challenges.filter((c) => challengeCompletionMap.get(c.id)).length;
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const filteredChallenges = manageMode
+    ? challenges
+    : challenges.filter((c) => {
+        if (filterScope !== 'all' && c.scope !== filterScope) return false;
+        if (filterCategory !== 'all' && c.category !== filterCategory) return false;
+        if (hideCompleted && challengeCompletionMap.get(c.id)) return false;
+        if (normalizedQuery) {
+          const hay = `${c.title} ${c.unit} ${c.category}`.toLowerCase();
+          if (!hay.includes(normalizedQuery)) return false;
+        }
+        return true;
+      });
+
+  const hasActiveFilters =
+    filterScope !== 'all' ||
+    filterCategory !== 'all' ||
+    hideCompleted ||
+    normalizedQuery.length > 0;
+
+  const resetFilters = () => {
+    setFilterScope('all');
+    setFilterCategory('all');
+    setHideCompleted(false);
+    setSearchQuery('');
+  };
+
   const challengeMap = new Map(challenges.map((c) => [c.id, c]));
 
   return (
     <div className="space-y-5">
+      <CelebrationOverlay event={celebration} onDismiss={dismissCelebration} />
+
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-3">
         <button
@@ -311,11 +633,17 @@ export function SessionPage() {
 
           {/* Chrono + Host Controls */}
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-950 px-4 py-3">
-              <Clock className="h-5 w-5 text-emerald-400" />
+            <div
+              className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${
+                isTimeUp
+                  ? 'border-amber-500/60 bg-amber-950/30'
+                  : 'border-zinc-800 bg-zinc-950'
+              }`}
+            >
+              <Clock className={`h-5 w-5 ${isTimeUp ? 'text-amber-400 animate-pulse' : 'text-emerald-400'}`} />
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-zinc-500">
-                  {isCompleted ? 'Durée finale' : 'Temps restant'}
+                  {isCompleted ? 'Durée finale' : isTimeUp ? 'Temps écoulé' : 'Temps restant'}
                 </p>
                 <p className="font-mono-num text-2xl sm:text-3xl font-bold tracking-tight text-zinc-100">
                   {formatClock(isCompleted ? elapsed : remaining)}
@@ -400,7 +728,118 @@ export function SessionPage() {
             </div>
           </div>
         </div>
+
+        {/* Alert controls bar (Sons, Vibrations, Notifications PWA) */}
+        {!isCompleted && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800/70 pt-3">
+            <span className="text-[11px] font-medium text-zinc-500">Alertes :</span>
+            <button
+              type="button"
+              onClick={() => updateAlertPrefs({ soundEnabled: !alertPrefs.soundEnabled })}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                alertPrefs.soundEnabled
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                  : 'border-zinc-800 bg-zinc-950 text-zinc-500'
+              }`}
+            >
+              {alertPrefs.soundEnabled ? (
+                <Volume2 className="h-3.5 w-3.5" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5" />
+              )}
+              Sons {alertPrefs.soundEnabled ? 'actifs' : 'coupés'}
+            </button>
+
+            {isVibrationSupported() && (
+              <button
+                type="button"
+                onClick={() =>
+                  updateAlertPrefs({ vibrationEnabled: !alertPrefs.vibrationEnabled })
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  alertPrefs.vibrationEnabled
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                    : 'border-zinc-800 bg-zinc-950 text-zinc-500'
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                Vibrations
+              </button>
+            )}
+
+            {isNotificationSupported() && (
+              <button
+                type="button"
+                onClick={() => void handleToggleNotifications()}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  alertPrefs.notificationsEnabled && notifPermission === 'granted'
+                    ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-300'
+                    : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {alertPrefs.notificationsEnabled && notifPermission === 'granted' ? (
+                  <Bell className="h-3.5 w-3.5" />
+                ) : (
+                  <BellOff className="h-3.5 w-3.5" />
+                )}
+                Notifications PWA
+              </button>
+            )}
+          </div>
+        )}
       </section>
+
+      {/* Lobby / Salle d'attente quand la session est en statut waiting */}
+      {session.status === 'waiting' && (
+        <SessionLobby
+          session={session}
+          participants={participants}
+          challengesCount={challenges.length}
+          currentUserId={profile.id}
+          isHost={isHost}
+          onRefresh={async () => {
+            await loadBundle();
+          }}
+          onStartSession={() => handleStatusChange('start')}
+          onOpenInvite={() => setInviteOpen(true)}
+          onNotify={(msg) => showToast(msg)}
+        />
+      )}
+
+      {/* Alerte fin du compte à rebours global */}
+      {isTimeUp && !countdownDismissed && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/50 bg-amber-500/15 px-4 py-3.5">
+          <div className="flex items-center gap-3 text-sm text-amber-100">
+            <Flag className="h-5 w-5 text-amber-300 shrink-0" />
+            <div>
+              <p className="font-semibold">Temps écoulé (00:00:00) !</p>
+              <p className="text-xs text-amber-200/80">
+                {isHost
+                  ? 'Souhaites-tu clôturer la session et générer le bilan final ?'
+                  : 'Le chrono est terminé. En attente de la clôture par l’hôte.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {isHost && (
+              <button
+                type="button"
+                onClick={() => void handleStatusChange('complete')}
+                className="rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-bold text-zinc-950 hover:bg-amber-300 cursor-pointer"
+              >
+                Clôturer la session
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setCountdownDismissed(true)}
+              className="rounded-xl border border-amber-500/40 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/15 cursor-pointer"
+            >
+              Plus tard
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Rappel photo horaire */}
       {missingPhotoReminder && (
@@ -416,7 +855,10 @@ export function SessionPage() {
             type="button"
             onClick={() => {
               setActiveTab('challenges');
-              setFilterScope('collective');
+              setFilterScope('all');
+              setFilterCategory('all');
+              setHideCompleted(false);
+              setSearchQuery(missingPhotoReminder.challenge.title);
             }}
             className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-zinc-950 hover:bg-amber-300 cursor-pointer"
           >
@@ -462,77 +904,185 @@ export function SessionPage() {
       {/* TAB 1: CHALLENGES */}
       {activeTab === 'challenges' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              {[
-                { key: 'all' as const, label: 'Tous' },
-                { key: 'collective' as const, label: 'Collectifs' },
-                { key: 'individual' as const, label: 'Par personne' },
-              ].map((f) => (
+          {/* Barre de recherche & actions hôte */}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                disabled={manageMode}
+                placeholder="Rechercher un défi (ex : pompes, Minecraft, photo)..."
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900/80 pl-9 pr-9 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none disabled:opacity-50"
+              />
+              {searchQuery && !manageMode && (
                 <button
-                  key={f.key}
                   type="button"
-                  onClick={() => setFilterScope(f.key)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer ${
-                    filterScope === f.key
-                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'
-                      : 'text-zinc-400 hover:text-zinc-200 border border-zinc-800'
-                  }`}
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Effacer la recherche"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-zinc-500 hover:text-zinc-200 cursor-pointer"
                 >
-                  {f.label}
+                  <X className="h-3.5 w-3.5" />
                 </button>
-              ))}
+              )}
             </div>
 
             {isHost && !isCompleted && (
-              <button
-                type="button"
-                onClick={() => setAddingQuickChallenge((v) => !v)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Défi bonus
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setManageMode((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    manageMode
+                      ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200'
+                      : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  {manageMode ? 'Terminer édition' : 'Gérer'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingChallenge(null);
+                    setChallengeModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Nouveau défi
+                </button>
+              </div>
             )}
           </div>
 
-          {addingQuickChallenge && (
-            <form
-              onSubmit={(e) => void handleQuickAddChallenge(e)}
-              className="flex gap-2 rounded-xl border border-zinc-800 bg-zinc-900 p-3"
-            >
-              <input
-                type="text"
-                value={quickTitle}
-                onChange={(e) => setQuickTitle(e.target.value)}
-                placeholder="Nouveau défi bonus (ex : Manger un citron)..."
-                className="flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:outline-none"
-              />
+          {manageMode && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3.5 py-2.5 text-xs text-indigo-200">
+              <span>
+                Mode gestion actif : utilise les flèches pour réorganiser l’ordre, ou modifie / supprime un défi.
+              </span>
               <button
-                type="submit"
-                className="rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 cursor-pointer"
+                type="button"
+                onClick={() => setManageMode(false)}
+                className="rounded-lg bg-indigo-500 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-400 cursor-pointer"
               >
-                Ajouter
+                OK
               </button>
-            </form>
+            </div>
           )}
 
-          <div className="grid gap-3.5 md:grid-cols-2">
-            {filteredChallenges.map((c) => (
-              <ChallengeCard
-                key={c.id}
-                session={session}
-                challenge={c}
-                participants={participants}
-                logs={logs}
-                currentUserId={profile.id}
-                nowMs={nowMs}
-                disabled={isCompleted}
-                onLog={handleLog}
-                onUndo={handleUndo}
-              />
-            ))}
-          </div>
+          {/* Filtres portée, catégorie et masquer terminés */}
+          {!manageMode && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { key: 'all' as const, label: 'Tous' },
+                    { key: 'collective' as const, label: 'Collectifs' },
+                    { key: 'individual' as const, label: 'Par personne' },
+                  ].map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => setFilterScope(f.key)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                        filterScope === f.key
+                          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'
+                          : 'text-zinc-400 hover:text-zinc-200 border border-zinc-800'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setHideCompleted((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                    hideCompleted
+                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                      : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <EyeOff className="h-3.5 w-3.5" />
+                  Masquer terminés{completedCount > 0 ? ` (${completedCount})` : ''}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {(
+                  [
+                    { key: 'all', label: 'Toutes catégories' },
+                    { key: 'sport', label: 'Sport' },
+                    { key: 'gaming', label: 'Gaming' },
+                    { key: 'fun', label: 'Fun' },
+                    { key: 'other', label: 'Autre' },
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => setFilterCategory(cat.key)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium whitespace-nowrap cursor-pointer ${
+                      filterCategory === cat.key
+                        ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                        : 'border border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {filteredChallenges.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-8 text-center">
+              <p className="text-sm text-zinc-300">
+                {challenges.length === 0
+                  ? 'Aucun défi dans cette session pour le moment.'
+                  : 'Aucun défi ne correspond aux filtres sélectionnés.'}
+              </p>
+              {hasActiveFilters && !manageMode && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="mt-3 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                >
+                  Réinitialiser les filtres
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid gap-3.5 md:grid-cols-2">
+              {filteredChallenges.map((c, idx) => (
+                <ChallengeCard
+                  key={c.id}
+                  session={session}
+                  challenge={c}
+                  participants={participants}
+                  logs={logs}
+                  currentUserId={profile.id}
+                  nowMs={nowMs}
+                  disabled={isCompleted}
+                  manageMode={manageMode}
+                  canMoveUp={idx > 0}
+                  canMoveDown={idx < filteredChallenges.length - 1}
+                  onEdit={(target) => {
+                    setEditingChallenge(target);
+                    setChallengeModalOpen(true);
+                  }}
+                  onDelete={(target) => void handleDeleteChallenge(target)}
+                  onMoveUp={(target) => void handleMoveChallenge(target, -1)}
+                  onMoveDown={(target) => void handleMoveChallenge(target, 1)}
+                  onLog={handleLog}
+                  onUndo={handleUndo}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -769,13 +1319,13 @@ export function SessionPage() {
 
       {/* Floating Undo Toast */}
       {toast && (
-        <div className="fixed bottom-20 md:bottom-6 left-1/2 z-40 -translate-x-1/2 flex items-center gap-3 rounded-2xl border border-zinc-700 bg-zinc-900/95 px-4 py-3 shadow-2xl backdrop-blur-md">
+        <div className="fixed bottom-20 md:bottom-6 left-1/2 z-40 -translate-x-1/2 flex items-center gap-3 rounded-2xl border border-zinc-700 bg-zinc-900/95 px-4 py-3 shadow-2xl backdrop-blur-md max-w-[calc(100vw-2rem)]">
           <span className="text-xs font-medium text-zinc-100">{toast.text}</span>
           {toast.log && (
             <button
               type="button"
               onClick={() => void handleUndo(toast.log!)}
-              className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 text-xs font-semibold text-amber-300 hover:bg-zinc-700 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 text-xs font-semibold text-amber-300 hover:bg-zinc-700 cursor-pointer shrink-0"
             >
               <Undo2 className="h-3.5 w-3.5" />
               Annuler
@@ -829,6 +1379,22 @@ export function SessionPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Modale complète de création / modification de défi */}
+      {challengeModalOpen && (
+        <ChallengeFormModal
+          key={editingChallenge?.id ?? 'new'}
+          open={challengeModalOpen}
+          mode={session.mode}
+          sessionDurationSeconds={session.duration_seconds}
+          initialChallenge={editingChallenge}
+          onClose={() => {
+            setChallengeModalOpen(false);
+            setEditingChallenge(null);
+          }}
+          onSubmit={handleSaveChallengeModal}
+        />
       )}
 
       <InviteModal

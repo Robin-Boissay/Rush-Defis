@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  Bell,
   Camera,
   Check,
   CheckCircle2,
@@ -7,26 +10,42 @@ import {
   Gamepad2,
   Loader2,
   Pause,
+  Pencil,
   Play,
   Plus,
   RotateCcw,
   Sparkles,
   Square,
+  Sun,
+  Trash2,
+  TrendingUp,
   Undo2,
-  Users,
   User,
+  Users,
 } from 'lucide-react';
 import type { Challenge, ProgressLog, Session, SessionParticipant } from '../types';
 import { formatChallengeValue, formatMinutesSeconds } from '../lib/format';
 import {
+  computeChallengeTargetPace,
   getChallengePooledValue,
   getCompletionRatio,
   getCurrentPhotoSlot,
   getEffectiveChallengeTarget,
+  getSessionRemainingSeconds,
   getUserContributionForChallenge,
   isPooledPerPersonChallenge,
 } from '../lib/stats';
 import { compressPhoto, type CompressedImage } from '../lib/imageCompression';
+import {
+  getCurrentTimestampMs,
+  getStopwatchElapsedSeconds,
+  loadPersistedStopwatch,
+  savePersistedStopwatch,
+  STOPWATCH_BEEP_OPTIONS,
+  type PersistedStopwatch,
+} from '../lib/stopwatch';
+import { useWakeLock } from '../lib/wakeLock';
+import { playIntervalBeep } from '../lib/alerts';
 
 interface ChallengeCardProps {
   session: Session;
@@ -36,6 +55,13 @@ interface ChallengeCardProps {
   currentUserId: string;
   nowMs: number;
   disabled: boolean;
+  manageMode?: boolean;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onEdit?: (challenge: Challenge) => void;
+  onDelete?: (challenge: Challenge) => void;
+  onMoveUp?: (challenge: Challenge) => void;
+  onMoveDown?: (challenge: Challenge) => void;
   onLog: (params: {
     challenge: Challenge;
     deltaValue: number;
@@ -61,43 +87,78 @@ export function ChallengeCard({
   currentUserId,
   nowMs,
   disabled,
+  manageMode = false,
+  canMoveUp = false,
+  canMoveDown = false,
+  onEdit,
+  onDelete,
+  onMoveUp,
+  onMoveDown,
   onLog,
   onUndo,
 }: ChallengeCardProps) {
   const [busy, setBusy] = useState(false);
   const [customVal, setCustomVal] = useState('');
 
-  // Stopwatch state for timer challenges (gainage, chaise...)
-  const [swRunning, setSwRunning] = useState(false);
-  const [swSeconds, setSwSeconds] = useState(0);
-  const swStartRef = useRef<number | null>(null);
-  const swBaseRef = useRef<number>(0);
+  // Persisted stopwatch state for timer challenges (gainage, chaise...)
+  const [swState, setSwState] = useState<PersistedStopwatch>(() =>
+    challenge.type === 'timer'
+      ? loadPersistedStopwatch(session.id, challenge.id)
+      : { running: false, baseSeconds: 0, startedAtMs: null, intervalBeepSeconds: 30 },
+  );
+  const [swTickNowMs, setSwTickNowMs] = useState(() => Date.now());
+  const [beepFlash, setBeepFlash] = useState(false);
+  const lastBeepedStepRef = useRef<number>(
+    swState.intervalBeepSeconds > 0
+      ? Math.floor(getStopwatchElapsedSeconds(swState, swTickNowMs) / swState.intervalBeepSeconds)
+      : 0,
+  );
+
+  const swRunning = challenge.type === 'timer' && swState.running;
+  const swSeconds =
+    challenge.type === 'timer' ? getStopwatchElapsedSeconds(swState, swTickNowMs) : 0;
+
+  // Empêcher la mise en veille de l'écran pendant qu'un chrono tourne
+  const wakeLock = useWakeLock(swRunning);
 
   // Photo upload state
   const [photoNote, setPhotoNote] = useState('');
-  const [selectedSlot, setSelectedSlot] = useState<number>(1);
+  const [selectedSlotOverride, setSelectedSlotOverride] = useState<number | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const currentPhotoSlot =
     challenge.type === 'photo_periodic' ? getCurrentPhotoSlot(session, challenge, nowMs) : 1;
-
-  useEffect(() => {
-    if (challenge.type === 'photo_periodic') {
-      setSelectedSlot(currentPhotoSlot);
-    }
-  }, [challenge.type, currentPhotoSlot]);
+  const selectedSlot = selectedSlotOverride ?? currentPhotoSlot;
 
   useEffect(() => {
     if (!swRunning) return;
     const id = setInterval(() => {
-      if (swStartRef.current !== null) {
-        const elapsed = Math.floor((Date.now() - swStartRef.current) / 1000);
-        setSwSeconds(swBaseRef.current + elapsed);
+      const now = Date.now();
+      setSwTickNowMs(now);
+
+      if (swState.intervalBeepSeconds > 0) {
+        const elapsed = getStopwatchElapsedSeconds(swState, now);
+        const step = Math.floor(elapsed / swState.intervalBeepSeconds);
+        if (step > lastBeepedStepRef.current && elapsed > 0) {
+          lastBeepedStepRef.current = step;
+          playIntervalBeep(elapsed % 60 === 0);
+          setBeepFlash(true);
+          setTimeout(() => setBeepFlash(false), 600);
+        }
       }
     }, 250);
     return () => clearInterval(id);
-  }, [swRunning]);
+  }, [swRunning, swState]);
+
+  const updateStopwatch = (next: PersistedStopwatch, now = getCurrentTimestampMs()) => {
+    setSwState(next);
+    setSwTickNowMs(now);
+    const elapsed = getStopwatchElapsedSeconds(next, now);
+    lastBeepedStepRef.current =
+      next.intervalBeepSeconds > 0 ? Math.floor(elapsed / next.intervalBeepSeconds) : 0;
+    savePersistedStopwatch(session.id, challenge.id, next);
+  };
 
   // Déterminer le groupe concerné (toute la session en coop, ou l'équipe du joueur en mode équipes)
   const myParticipant = participants.find((p) => p.user_id === currentUserId);
@@ -126,6 +187,15 @@ export function ChallengeCard({
   const ratio = getCompletionRatio(currentVal, effectiveTarget);
   const pct = Math.round(ratio * 100);
   const isDone = ratio >= 1;
+
+  const remainingSeconds = getSessionRemainingSeconds(session, nowMs);
+  const targetPace = computeChallengeTargetPace({
+    challenge,
+    currentValue: currentVal,
+    effectiveTarget,
+    remainingSeconds,
+    sessionStatus: session.status,
+  });
 
   // Contributions par joueur dans le groupe concerné (pour afficher ex: "Toi : 600 · Lucas : 200")
   const contributions = scopedParticipants
@@ -174,31 +244,60 @@ export function ChallengeCard({
   };
 
   const handleStopwatchToggle = () => {
-    if (swRunning) {
-      swBaseRef.current = swSeconds;
-      swStartRef.current = null;
-      setSwRunning(false);
+    const now = getCurrentTimestampMs();
+    if (swState.running) {
+      const elapsed = getStopwatchElapsedSeconds(swState, now);
+      updateStopwatch(
+        {
+          ...swState,
+          running: false,
+          baseSeconds: elapsed,
+          startedAtMs: null,
+        },
+        now,
+      );
     } else {
-      swStartRef.current = Date.now();
-      setSwRunning(true);
+      updateStopwatch(
+        {
+          ...swState,
+          running: true,
+          startedAtMs: now,
+        },
+        now,
+      );
     }
   };
 
   const handleStopwatchReset = () => {
-    setSwRunning(false);
-    swStartRef.current = null;
-    swBaseRef.current = 0;
-    setSwSeconds(0);
+    updateStopwatch({
+      ...swState,
+      running: false,
+      baseSeconds: 0,
+      startedAtMs: null,
+    });
   };
 
   const handleStopwatchSave = async () => {
-    const toSave = swSeconds;
+    const now = getCurrentTimestampMs();
+    const toSave = getStopwatchElapsedSeconds(swState, now);
     if (toSave <= 0 || disabled || busy) return;
-    setSwRunning(false);
-    swStartRef.current = null;
-    swBaseRef.current = 0;
-    setSwSeconds(0);
+    updateStopwatch(
+      {
+        ...swState,
+        running: false,
+        baseSeconds: 0,
+        startedAtMs: null,
+      },
+      now,
+    );
     await triggerLog(toSave, `Série chrono ${formatMinutesSeconds(toSave)}`);
+  };
+
+  const handleBeepIntervalChange = (intervalBeepSeconds: number) => {
+    updateStopwatch({
+      ...swState,
+      intervalBeepSeconds,
+    });
   };
 
   const handlePhotoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -217,6 +316,7 @@ export function ChallengeCard({
         compressedPhoto: compressed,
       });
       setPhotoNote('');
+      setSelectedSlotOverride(null);
     } catch (err) {
       setPhotoError(err instanceof Error ? err.message : 'Erreur lors du traitement de la photo.');
     } finally {
@@ -236,9 +336,57 @@ export function ChallengeCard({
       className={`rounded-2xl border p-4 transition-all ${
         isDone
           ? 'border-emerald-500/40 bg-emerald-950/15'
-          : 'border-zinc-800/90 bg-zinc-900/65 hover:border-zinc-700/90'
+          : swRunning
+            ? 'border-emerald-500/45 bg-zinc-900/80 shadow-lg shadow-emerald-950/30'
+            : 'border-zinc-800/90 bg-zinc-900/65 hover:border-zinc-700/90'
       }`}
     >
+      {/* Manage mode bar for host */}
+      {manageMode && (
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1.5">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={!canMoveUp}
+              onClick={() => onMoveUp?.(challenge)}
+              title="Monter"
+              className="rounded-lg p-1 text-zinc-300 hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={!canMoveDown}
+              onClick={() => onMoveDown?.(challenge)}
+              title="Descendre"
+              className="rounded-lg p-1 text-zinc-300 hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </button>
+            <span className="ml-1 text-[11px] font-medium text-indigo-200">Ordre</span>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onEdit?.(challenge)}
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-semibold text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-300 cursor-pointer"
+            >
+              <Pencil className="h-3 w-3" />
+              Modifier
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete?.(challenge)}
+              className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+            >
+              <Trash2 className="h-3 w-3" />
+              Supprimer
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
@@ -323,27 +471,37 @@ export function ChallengeCard({
         </div>
       )}
 
-      {/* Répartition par joueur (visible dès qu'on partage l'objectif en groupe/équipe) */}
-      {challenge.type !== 'boolean' && session.mode !== 'competitive_solo' && (myPersonalVal > 0 || contributions.some((c) => c.value > 0)) && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          {contributions.map((c) => (
-            <span
-              key={c.userId}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-mono-num ${
-                c.userId === currentUserId
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
-                  : 'bg-zinc-950 text-zinc-400 border border-zinc-800'
-              }`}
-            >
-              <span className="font-sans font-medium">{c.name}</span>
-              <span className="font-bold">{formatChallengeValue(challenge.type, c.value, '')}</span>
-            </span>
-          ))}
-        </div>
+      {/* Target pace hint */}
+      {targetPace && (
+        <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
+          <TrendingUp className="h-3 w-3 shrink-0 text-emerald-400/80" />
+          <span>{targetPace.label}</span>
+        </p>
       )}
 
+      {/* Répartition par joueur (visible dès qu'on partage l'objectif en groupe/équipe) */}
+      {challenge.type !== 'boolean' &&
+        session.mode !== 'competitive_solo' &&
+        (myPersonalVal > 0 || contributions.some((c) => c.value > 0)) && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {contributions.map((c) => (
+              <span
+                key={c.userId}
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-mono-num ${
+                  c.userId === currentUserId
+                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
+                    : 'bg-zinc-950 text-zinc-400 border border-zinc-800'
+                }`}
+              >
+                <span className="font-sans font-medium">{c.name}</span>
+                <span className="font-bold">{formatChallengeValue(challenge.type, c.value, '')}</span>
+              </span>
+            ))}
+          </div>
+        )}
+
       {/* Controls by Type */}
-      {!disabled && (
+      {!disabled && !manageMode && (
         <div className="mt-3.5 pt-3 border-t border-zinc-800/70">
           {/* 1. BOOLEAN */}
           {challenge.type === 'boolean' && (
@@ -426,7 +584,15 @@ export function ChallengeCard({
           {/* 3. TIMER (Gainage / Chaise) */}
           {challenge.type === 'timer' && (
             <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5">
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 transition-colors ${
+                  beepFlash
+                    ? 'border-amber-400/70 bg-amber-500/15'
+                    : swRunning
+                      ? 'border-emerald-500/40 bg-zinc-950'
+                      : 'border-zinc-800 bg-zinc-950'
+                }`}
+              >
                 <div className="flex items-center gap-2.5">
                   <span
                     className={`h-2 w-2 rounded-full ${
@@ -436,6 +602,15 @@ export function ChallengeCard({
                   <span className="font-mono-num text-2xl font-bold text-zinc-100">
                     {formatMinutesSeconds(swSeconds)}
                   </span>
+                  {swRunning && wakeLock.active && (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"
+                      title="L’écran reste allumé pendant l’effort"
+                    >
+                      <Sun className="h-2.5 w-2.5" />
+                      Écran actif
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-1.5">
@@ -473,6 +648,30 @@ export function ChallengeCard({
                       </button>
                     </>
                   )}
+                </div>
+              </div>
+
+              {/* Interval beep selector */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-1 text-zinc-400">
+                  <Bell className="h-3 w-3 text-zinc-500" />
+                  <span>Bip chrono :</span>
+                  <div className="inline-flex items-center gap-1 ml-1">
+                    {STOPWATCH_BEEP_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => handleBeepIntervalChange(opt.value)}
+                        className={`rounded-md px-2 py-0.5 font-mono-num text-[11px] font-medium border transition-colors cursor-pointer ${
+                          swState.intervalBeepSeconds === opt.value
+                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                            : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -518,7 +717,7 @@ export function ChallengeCard({
                     <button
                       key={slot}
                       type="button"
-                      onClick={() => setSelectedSlot(slot)}
+                      onClick={() => setSelectedSlotOverride(slot)}
                       className={`rounded-lg px-2.5 py-1 font-mono-num text-xs font-semibold border transition-all cursor-pointer ${
                         filled
                           ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
