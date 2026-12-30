@@ -533,6 +533,26 @@ export function SessionPage() {
   const completedCount = challenges.filter((c) => challengeCompletionMap.get(c.id)).length;
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
+  const categoryCounts: Record<'sport' | 'gaming' | 'fun' | 'other', number> = {
+    sport: 0,
+    gaming: 0,
+    fun: 0,
+    other: 0,
+  };
+  for (const ch of challenges) {
+    categoryCounts[ch.category] += 1;
+  }
+
+  const visibleCategoryChips = (
+    [
+      { key: 'all' as const, label: 'Tout', count: challenges.length },
+      { key: 'sport' as const, label: 'Sport', count: categoryCounts.sport },
+      { key: 'gaming' as const, label: 'Gaming', count: categoryCounts.gaming },
+      { key: 'fun' as const, label: 'Fun', count: categoryCounts.fun },
+      { key: 'other' as const, label: 'Autre', count: categoryCounts.other },
+    ] as const
+  ).filter((cat) => cat.key === 'all' || cat.count > 0 || filterCategory === cat.key);
+
   const filteredChallenges = manageMode
     ? challenges
     : challenges.filter((c) => {
@@ -598,207 +618,8 @@ export function SessionPage() {
         </div>
       </div>
 
-      {/* Hero Chrono Card */}
-      <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-5">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  session.status === 'active'
-                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                    : session.status === 'paused'
-                      ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                      : session.status === 'completed'
-                        ? 'bg-zinc-800 text-zinc-300 border border-zinc-700'
-                        : 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
-                }`}
-              >
-                {session.status === 'active' && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                )}
-                {session.status === 'active'
-                  ? 'LIVE'
-                  : session.status === 'paused'
-                    ? 'EN PAUSE'
-                    : session.status === 'completed'
-                      ? 'TERMINÉE'
-                      : 'EN ATTENTE'}
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-zinc-800/80 px-2.5 py-0.5 text-xs text-zinc-300">
-                {session.mode === 'coop' ? <Users className="h-3 w-3" /> : <Swords className="h-3 w-3" />}
-                {session.mode === 'coop'
-                  ? 'Coopératif'
-                  : session.mode === 'competitive_teams'
-                    ? 'Compétitif Équipes'
-                    : 'Compétitif Solo'}
-              </span>
-            </div>
-
-            <h1 className="font-display text-2xl font-bold text-zinc-100">{session.title}</h1>
-            {session.description && <p className="text-xs text-zinc-400">{session.description}</p>}
-          </div>
-
-          {/* Chrono + Host Controls */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div
-              className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${
-                isTimeUp
-                  ? 'border-amber-500/60 bg-amber-950/30'
-                  : 'border-zinc-800 bg-zinc-950'
-              }`}
-            >
-              <Clock className={`h-5 w-5 ${isTimeUp ? 'text-amber-400 animate-pulse' : 'text-emerald-400'}`} />
-              <div>
-                <p className="text-[10px] uppercase tracking-wider text-zinc-500">
-                  {isCompleted ? 'Durée finale' : isTimeUp ? 'Temps écoulé' : 'Temps restant'}
-                </p>
-                <p className="font-mono-num text-2xl sm:text-3xl font-bold tracking-tight text-zinc-100">
-                  {formatClock(isCompleted ? elapsed : remaining)}
-                </p>
-              </div>
-            </div>
-
-            {isHost && !isCompleted && (
-              <div className="flex items-center gap-2">
-                {session.status === 'waiting' && (
-                  <button
-                    type="button"
-                    onClick={() => void handleStatusChange('start')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-3 text-xs font-bold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
-                  >
-                    <Play className="h-4 w-4 fill-current" />
-                    Lancer
-                  </button>
-                )}
-                {session.status === 'active' && (
-                  <button
-                    type="button"
-                    onClick={() => void handleStatusChange('pause')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 py-3 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer"
-                  >
-                    <Pause className="h-4 w-4" />
-                    Pause
-                  </button>
-                )}
-                {session.status === 'paused' && (
-                  <button
-                    type="button"
-                    onClick={() => void handleStatusChange('resume')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-3 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
-                  >
-                    <Play className="h-4 w-4 fill-current" />
-                    Reprendre
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => void handleStatusChange('complete')}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-3.5 py-3 text-xs font-semibold text-zinc-200 hover:bg-zinc-700 cursor-pointer"
-                  title="Terminer la session"
-                >
-                  <Flag className="h-4 w-4" />
-                  Finir
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Pace comparison: Progress vs Time */}
-        <div className="mt-5 grid gap-3 border-t border-zinc-800/80 pt-4 sm:grid-cols-2">
-          <div>
-            <div className="flex justify-between text-xs mb-1.5">
-              <span className="text-zinc-400">Avancement global des défis</span>
-              <span className="font-mono-num font-bold text-emerald-400">
-                {standings.overallCompletionPct}% ({standings.completedChallengesCount}/
-                {standings.totalChallengeInstances})
-              </span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
-              <div
-                className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                style={{ width: `${standings.overallCompletionPct}%` }}
-              />
-            </div>
-          </div>
-
-          <div>
-            <div className="flex justify-between text-xs mb-1.5">
-              <span className="text-zinc-400">Temps écoulé</span>
-              <span className="font-mono-num font-semibold text-zinc-300">{timePct}%</span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
-              <div
-                className="h-full rounded-full bg-indigo-500 transition-all duration-500"
-                style={{ width: `${timePct}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Alert controls bar (Sons, Vibrations, Notifications PWA) */}
-        {!isCompleted && (
-          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800/70 pt-3">
-            <span className="text-[11px] font-medium text-zinc-500">Alertes :</span>
-            <button
-              type="button"
-              onClick={() => updateAlertPrefs({ soundEnabled: !alertPrefs.soundEnabled })}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                alertPrefs.soundEnabled
-                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                  : 'border-zinc-800 bg-zinc-950 text-zinc-500'
-              }`}
-            >
-              {alertPrefs.soundEnabled ? (
-                <Volume2 className="h-3.5 w-3.5" />
-              ) : (
-                <VolumeX className="h-3.5 w-3.5" />
-              )}
-              Sons {alertPrefs.soundEnabled ? 'actifs' : 'coupés'}
-            </button>
-
-            {isVibrationSupported() && (
-              <button
-                type="button"
-                onClick={() =>
-                  updateAlertPrefs({ vibrationEnabled: !alertPrefs.vibrationEnabled })
-                }
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                  alertPrefs.vibrationEnabled
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                    : 'border-zinc-800 bg-zinc-950 text-zinc-500'
-                }`}
-              >
-                <Smartphone className="h-3.5 w-3.5" />
-                Vibrations
-              </button>
-            )}
-
-            {isNotificationSupported() && (
-              <button
-                type="button"
-                onClick={() => void handleToggleNotifications()}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                  alertPrefs.notificationsEnabled && notifPermission === 'granted'
-                    ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-300'
-                    : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {alertPrefs.notificationsEnabled && notifPermission === 'granted' ? (
-                  <Bell className="h-3.5 w-3.5" />
-                ) : (
-                  <BellOff className="h-3.5 w-3.5" />
-                )}
-                Notifications PWA
-              </button>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* Lobby / Salle d'attente quand la session est en statut waiting */}
-      {session.status === 'waiting' && (
+      {/* Hero: Salle d'attente unifiée en statut waiting, sinon Hero Chrono Live */}
+      {isWaiting ? (
         <SessionLobby
           session={session}
           participants={participants}
@@ -809,9 +630,192 @@ export function SessionPage() {
             await loadBundle();
           }}
           onStartSession={() => handleStatusChange('start')}
-          onOpenInvite={() => setInviteOpen(true)}
           onNotify={(msg) => showToast(msg)}
         />
+      ) : (
+        <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-5">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    session.status === 'active'
+                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                      : session.status === 'paused'
+                        ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                        : 'bg-zinc-800 text-zinc-300 border border-zinc-700'
+                  }`}
+                >
+                  {session.status === 'active' && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  )}
+                  {session.status === 'active'
+                    ? 'LIVE'
+                    : session.status === 'paused'
+                      ? 'EN PAUSE'
+                      : 'TERMINÉE'}
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-zinc-800/80 px-2.5 py-0.5 text-xs text-zinc-300">
+                  {session.mode === 'coop' ? <Users className="h-3 w-3" /> : <Swords className="h-3 w-3" />}
+                  {session.mode === 'coop'
+                    ? 'Coopératif'
+                    : session.mode === 'competitive_teams'
+                      ? 'Compétitif Équipes'
+                      : 'Compétitif Solo'}
+                </span>
+              </div>
+
+              <h1 className="font-display text-2xl font-bold text-zinc-100">{session.title}</h1>
+              {session.description && <p className="text-xs text-zinc-400">{session.description}</p>}
+            </div>
+
+            {/* Chrono + Host Controls */}
+            <div className="flex flex-wrap items-center gap-3">
+              <div
+                className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${
+                  isTimeUp
+                    ? 'border-amber-500/60 bg-amber-950/30'
+                    : 'border-zinc-800 bg-zinc-950'
+                }`}
+              >
+                <Clock className={`h-5 w-5 ${isTimeUp ? 'text-amber-400 animate-pulse' : 'text-emerald-400'}`} />
+                <div>
+                  <p className="text-[10px] uppercase tracking-wider text-zinc-500">
+                    {isCompleted ? 'Durée finale' : isTimeUp ? 'Temps écoulé' : 'Temps restant'}
+                  </p>
+                  <p className="font-mono-num text-2xl sm:text-3xl font-bold tracking-tight text-zinc-100">
+                    {formatClock(isCompleted ? elapsed : remaining)}
+                  </p>
+                </div>
+              </div>
+
+              {isHost && !isCompleted && (
+                <div className="flex items-center gap-2">
+                  {session.status === 'active' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleStatusChange('pause')}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 py-3 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer"
+                    >
+                      <Pause className="h-4 w-4" />
+                      Pause
+                    </button>
+                  )}
+                  {session.status === 'paused' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleStatusChange('resume')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-3 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
+                    >
+                      <Play className="h-4 w-4 fill-current" />
+                      Reprendre
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleStatusChange('complete')}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-3.5 py-3 text-xs font-semibold text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+                    title="Terminer la session"
+                  >
+                    <Flag className="h-4 w-4" />
+                    Finir
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Pace comparison: Progress vs Time */}
+          <div className="mt-5 grid gap-3 border-t border-zinc-800/80 pt-4 sm:grid-cols-2">
+            <div>
+              <div className="flex justify-between text-xs mb-1.5">
+                <span className="text-zinc-400">Avancement global des défis</span>
+                <span className="font-mono-num font-bold text-emerald-400">
+                  {standings.overallCompletionPct}% ({standings.completedChallengesCount}/
+                  {standings.totalChallengeInstances})
+                </span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                  style={{ width: `${standings.overallCompletionPct}%` }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-xs mb-1.5">
+                <span className="text-zinc-400">Temps écoulé</span>
+                <span className="font-mono-num font-semibold text-zinc-300">{timePct}%</span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+                <div
+                  className="h-full rounded-full bg-indigo-500 transition-all duration-500"
+                  style={{ width: `${timePct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Alert controls bar (Sons, Vibrations, Notifications PWA) */}
+          {!isCompleted && (
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800/70 pt-3">
+              <span className="text-[11px] font-medium text-zinc-500">Alertes :</span>
+              <button
+                type="button"
+                onClick={() => updateAlertPrefs({ soundEnabled: !alertPrefs.soundEnabled })}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  alertPrefs.soundEnabled
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                    : 'border-zinc-800 bg-zinc-950 text-zinc-500'
+                }`}
+              >
+                {alertPrefs.soundEnabled ? (
+                  <Volume2 className="h-3.5 w-3.5" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5" />
+                )}
+                Sons {alertPrefs.soundEnabled ? 'actifs' : 'coupés'}
+              </button>
+
+              {isVibrationSupported() && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateAlertPrefs({ vibrationEnabled: !alertPrefs.vibrationEnabled })
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    alertPrefs.vibrationEnabled
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                      : 'border-zinc-800 bg-zinc-950 text-zinc-500'
+                  }`}
+                >
+                  <Smartphone className="h-3.5 w-3.5" />
+                  Vibrations
+                </button>
+              )}
+
+              {isNotificationSupported() && (
+                <button
+                  type="button"
+                  onClick={() => void handleToggleNotifications()}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    alertPrefs.notificationsEnabled && notifPermission === 'granted'
+                      ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-300'
+                      : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {alertPrefs.notificationsEnabled && notifPermission === 'granted' ? (
+                    <Bell className="h-3.5 w-3.5" />
+                  ) : (
+                    <BellOff className="h-3.5 w-3.5" />
+                  )}
+                  Notifications PWA
+                </button>
+              )}
+            </div>
+          )}
+        </section>
       )}
 
       {/* Alerte fin du compte à rebours global */}
@@ -875,92 +879,196 @@ export function SessionPage() {
         </div>
       )}
 
-      {/* Navigation Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-        {[
-          { key: 'challenges' as TabKey, label: 'Défis', icon: CheckCircle2, count: challenges.length },
-          { key: 'leaderboard' as TabKey, label: 'Équipe', icon: Trophy, count: participants.length },
-          { key: 'feed' as TabKey, label: 'Fil Live', icon: Activity, count: activeLogs.length },
-          { key: 'photos' as TabKey, label: 'Photos', icon: Camera, count: photoLogs.length },
-          { key: 'recap' as TabKey, label: 'Stats', icon: BarChart3 },
-        ].map(({ key, label, icon: Icon, count }) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setActiveTab(key)}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              activeTab === key
-                ? 'bg-zinc-100 text-zinc-950'
-                : 'border border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <Icon className="h-3.5 w-3.5" />
-            {label}
-            {typeof count === 'number' && (
-              <span
-                className={`rounded-md px-1.5 py-0.5 font-mono-num text-[10px] ${
-                  activeTab === key ? 'bg-zinc-950/15 text-zinc-900' : 'bg-zinc-800 text-zinc-400'
-                }`}
-              >
-                {count}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-
-      {/* TAB 1: CHALLENGES */}
-      {activeTab === 'challenges' && (
-        <div className="space-y-4">
-          {/* Barre de recherche & actions hôte */}
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                disabled={manageMode}
-                placeholder="Rechercher un défi (ex : pompes, Minecraft, photo)..."
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-900/80 pl-9 pr-9 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none disabled:opacity-50"
-              />
-              {searchQuery && !manageMode && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Effacer la recherche"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+      {/* Navigation Tabs (masqués en salle d'attente pour éviter les onglets vides/doublons) */}
+      {!isWaiting ? (
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          {[
+            { key: 'challenges' as TabKey, label: 'Défis', icon: CheckCircle2, count: challenges.length },
+            { key: 'leaderboard' as TabKey, label: 'Équipe', icon: Trophy, count: participants.length },
+            { key: 'feed' as TabKey, label: 'Fil Live', icon: Activity, count: activeLogs.length },
+            { key: 'photos' as TabKey, label: 'Photos', icon: Camera, count: photoLogs.length },
+            { key: 'recap' as TabKey, label: 'Stats', icon: BarChart3 },
+          ].map(({ key, label, icon: Icon, count }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setActiveTab(key)}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === key
+                  ? 'bg-zinc-100 text-zinc-950'
+                  : 'border border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {label}
+              {typeof count === 'number' && (
+                <span
+                  className={`rounded-md px-1.5 py-0.5 font-mono-num text-[10px] ${
+                    activeTab === key ? 'bg-zinc-950/15 text-zinc-900' : 'bg-zinc-800 text-zinc-400'
+                  }`}
                 >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+                  {count}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex items-center gap-2">
+            <h2 className="font-display text-base font-bold text-zinc-100">
+              Aperçu des défis ({challenges.length})
+            </h2>
+            <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-300">
+              <Lock className="h-3 w-3" />
+              Verrouillés avant le départ
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 1: CHALLENGES (toujours visible en waiting pour préparer/éditer la liste) */}
+      {(isWaiting || activeTab === 'challenges') && (
+        <div className="space-y-3">
+          {/* Barre sticky de recherche & filtres (reste immobile sous le pouce sur mobile) */}
+          <div className="sticky top-16 z-20 -mx-4 px-4 py-2.5 bg-zinc-950/92 backdrop-blur-md border-y border-zinc-800/70 space-y-2">
+            {/* Ligne 1 : Recherche + actions hôte */}
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  disabled={manageMode}
+                  placeholder="Rechercher un défi..."
+                  className="h-9 w-full rounded-xl border border-zinc-800 bg-zinc-900/90 pl-8 pr-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none disabled:opacity-50"
+                />
+                {searchQuery && !manageMode && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Effacer la recherche"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {isHost && !isCompleted && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setManageMode((v) => !v)}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                      manageMode
+                        ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200'
+                        : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700'
+                    }`}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <span>{manageMode ? 'OK' : 'Gérer'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingChallenge(null);
+                      setChallengeModalOpen(true);
+                    }}
+                    className="inline-flex h-9 items-center gap-1 rounded-xl bg-emerald-500 px-2.5 sm:px-3.5 text-xs font-bold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                    <span className="hidden sm:inline">Nouveau défi</span>
+                    <span className="sm:hidden">Défi</span>
+                  </button>
+                </div>
               )}
             </div>
 
-            {isHost && !isCompleted && (
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setManageMode((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                    manageMode
-                      ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200'
-                      : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700'
-                  }`}
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  {manageMode ? 'Terminer édition' : 'Gérer'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingChallenge(null);
-                    setChallengeModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Nouveau défi
-                </button>
+            {/* Ligne 2 : Rangée horizontale unique et stable de filtres (zéro reflow vertical) */}
+            {!manageMode && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {visibleCategoryChips.map((cat) => {
+                  const active = filterCategory === cat.key;
+                  return (
+                    <button
+                      key={cat.key}
+                      type="button"
+                      onClick={() => setFilterCategory(cat.key)}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                          : 'border border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      <span>{cat.label}</span>
+                      <span
+                        className={`font-mono-num text-[10px] ${
+                          active ? 'text-zinc-700' : 'text-zinc-500'
+                        }`}
+                      >
+                        {cat.count}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                <span className="mx-0.5 h-4 w-px shrink-0 bg-zinc-800" aria-hidden="true" />
+
+                {(
+                  [
+                    { key: 'collective', label: 'Collectifs' },
+                    { key: 'individual', label: 'Par pers.' },
+                  ] as const
+                ).map((scopeOpt) => {
+                  const active = filterScope === scopeOpt.key;
+                  return (
+                    <button
+                      key={scopeOpt.key}
+                      type="button"
+                      onClick={() => setFilterScope(active ? 'all' : scopeOpt.key)}
+                      className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                        active
+                          ? 'border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 font-semibold'
+                          : 'border border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {scopeOpt.label}
+                    </button>
+                  );
+                })}
+
+                {!isWaiting && (
+                  <button
+                    type="button"
+                    onClick={() => setHideCompleted((v) => !v)}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                      hideCompleted
+                        ? 'border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 font-semibold'
+                        : 'border border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <EyeOff className="h-3 w-3" />
+                    <span>À faire</span>
+                    {completedCount > 0 && (
+                      <span className="font-mono-num text-[10px] opacity-75">
+                        ({challenges.length - completedCount})
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 hover:text-zinc-100 whitespace-nowrap cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                    Effacer
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -975,148 +1083,71 @@ export function SessionPage() {
                 onClick={() => setManageMode(false)}
                 className="rounded-lg bg-indigo-500 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-400 cursor-pointer"
               >
-                OK
+                Terminer
               </button>
             </div>
           )}
 
-          {/* Filtres portée, catégorie et masquer terminés */}
-          {!manageMode && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    { key: 'all' as const, label: 'Tous' },
-                    { key: 'collective' as const, label: 'Collectifs' },
-                    { key: 'individual' as const, label: 'Par personne' },
-                  ].map((f) => (
-                    <button
-                      key={f.key}
-                      type="button"
-                      onClick={() => setFilterScope(f.key)}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                        filterScope === f.key
-                          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40'
-                          : 'text-zinc-400 hover:text-zinc-200 border border-zinc-800'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
+          {/* Zone de liste à hauteur minimale stable (évite le saut de scroll mobile quand un filtre réduit la liste) */}
+          <div className="min-h-[65dvh] space-y-3">
+            {hasActiveFilters && !manageMode && filteredChallenges.length > 0 && (
+              <p className="text-[11px] text-zinc-500">
+                {filteredChallenges.length} défi{filteredChallenges.length > 1 ? 's' : ''} affiché
+                {filteredChallenges.length > 1 ? 's' : ''} sur {challenges.length}
+              </p>
+            )}
 
-                <button
-                  type="button"
-                  onClick={() => setHideCompleted((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                    hideCompleted
-                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                      : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <EyeOff className="h-3.5 w-3.5" />
-                  Masquer terminés{completedCount > 0 ? ` (${completedCount})` : ''}
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                {(
-                  [
-                    { key: 'all', label: 'Toutes catégories' },
-                    { key: 'sport', label: 'Sport' },
-                    { key: 'gaming', label: 'Gaming' },
-                    { key: 'fun', label: 'Fun' },
-                    { key: 'other', label: 'Autre' },
-                  ] as const
-                ).map((cat) => (
+            {filteredChallenges.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-8 text-center">
+                <p className="text-sm text-zinc-300">
+                  {challenges.length === 0
+                    ? 'Aucun défi dans cette session pour le moment.'
+                    : 'Aucun défi ne correspond aux filtres sélectionnés.'}
+                </p>
+                {hasActiveFilters && !manageMode && (
                   <button
-                    key={cat.key}
                     type="button"
-                    onClick={() => setFilterCategory(cat.key)}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-medium whitespace-nowrap cursor-pointer ${
-                      filterCategory === cat.key
-                        ? 'bg-zinc-100 text-zinc-950 font-semibold'
-                        : 'border border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:text-zinc-200'
-                    }`}
+                    onClick={resetFilters}
+                    className="mt-3 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
                   >
-                    {cat.label}
+                    Réinitialiser les filtres
                   </button>
+                )}
+              </div>
+            ) : (
+              <div className="grid gap-3.5 md:grid-cols-2">
+                {filteredChallenges.map((c, idx) => (
+                  <ChallengeCard
+                    key={c.id}
+                    session={session}
+                    challenge={c}
+                    participants={participants}
+                    logs={logs}
+                    currentUserId={profile.id}
+                    nowMs={nowMs}
+                    disabled={!canLogProgress}
+                    manageMode={manageMode}
+                    canMoveUp={idx > 0}
+                    canMoveDown={idx < filteredChallenges.length - 1}
+                    onEdit={(target) => {
+                      setEditingChallenge(target);
+                      setChallengeModalOpen(true);
+                    }}
+                    onDelete={(target) => void handleDeleteChallenge(target)}
+                    onMoveUp={(target) => void handleMoveChallenge(target, -1)}
+                    onMoveDown={(target) => void handleMoveChallenge(target, 1)}
+                    onLog={handleLog}
+                    onUndo={handleUndo}
+                  />
                 ))}
               </div>
-            </div>
-          )}
-
-          {isWaiting && !manageMode && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2.5 text-xs text-indigo-200">
-              <div className="flex items-center gap-2">
-                <Lock className="h-3.5 w-3.5 shrink-0 text-indigo-300" />
-                <span>
-                  La session n’est pas encore lancée — les défis se débloqueront dès le top départ.
-                </span>
-              </div>
-              {isHost && (
-                <button
-                  type="button"
-                  onClick={() => void handleStatusChange('start')}
-                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
-                >
-                  <Play className="h-3 w-3 fill-current" />
-                  Lancer
-                </button>
-              )}
-            </div>
-          )}
-
-          {filteredChallenges.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-8 text-center">
-              <p className="text-sm text-zinc-300">
-                {challenges.length === 0
-                  ? 'Aucun défi dans cette session pour le moment.'
-                  : 'Aucun défi ne correspond aux filtres sélectionnés.'}
-              </p>
-              {hasActiveFilters && !manageMode && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="mt-3 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
-                >
-                  Réinitialiser les filtres
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="grid gap-3.5 md:grid-cols-2">
-              {filteredChallenges.map((c, idx) => (
-                <ChallengeCard
-                  key={c.id}
-                  session={session}
-                  challenge={c}
-                  participants={participants}
-                  logs={logs}
-                  currentUserId={profile.id}
-                  nowMs={nowMs}
-                  disabled={!canLogProgress}
-                  manageMode={manageMode}
-                  canMoveUp={idx > 0}
-                  canMoveDown={idx < filteredChallenges.length - 1}
-                  onEdit={(target) => {
-                    setEditingChallenge(target);
-                    setChallengeModalOpen(true);
-                  }}
-                  onDelete={(target) => void handleDeleteChallenge(target)}
-                  onMoveUp={(target) => void handleMoveChallenge(target, -1)}
-                  onMoveDown={(target) => void handleMoveChallenge(target, 1)}
-                  onLog={handleLog}
-                  onUndo={handleUndo}
-                />
-              ))}
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 
       {/* TAB 2: LEADERBOARD / SQUAD */}
-      {activeTab === 'leaderboard' && (
+      {!isWaiting && activeTab === 'leaderboard' && (
         <div className="space-y-5">
           {/* Classement Équipes si mode teams */}
           {session.mode === 'competitive_teams' && standings.teams.length > 0 && (
@@ -1210,7 +1241,7 @@ export function SessionPage() {
       )}
 
       {/* TAB 3: LIVE ACTIVITY FEED */}
-      {activeTab === 'feed' && (
+      {!isWaiting && activeTab === 'feed' && (
         <div className="space-y-2.5">
           {activeLogs.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-zinc-800 p-8 text-center text-sm text-zinc-500">
@@ -1293,7 +1324,7 @@ export function SessionPage() {
       )}
 
       {/* TAB 4: PHOTO GALLERY */}
-      {activeTab === 'photos' && (
+      {!isWaiting && activeTab === 'photos' && (
         <div>
           {photoLogs.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-zinc-800 p-10 text-center">
@@ -1344,7 +1375,7 @@ export function SessionPage() {
       )}
 
       {/* TAB 5: RECAP & CHARTS */}
-      {activeTab === 'recap' && <SessionRecapCharts bundle={bundle} />}
+      {!isWaiting && activeTab === 'recap' && <SessionRecapCharts bundle={bundle} />}
 
       {/* Floating Undo Toast */}
       {toast && (
