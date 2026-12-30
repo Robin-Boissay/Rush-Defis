@@ -2,11 +2,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
+  Bookmark,
+  Camera,
   Clock,
+  Crown,
   Flame,
   Hash,
+  Loader2,
   Play,
   Plus,
+  RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Swords,
   Trophy,
@@ -18,9 +24,11 @@ import type { SessionBundle } from '../types';
 import {
   computeGlobalStats,
   computeStandings,
+  getActiveLogs,
+  getCurrentPhotoSlot,
   getSessionRemainingSeconds,
 } from '../lib/stats';
-import { formatClock, formatShortDate } from '../lib/format';
+import { formatClock, formatHumanDuration, formatShortDate } from '../lib/format';
 import { Avatar } from '../components/Avatar';
 
 const MODE_LABELS: Record<string, string> = {
@@ -37,6 +45,7 @@ export function HomePage() {
   const [joinCode, setJoinCode] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
+  const [launchingTemplateId, setLaunchingTemplateId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const loadSessions = useCallback(async () => {
@@ -75,10 +84,27 @@ export function HomePage() {
     }
   };
 
+  const handleQuickLaunchTemplate = async (templateSessionId: string) => {
+    if (!profile || launchingTemplateId) return;
+    setLaunchingTemplateId(templateSessionId);
+    try {
+      const created = await dataService.duplicateSession(templateSessionId, profile.id, {
+        includeParticipants: true,
+      });
+      navigate(`/sessions/${created.id}`);
+    } catch (err) {
+      setJoinError(err instanceof Error ? err.message : 'Impossible de relancer ce modèle.');
+      setLaunchingTemplateId(null);
+    }
+  };
+
   if (!profile) return null;
 
   const liveSessions = bundles.filter((b) => b.session.status !== 'completed');
   const pastSessions = bundles.filter((b) => b.session.status === 'completed').slice(0, 3);
+  const savedTemplates = bundles
+    .filter((b) => b.session.host_id === profile.id && Boolean(b.session.is_template))
+    .slice(0, 3);
   const globalStats = computeGlobalStats(profile.id, bundles);
 
   return (
@@ -121,30 +147,46 @@ export function HomePage() {
         </form>
       </div>
 
-      {/* Quick Metrics Strip */}
+      {/* Quick Metrics Strip (cliquables vers Historique / Stats) */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4">
+        <button
+          type="button"
+          onClick={() => navigate('/history')}
+          className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4 text-left hover:border-zinc-700 transition-colors cursor-pointer"
+        >
           <p className="text-xs text-zinc-500">Sessions jouées</p>
           <p className="mt-1 font-mono-num text-2xl font-bold text-zinc-100">{globalStats.totalSessions}</p>
-        </div>
-        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4">
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate('/stats')}
+          className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4 text-left hover:border-zinc-700 transition-colors cursor-pointer"
+        >
           <p className="text-xs text-zinc-500">Complétion moy.</p>
           <p className="mt-1 font-mono-num text-2xl font-bold text-emerald-400">
             {globalStats.avgCompletionPct}%
           </p>
-        </div>
-        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4">
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate('/stats')}
+          className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4 text-left hover:border-zinc-700 transition-colors cursor-pointer"
+        >
           <p className="text-xs text-zinc-500">Heures de rush</p>
           <p className="mt-1 font-mono-num text-2xl font-bold text-indigo-300">
             {globalStats.totalHoursPlayed}h
           </p>
-        </div>
-        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4">
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate('/stats')}
+          className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4 text-left hover:border-zinc-700 transition-colors cursor-pointer"
+        >
           <p className="text-xs text-zinc-500">Photos souvenirs</p>
           <p className="mt-1 font-mono-num text-2xl font-bold text-amber-300">
             {globalStats.totalPhotos}
           </p>
-        </div>
+        </button>
       </div>
 
       {/* Active / Upcoming Sessions */}
@@ -152,7 +194,7 @@ export function HomePage() {
         <div className="flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-zinc-300">
             <Flame className="h-4 w-4 text-emerald-400" />
-            Sessions en cours & en attente
+            Sessions en cours &amp; en attente
           </h2>
           <button
             type="button"
@@ -188,11 +230,27 @@ export function HomePage() {
         ) : (
           <div className="grid gap-4">
             {liveSessions.map((bundle) => {
-              const { session, participants, challenges } = bundle;
+              const { session, participants, challenges, logs } = bundle;
               const standings = computeStandings(bundle);
               const remaining = getSessionRemainingSeconds(session, nowMs);
               const isLive = session.status === 'active';
               const isPaused = session.status === 'paused';
+              const activeLogs = getActiveLogs(logs);
+              const leader = standings.participants[0];
+
+              // Vérifie si un créneau photo horaire est en attente
+              const pendingPhotoSlot = isLive
+                ? challenges
+                    .filter((c) => c.type === 'photo_periodic')
+                    .map((c) => {
+                      const slot = getCurrentPhotoSlot(session, c, nowMs);
+                      const filled = activeLogs.some(
+                        (l) => l.challenge_id === c.id && l.slot_index === slot,
+                      );
+                      return filled ? null : slot;
+                    })
+                    .find((s): s is number => s !== null) ?? null
+                : null;
 
               return (
                 <div
@@ -234,13 +292,31 @@ export function HomePage() {
                         {session.title}
                       </h3>
 
-                      <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-400">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-400">
                         <span>{challenges.length} défis</span>
                         <span>•</span>
                         <span>
                           {standings.completedChallengesCount}/{standings.totalChallengeInstances} objectifs validés
                         </span>
+                        {leader && leader.points > 0 && (
+                          <>
+                            <span>•</span>
+                            <span className="inline-flex items-center gap-1 text-amber-300">
+                              <Crown className="h-3 w-3" />
+                              {leader.profile.display_name.split(' ')[0]} ({leader.points} pts)
+                            </span>
+                          </>
+                        )}
                       </div>
+
+                      {pendingPhotoSlot !== null && (
+                        <div className="pt-0.5">
+                          <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
+                            <Camera className="h-3 w-3" />
+                            Photo H{pendingPhotoSlot} à prendre !
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     {/* Right Clock & CTA */}
@@ -295,6 +371,79 @@ export function HomePage() {
           </div>
         )}
       </section>
+
+      {/* Mes modèles rapides (lancement en 1 clic) */}
+      {savedTemplates.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-zinc-400">
+              <Bookmark className="h-4 w-4 text-amber-400" />
+              Lancement rapide — Mes modèles
+            </h2>
+            <button
+              type="button"
+              onClick={() => navigate('/sessions/new')}
+              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 hover:text-zinc-200 cursor-pointer"
+            >
+              Tous les modèles
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            {savedTemplates.map((tpl) => {
+              const isLaunching = launchingTemplateId === tpl.session.id;
+              return (
+                <div
+                  key={tpl.session.id}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/25 bg-zinc-900/55 p-4"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-amber-300/90">
+                      <span className="font-semibold">{MODE_LABELS[tpl.session.mode]}</span>
+                      <span className="font-mono-num">
+                        {formatHumanDuration(tpl.session.duration_seconds)}
+                      </span>
+                    </div>
+                    <h3 className="mt-1.5 font-display text-base font-bold text-zinc-100 truncate">
+                      {tpl.session.title}
+                    </h3>
+                    <p className="mt-1 text-xs text-zinc-400">
+                      {tpl.challenges.length} défis · {tpl.participants.length} joueur
+                      {tpl.participants.length > 1 ? 's' : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={Boolean(launchingTemplateId)}
+                      onClick={() => void handleQuickLaunchTemplate(tpl.session.id)}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+                    >
+                      {isLaunching ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      )}
+                      Relancer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/sessions/new?from=${encodeURIComponent(tpl.session.id)}`)}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-2.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                      title="Personnaliser avant de lancer"
+                      aria-label={`Personnaliser ${tpl.session.title}`}
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Recent Past Sessions */}
       {pastSessions.length > 0 && (
