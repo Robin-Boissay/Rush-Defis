@@ -10,6 +10,8 @@ import type {
   Friendship,
   Profile,
   ProgressLog,
+  ProgressLogReaction,
+  ReactionEmoji,
   Session,
   SessionBundle,
   SessionMode,
@@ -354,6 +356,7 @@ export const dataService = {
         logs: db.logs
           .filter((l) => l.session_id === session.id)
           .map((l) => ({ ...l, photo_url: l.photo_path || null })),
+        reactions: (db.reactions || []).filter((r) => r.session_id === session.id),
       }));
     }
 
@@ -367,10 +370,11 @@ export const dataService = {
     if (sessions.length === 0) return [];
     const sessionIds = sessions.map((s) => s.id);
 
-    const [partRes, chalRes, logRes] = await Promise.all([
+    const [partRes, chalRes, logRes, reactRes] = await Promise.all([
       supabase.from('session_participants').select('*, profile:profiles(*)').in('session_id', sessionIds),
       supabase.from('challenges').select('*').in('session_id', sessionIds).order('sort_order', { ascending: true }),
       supabase.from('progress_logs').select('*').in('session_id', sessionIds).is('deleted_at', null),
+      supabase.from('progress_log_reactions').select('*').in('session_id', sessionIds),
     ]);
 
     if (partRes.error) throw partRes.error;
@@ -380,12 +384,14 @@ export const dataService = {
     const allParticipants = (partRes.data || []) as SessionParticipant[];
     const allChallenges = (chalRes.data || []) as Challenge[];
     const allLogs = await resolvePhotoUrls((logRes.data || []) as ProgressLog[]);
+    const allReactions = reactRes.error ? [] : ((reactRes.data || []) as ProgressLogReaction[]);
 
     return sessions.map((session) => ({
       session,
       participants: allParticipants.filter((p) => p.session_id === session.id),
       challenges: allChallenges.filter((c) => c.session_id === session.id),
       logs: allLogs.filter((l) => l.session_id === session.id),
+      reactions: allReactions.filter((r) => r.session_id === session.id),
     }));
   },
 
@@ -406,10 +412,11 @@ export const dataService = {
         logs: db.logs
           .filter((l) => l.session_id === sessionId)
           .map((l) => ({ ...l, photo_url: l.photo_path || null })),
+        reactions: (db.reactions || []).filter((r) => r.session_id === sessionId),
       };
     }
 
-    const [sessRes, partRes, chalRes, logRes] = await Promise.all([
+    const [sessRes, partRes, chalRes, logRes, reactRes] = await Promise.all([
       supabase.from('sessions').select('*').eq('id', sessionId).single(),
       supabase.from('session_participants').select('*, profile:profiles(*)').eq('session_id', sessionId),
       supabase.from('challenges').select('*').eq('session_id', sessionId).order('sort_order', { ascending: true }),
@@ -419,16 +426,19 @@ export const dataService = {
         .eq('session_id', sessionId)
         .is('deleted_at', null)
         .order('created_at', { ascending: false }),
+      supabase.from('progress_log_reactions').select('*').eq('session_id', sessionId),
     ]);
 
     if (sessRes.error || !sessRes.data) return null;
     const logs = await resolvePhotoUrls((logRes.data || []) as ProgressLog[]);
+    const reactions = reactRes.error ? [] : ((reactRes.data || []) as ProgressLogReaction[]);
 
     return {
       session: sessRes.data as Session,
       participants: (partRes.data || []) as SessionParticipant[],
       challenges: (chalRes.data || []) as Challenge[],
       logs,
+      reactions,
     };
   },
 
@@ -905,6 +915,43 @@ export const dataService = {
     }
   },
 
+  async updateSessionDetails(
+    session: Session,
+    updates: { title: string; description?: string | null; duration_seconds: number },
+  ): Promise<void> {
+    const cleanTitle = updates.title.trim();
+    if (!cleanTitle) {
+      throw new Error('Le titre de la session ne peut pas être vide.');
+    }
+    const cleanDescription = updates.description?.trim() || null;
+    const durationSeconds = Math.round(Number(updates.duration_seconds));
+    if (!Number.isFinite(durationSeconds) || durationSeconds < 60) {
+      throw new Error('La durée de la session doit être d’au moins 1 minute.');
+    }
+    const elapsed = getSessionElapsedSeconds(session);
+    if (session.status !== 'waiting' && durationSeconds < elapsed) {
+      throw new Error('La durée ne peut pas être inférieure au temps déjà écoulé.');
+    }
+
+    const patch = {
+      title: cleanTitle,
+      description: cleanDescription,
+      duration_seconds: durationSeconds,
+    };
+
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const target = db.sessions.find((s) => s.id === session.id);
+      if (!target) throw new Error('Session introuvable.');
+      Object.assign(target, patch);
+      saveDemoDb(db);
+      return;
+    }
+
+    const { error } = await supabase.from('sessions').update(patch).eq('id', session.id);
+    if (error) throw error;
+  },
+
   async deleteSession(sessionId: string): Promise<void> {
     if (!isSupabaseConfigured || !supabase) {
       const db = loadDemoDb();
@@ -912,6 +959,7 @@ export const dataService = {
       db.participants = db.participants.filter((p) => p.session_id !== sessionId);
       db.challenges = db.challenges.filter((c) => c.session_id !== sessionId);
       db.logs = db.logs.filter((l) => l.session_id !== sessionId);
+      db.reactions = (db.reactions || []).filter((r) => r.session_id !== sessionId);
       saveDemoDb(db);
       return;
     }
@@ -1017,6 +1065,65 @@ export const dataService = {
     if (error) throw error;
   },
 
+  async toggleLogReaction(params: {
+    sessionId: string;
+    logId: string;
+    userId: string;
+    emoji: ReactionEmoji;
+  }): Promise<'added' | 'removed'> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const reactions = db.reactions || [];
+      const existingIdx = reactions.findIndex(
+        (r) => r.log_id === params.logId && r.user_id === params.userId && r.emoji === params.emoji,
+      );
+      if (existingIdx >= 0) {
+        reactions.splice(existingIdx, 1);
+        db.reactions = reactions;
+        saveDemoDb(db);
+        return 'removed';
+      }
+      reactions.push({
+        id: uid(),
+        session_id: params.sessionId,
+        log_id: params.logId,
+        user_id: params.userId,
+        emoji: params.emoji,
+        created_at: new Date().toISOString(),
+      });
+      db.reactions = reactions;
+      saveDemoDb(db);
+      return 'added';
+    }
+
+    const { data: existing, error: findErr } = await supabase
+      .from('progress_log_reactions')
+      .select('id')
+      .eq('log_id', params.logId)
+      .eq('user_id', params.userId)
+      .eq('emoji', params.emoji)
+      .maybeSingle();
+    if (findErr) throw findErr;
+
+    if (existing?.id) {
+      const { error: delErr } = await supabase
+        .from('progress_log_reactions')
+        .delete()
+        .eq('id', existing.id);
+      if (delErr) throw delErr;
+      return 'removed';
+    }
+
+    const { error: insErr } = await supabase.from('progress_log_reactions').insert({
+      session_id: params.sessionId,
+      log_id: params.logId,
+      user_id: params.userId,
+      emoji: params.emoji,
+    });
+    if (insErr && insErr.code !== '23505') throw insErr;
+    return 'added';
+  },
+
   // ======================== REALTIME ========================
   subscribeSession(sessionId: string, onChange: () => void): () => void {
     if (!isSupabaseConfigured || !supabase) {
@@ -1045,6 +1152,11 @@ export const dataService = {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'progress_logs', filter: `session_id=eq.${sessionId}` },
+        onChange,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'progress_log_reactions', filter: `session_id=eq.${sessionId}` },
         onChange,
       )
       .subscribe();

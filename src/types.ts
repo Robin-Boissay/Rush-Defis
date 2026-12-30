@@ -79,11 +79,23 @@ export interface ProgressLog {
   deleted_at: string | null;
 }
 
+export type ReactionEmoji = '🔥' | '💪' | '👏' | '🏆' | '😂';
+
+export interface ProgressLogReaction {
+  id: string;
+  session_id: string;
+  log_id: string;
+  user_id: string;
+  emoji: ReactionEmoji;
+  created_at: string;
+}
+
 export interface SessionBundle {
   session: Session;
   participants: SessionParticipant[];
   challenges: Challenge[];
   logs: ProgressLog[];
+  reactions?: ProgressLogReaction[];
 }
 
 export interface CreateChallengeDraft {
