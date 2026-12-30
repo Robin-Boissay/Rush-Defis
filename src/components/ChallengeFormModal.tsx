@@ -1,7 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { AlertTriangle, Camera, CheckSquare, Hash, Info, Loader2, Timer, X } from 'lucide-react';
 import type {
-  Challenge,
   ChallengeScope,
   ChallengeType,
   CreateChallengeDraft,
@@ -13,7 +12,7 @@ interface ChallengeFormModalProps {
   open: boolean;
   mode: SessionMode;
   sessionDurationSeconds: number;
-  initialChallenge?: Challenge | null;
+  initialChallenge?: CreateChallengeDraft | null;
   existingLogsCount?: number;
   onClose: () => void;
   onSubmit: (draft: CreateChallengeDraft) => Promise<void>;
@@ -30,7 +29,7 @@ function getTypeLabel(type: ChallengeType): string {
   return TYPE_OPTIONS.find((opt) => opt.value === type)?.label ?? type;
 }
 
-function getInitialTargetInput(initialChallenge?: Challenge | null): string {
+function getInitialTargetInput(initialChallenge?: CreateChallengeDraft | null): string {
   if (!initialChallenge) return '100';
   if (initialChallenge.type === 'timer') {
     const minutes = Math.round((initialChallenge.target_value / 60) * 10) / 10;
@@ -39,7 +38,7 @@ function getInitialTargetInput(initialChallenge?: Challenge | null): string {
   return String(Math.max(1, initialChallenge.target_value));
 }
 
-function getInitialQuickStepsInput(initialChallenge?: Challenge | null): string {
+function getInitialQuickStepsInput(initialChallenge?: CreateChallengeDraft | null): string {
   return initialChallenge?.quick_steps?.length
     ? initialChallenge.quick_steps.join(', ')
     : '5, 10, 20, 50';
