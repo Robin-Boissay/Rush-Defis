@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Check, Copy, Link2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, Copy, Link2, Share2, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 
 interface InviteModalProps {
@@ -12,9 +12,19 @@ interface InviteModalProps {
 export function InviteModal({ open, onClose, sessionTitle, inviteCode }: InviteModalProps) {
   const [copied, setCopied] = useState<'code' | 'link' | null>(null);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const inviteUrl = `${window.location.origin}/join/${encodeURIComponent(inviteCode)}`;
+  const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   const copyText = async (value: string, type: 'code' | 'link') => {
     try {
@@ -26,8 +36,24 @@ export function InviteModal({ open, onClose, sessionTitle, inviteCode }: InviteM
     }
   };
 
+  const handleNativeShare = async () => {
+    if (!canNativeShare) return;
+    try {
+      await navigator.share({
+        title: `Rejoins « ${sessionTitle} » sur RushDéfis`,
+        text: `Rejoins ma session RushDéfis avec le code ${inviteCode} !`,
+        url: inviteUrl,
+      });
+    } catch {
+      // Partage annulé par l'utilisateur
+    }
+  };
+
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Inviter des amis"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
@@ -43,6 +69,7 @@ export function InviteModal({ open, onClose, sessionTitle, inviteCode }: InviteM
           <button
             type="button"
             onClick={onClose}
+            aria-label="Fermer la fenêtre d’invitation"
             className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -73,16 +100,27 @@ export function InviteModal({ open, onClose, sessionTitle, inviteCode }: InviteM
           <p className="mt-2.5 text-xs text-zinc-400">Scannez pour rejoindre directement la session</p>
         </div>
 
-        {/* Lien direct */}
-        <div className="mt-4">
+        {/* Lien direct + Partage natif */}
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <button
             type="button"
             onClick={() => void copyText(inviteUrl, 'link')}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 transition-colors cursor-pointer"
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 transition-colors cursor-pointer"
           >
             {copied === 'link' ? <Check className="h-4 w-4" /> : <Link2 className="h-4 w-4" />}
             {copied === 'link' ? 'Lien copié !' : 'Copier le lien d’invitation'}
           </button>
+
+          {canNativeShare && (
+            <button
+              type="button"
+              onClick={() => void handleNativeShare()}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm font-semibold text-zinc-100 hover:bg-zinc-700 transition-colors cursor-pointer"
+            >
+              <Share2 className="h-4 w-4" />
+              Partager
+            </button>
+          )}
         </div>
       </div>
     </div>

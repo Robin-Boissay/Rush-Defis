@@ -64,10 +64,15 @@ export function generateInviteCode(): string {
 }
 
 export function getInitials(name: string): string {
-  return name
+  const words = name
     .trim()
     .split(/\s+/)
+    .map((part) => part.replace(/^[^A-Za-zÀ-ÖØ-öø-ÿ0-9]+/, ''))
+    .filter(Boolean);
+
+  if (words.length === 0) return 'RD';
+  return words
     .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() || '')
-    .join('') || 'RD';
+    .map((part) => part[0].toUpperCase())
+    .join('');
 }
