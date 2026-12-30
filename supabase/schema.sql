@@ -335,6 +335,10 @@ create policy "logs_insert_member" on public.progress_logs
   with check (
     user_id = auth.uid()
     and (public.is_session_member(session_id) or public.is_session_host(session_id))
+    and exists (
+      select 1 from public.sessions s
+      where s.id = session_id and s.status in ('active', 'paused')
+    )
   );
 
 drop policy if exists "logs_update_owner_or_host" on public.progress_logs;

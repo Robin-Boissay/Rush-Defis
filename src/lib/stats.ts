@@ -14,6 +14,11 @@ export function getActiveLogs(logs: ProgressLog[]): ProgressLog[] {
   return logs.filter((l) => !l.deleted_at);
 }
 
+/** Retourne vrai uniquement si la session a été lancée et n'est pas encore clôturée. */
+export function canLogProgressForSession(session: Pick<Session, 'status'>): boolean {
+  return session.status === 'active' || session.status === 'paused';
+}
+
 export function getSessionElapsedSeconds(session: Session, nowMs = Date.now()): number {
   if (session.status === 'waiting') return 0;
   if (session.status === 'completed') {
