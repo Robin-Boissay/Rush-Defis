@@ -875,3 +875,62 @@ export function detectPersonalRecord(params: {
   };
 }
 
+/** Calcule le ratio de complétion (0..1) d'un défi du point de vue d'un participant donné. */
+export function computeChallengeRatioForViewer(
+  bundle: SessionBundle,
+  challenge: Challenge,
+  viewerId: string,
+): number {
+  const { session, participants, logs } = bundle;
+  const myParticipant = participants.find((p) => p.user_id === viewerId);
+  const scopedParticipants =
+    session.mode === 'competitive_teams' && myParticipant?.team_name
+      ? participants.filter((p) => p.team_name === myParticipant.team_name)
+      : participants;
+  const scopedMemberIds =
+    session.mode === 'competitive_teams' && myParticipant?.team_name
+      ? new Set(scopedParticipants.map((p) => p.user_id))
+      : undefined;
+
+  const effectiveTarget = getEffectiveChallengeTarget(
+    challenge,
+    session.mode,
+    scopedParticipants.length,
+  );
+  const currentVal =
+    session.mode === 'competitive_solo' && challenge.scope === 'individual'
+      ? getUserContributionForChallenge(challenge, logs, viewerId)
+      : getChallengePooledValue(challenge, logs, scopedMemberIds);
+
+  return getCompletionRatio(currentVal, effectiveTarget);
+}
+
+/**
+ * Sépare les défis encore en cours et ceux déjà terminés en conservant leur ordre relatif,
+ * afin d'afficher systématiquement les défis terminés en bas de liste.
+ */
+export function sortChallengesByCompletion(
+  challenges: Challenge[],
+  completionMap: ReadonlyMap<string, boolean>,
+): {
+  active: Challenge[];
+  completed: Challenge[];
+  ordered: Challenge[];
+} {
+  const active: Challenge[] = [];
+  const completed: Challenge[] = [];
+
+  for (const challenge of challenges) {
+    if (completionMap.get(challenge.id)) {
+      completed.push(challenge);
+    } else {
+      active.push(challenge);
+    }
+  }
+
+  return {
+    active,
+    completed,
+    ordered: [...active, ...completed],
+  };
+}

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bookmark, RotateCcw } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Check, RotateCcw } from 'lucide-react';
 import { dataService } from '../services/dataService';
 import type { Session } from '../types';
 
@@ -98,6 +98,120 @@ export function SessionTemplateActions({
               ? 'Modèle enregistré'
               : 'Sauvegarder comme modèle'}
         </button>
+      )}
+    </div>
+  );
+}
+
+interface SessionTemplateBookmarkButtonProps {
+  session: Session;
+  onTemplateChange?: (isTemplate: boolean) => void;
+  onNotify?: (message: string) => void;
+}
+
+export function SessionTemplateBookmarkButton({
+  session,
+  onTemplateChange,
+  onNotify,
+}: SessionTemplateBookmarkButtonProps) {
+  const [isTemplate, setIsTemplate] = useState(Boolean(session.is_template));
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<'saved' | 'removed' | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setIsTemplate(Boolean(session.is_template));
+  }, [session.is_template]);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showFeedback = (kind: 'saved' | 'removed') => {
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+    }
+    setFeedback(kind);
+    feedbackTimerRef.current = setTimeout(() => {
+      setFeedback(null);
+    }, 2800);
+  };
+
+  const handleToggleTemplate = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (saving) return;
+
+    const nextValue = !isTemplate;
+    setSaving(true);
+    setIsTemplate(nextValue);
+
+    try {
+      await dataService.setSessionTemplate(session.id, nextValue);
+      onTemplateChange?.(nextValue);
+      showFeedback(nextValue ? 'saved' : 'removed');
+      onNotify?.(
+        nextValue
+          ? 'Modèle enregistré ! Tu pourras le réutiliser à la création d’une session.'
+          : 'Session retirée de tes modèles.',
+      );
+    } catch (err) {
+      setIsTemplate(!nextValue);
+      setFeedback(null);
+      onNotify?.(
+        err instanceof Error ? err.message : 'Impossible de mettre à jour le statut modèle.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="relative inline-flex items-center">
+      <button
+        type="button"
+        disabled={saving}
+        aria-pressed={isTemplate}
+        aria-label={
+          isTemplate
+            ? 'Modèle enregistré (cliquer pour retirer des modèles)'
+            : 'Enregistrer cette session comme modèle'
+        }
+        title={
+          isTemplate
+            ? 'Modèle enregistré (cliquer pour retirer)'
+            : 'Enregistrer comme modèle'
+        }
+        onClick={(e) => void handleToggleTemplate(e)}
+        className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-all cursor-pointer disabled:opacity-50 active:scale-95 ${
+          isTemplate
+            ? 'border-amber-500/45 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+            : 'border-zinc-800 bg-zinc-950/80 text-zinc-400 hover:border-amber-500/40 hover:text-amber-300'
+        }`}
+      >
+        {isTemplate ? (
+          <BookmarkCheck className="h-4 w-4 fill-amber-400/25" />
+        ) : (
+          <Bookmark className="h-4 w-4" />
+        )}
+      </button>
+
+      {feedback && (
+        <span
+          role="status"
+          aria-live="polite"
+          className={`pointer-events-none absolute right-0 top-full z-20 mt-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-semibold shadow-xl ${
+            feedback === 'saved'
+              ? 'border-amber-500/50 bg-zinc-950 text-amber-300 ring-1 ring-amber-500/20'
+              : 'border-zinc-700 bg-zinc-950 text-zinc-200'
+          }`}
+        >
+          {feedback === 'saved' && <Check className="h-3 w-3 shrink-0 text-emerald-400" />}
+          {feedback === 'saved' ? 'Modèle enregistré' : 'Modèle retiré'}
+        </span>
       )}
     </div>
   );

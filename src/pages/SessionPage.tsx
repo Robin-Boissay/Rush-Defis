@@ -36,17 +36,15 @@ import { dataService } from '../services/dataService';
 import type { Challenge, CreateChallengeDraft, ProgressLog, SessionBundle } from '../types';
 import {
   canLogProgressForSession,
+  computeChallengeRatioForViewer,
   computeStandings,
   detectPersonalRecord,
   getActiveLogs,
-  getChallengePooledValue,
-  getCompletionRatio,
   getCurrentPhotoSlot,
-  getEffectiveChallengeTarget,
   getParticipantName,
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
-  getUserContributionForChallenge,
+  sortChallengesByCompletion,
 } from '../lib/stats';
 import {
   formatChallengeValue,
@@ -78,39 +76,10 @@ import { CelebrationOverlay, type CelebrationEvent } from '../components/Celebra
 import { InviteModal } from '../components/InviteModal';
 import { SessionLobby } from '../components/SessionLobby';
 import { SessionRecapCharts } from '../components/SessionRecapCharts';
-import { SessionTemplateActions } from '../components/SessionTemplateActions';
+import { SessionTemplateBookmarkButton } from '../components/SessionTemplateActions';
 
 type TabKey = 'challenges' | 'leaderboard' | 'feed' | 'photos' | 'recap';
 type CategoryFilter = 'all' | 'sport' | 'gaming' | 'fun' | 'other';
-
-function computeChallengeRatioForViewer(
-  bundle: SessionBundle,
-  challenge: Challenge,
-  viewerId: string,
-): number {
-  const { session, participants, logs } = bundle;
-  const myParticipant = participants.find((p) => p.user_id === viewerId);
-  const scopedParticipants =
-    session.mode === 'competitive_teams' && myParticipant?.team_name
-      ? participants.filter((p) => p.team_name === myParticipant.team_name)
-      : participants;
-  const scopedMemberIds =
-    session.mode === 'competitive_teams' && myParticipant?.team_name
-      ? new Set(scopedParticipants.map((p) => p.user_id))
-      : undefined;
-
-  const effectiveTarget = getEffectiveChallengeTarget(
-    challenge,
-    session.mode,
-    scopedParticipants.length,
-  );
-  const currentVal =
-    session.mode === 'competitive_solo' && challenge.scope === 'individual'
-      ? getUserContributionForChallenge(challenge, logs, viewerId)
-      : getChallengePooledValue(challenge, logs, scopedMemberIds);
-
-  return getCompletionRatio(currentVal, effectiveTarget);
-}
 
 export function SessionPage() {
   const { id } = useParams<{ id: string }>();
@@ -595,6 +564,10 @@ export function SessionPage() {
         return true;
       });
 
+  const { active: activeFilteredChallenges, completed: completedFilteredChallenges } = manageMode
+    ? { active: filteredChallenges, completed: [] as Challenge[] }
+    : sortChallengesByCompletion(filteredChallenges, challengeCompletionMap);
+
   const hasActiveFilters =
     filterScope !== 'all' ||
     filterCategory !== 'all' ||
@@ -662,8 +635,22 @@ export function SessionPage() {
           onNotify={(msg) => showToast(msg)}
         />
       ) : (
-        <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-5">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+        <section className="relative rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-5">
+          {isHost && (
+            <div className="absolute right-4 top-4 z-10">
+              <SessionTemplateBookmarkButton
+                session={session}
+                onTemplateChange={() => void loadBundle()}
+                onNotify={showToast}
+              />
+            </div>
+          )}
+
+          <div
+            className={`flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between ${
+              isHost ? 'pr-12' : ''
+            }`}
+          >
             <div className="space-y-1.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span
@@ -844,16 +831,6 @@ export function SessionPage() {
               )}
             </div>
           )}
-
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 pt-3">
-            <span className="text-[11px] font-medium text-zinc-500">Réutilisation :</span>
-            <SessionTemplateActions
-              session={session}
-              isHost={isHost}
-              onTemplateChange={() => void loadBundle()}
-              onNotify={showToast}
-            />
-          </div>
         </section>
       )}
 
@@ -1154,31 +1131,71 @@ export function SessionPage() {
                 )}
               </div>
             ) : (
-              <div className="grid gap-3.5 md:grid-cols-2">
-                {filteredChallenges.map((c, idx) => (
-                  <ChallengeCard
-                    key={c.id}
-                    session={session}
-                    challenge={c}
-                    participants={participants}
-                    logs={logs}
-                    currentUserId={profile.id}
-                    nowMs={nowMs}
-                    disabled={!canLogProgress}
-                    manageMode={manageMode}
-                    canMoveUp={idx > 0}
-                    canMoveDown={idx < filteredChallenges.length - 1}
-                    onEdit={(target) => {
-                      setEditingChallenge(target);
-                      setChallengeModalOpen(true);
-                    }}
-                    onDelete={(target) => void handleDeleteChallenge(target)}
-                    onMoveUp={(target) => void handleMoveChallenge(target, -1)}
-                    onMoveDown={(target) => void handleMoveChallenge(target, 1)}
-                    onLog={handleLog}
-                    onUndo={handleUndo}
-                  />
-                ))}
+              <div className="space-y-4">
+                {activeFilteredChallenges.length > 0 && (
+                  <div className="grid gap-3.5 md:grid-cols-2">
+                    {activeFilteredChallenges.map((c, idx) => (
+                      <ChallengeCard
+                        key={c.id}
+                        session={session}
+                        challenge={c}
+                        participants={participants}
+                        logs={logs}
+                        currentUserId={profile.id}
+                        nowMs={nowMs}
+                        disabled={!canLogProgress}
+                        manageMode={manageMode}
+                        canMoveUp={idx > 0}
+                        canMoveDown={idx < activeFilteredChallenges.length - 1}
+                        onEdit={(target) => {
+                          setEditingChallenge(target);
+                          setChallengeModalOpen(true);
+                        }}
+                        onDelete={(target) => void handleDeleteChallenge(target)}
+                        onMoveUp={(target) => void handleMoveChallenge(target, -1)}
+                        onMoveDown={(target) => void handleMoveChallenge(target, 1)}
+                        onLog={handleLog}
+                        onUndo={handleUndo}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {completedFilteredChallenges.length > 0 && (
+                  <div className={activeFilteredChallenges.length > 0 ? 'pt-2 space-y-3' : 'space-y-3'}>
+                    <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400/90">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        Défi{completedFilteredChallenges.length > 1 ? 's' : ''} terminé
+                        {completedFilteredChallenges.length > 1 ? 's' : ''} (
+                        {completedFilteredChallenges.length})
+                      </span>
+                      <span className="h-px flex-1 bg-zinc-800/80" aria-hidden="true" />
+                    </div>
+                    <div className="grid gap-3.5 md:grid-cols-2">
+                      {completedFilteredChallenges.map((c) => (
+                        <ChallengeCard
+                          key={c.id}
+                          session={session}
+                          challenge={c}
+                          participants={participants}
+                          logs={logs}
+                          currentUserId={profile.id}
+                          nowMs={nowMs}
+                          disabled={!canLogProgress}
+                          manageMode={false}
+                          onEdit={(target) => {
+                            setEditingChallenge(target);
+                            setChallengeModalOpen(true);
+                          }}
+                          onDelete={(target) => void handleDeleteChallenge(target)}
+                          onLog={handleLog}
+                          onUndo={handleUndo}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

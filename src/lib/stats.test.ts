@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canLogProgressForSession,
+  computeChallengeRatioForViewer,
   computeChallengeTargetPace,
   computeGlobalStats,
   computeHourlyActivity,
@@ -14,6 +15,7 @@ import {
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
   getUserContributionForChallenge,
+  sortChallengesByCompletion,
 } from './stats';
 import type { SessionBundle } from '../types';
 
@@ -589,5 +591,47 @@ describe('RushDéfis stats engine', () => {
     expect(canLogProgressForSession({ status: 'active' })).toBe(true);
     expect(canLogProgressForSession({ status: 'paused' })).toBe(true);
     expect(canLogProgressForSession({ status: 'completed' })).toBe(false);
+  });
+
+  it('orders completed challenges at the bottom while preserving relative order', () => {
+    const bundle = makeBundle();
+    const [pompes, gainage, photo] = bundle.challenges;
+    const completionMap = new Map<string, boolean>([
+      [pompes.id, true],
+      [gainage.id, false],
+      [photo.id, true],
+    ]);
+
+    const result = sortChallengesByCompletion(bundle.challenges, completionMap);
+    expect(result.active.map((c) => c.id)).toEqual([gainage.id]);
+    expect(result.completed.map((c) => c.id)).toEqual([pompes.id, photo.id]);
+    expect(result.ordered.map((c) => c.id)).toEqual([gainage.id, pompes.id, photo.id]);
+    // Does not mutate input array
+    expect(bundle.challenges.map((c) => c.id)).toEqual([pompes.id, gainage.id, photo.id]);
+  });
+
+  it('computes challenge completion ratio for viewer ignoring soft-deleted logs', () => {
+    const bundle = makeBundle();
+    const [pompes, gainage] = bundle.challenges;
+    // u1 (team Alpha, size 1) has 200 active pompes (+ 999 soft-deleted ignored) vs target 400
+    expect(computeChallengeRatioForViewer(bundle, pompes, 'u1')).toBeCloseTo(0.5);
+    // u2 (team Beta, size 1) already has 400 pompes (100%) and 0s gainage (0%)
+    expect(computeChallengeRatioForViewer(bundle, pompes, 'u2')).toBe(1);
+    expect(computeChallengeRatioForViewer(bundle, gainage, 'u2')).toBe(0);
+
+    // Adding 200 more completes the challenge for u1
+    bundle.logs.push({
+      id: 'l-finish',
+      session_id: 's1',
+      challenge_id: pompes.id,
+      user_id: 'u1',
+      delta_value: 200,
+      slot_index: null,
+      note: null,
+      photo_path: null,
+      created_at: '2026-12-29T11:00:00Z',
+      deleted_at: null,
+    });
+    expect(computeChallengeRatioForViewer(bundle, pompes, 'u1')).toBe(1);
   });
 });
