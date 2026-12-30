@@ -25,7 +25,6 @@ import {
   Trash2,
   Trophy,
   Undo2,
-  UserPlus,
   Users,
   Volume2,
   VolumeX,
@@ -74,6 +73,7 @@ import { ChallengeFormModal } from '../components/ChallengeFormModal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { CelebrationOverlay, type CelebrationEvent } from '../components/CelebrationOverlay';
 import { InviteModal } from '../components/InviteModal';
+import { LeaderboardTab } from '../components/LeaderboardTab';
 import { SessionLobby } from '../components/SessionLobby';
 import { SessionRecapCharts } from '../components/SessionRecapCharts';
 import { SessionTemplateBookmarkButton } from '../components/SessionTemplateActions';
@@ -1204,96 +1204,14 @@ export function SessionPage() {
 
       {/* TAB 2: LEADERBOARD / SQUAD */}
       {!isWaiting && activeTab === 'leaderboard' && (
-        <div className="space-y-5">
-          {/* Classement Équipes si mode teams */}
-          {session.mode === 'competitive_teams' && standings.teams.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {standings.teams.map((team, idx) => (
-                <div
-                  key={team.teamName}
-                  className={`rounded-2xl border p-4 ${
-                    idx === 0
-                      ? 'border-amber-500/40 bg-amber-500/5'
-                      : 'border-zinc-800 bg-zinc-900/60'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono-num text-lg font-bold text-amber-300">#{idx + 1}</span>
-                      <h3 className="font-display text-lg font-bold text-zinc-100">{team.teamName}</h3>
-                    </div>
-                    <span className="font-mono-num text-xl font-bold text-emerald-400">
-                      {team.points} pts
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-zinc-400">
-                    {team.completionPct}% complété · {team.members.map((m) => m.profile.display_name).join(', ')}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="space-y-2.5">
-            {standings.participants.map((p, idx) => (
-              <div
-                key={p.userId}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-zinc-900/65 p-4"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className={`font-mono-num text-base font-bold w-6 text-center ${
-                      idx === 0
-                        ? 'text-amber-400'
-                        : idx === 1
-                          ? 'text-zinc-300'
-                          : idx === 2
-                            ? 'text-amber-600'
-                            : 'text-zinc-500'
-                    }`}
-                  >
-                    #{idx + 1}
-                  </span>
-                  <Avatar name={p.profile.display_name} src={p.profile.avatar_url} />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate font-semibold text-zinc-100">{p.profile.display_name}</p>
-                      {p.teamName && (
-                        <span className="rounded-md bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
-                          {p.teamName}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-zinc-400">
-                      {p.completedIndividual}/{p.totalIndividual} défis perso · {p.actionsCount} actions
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 shrink-0">
-                  {p.userId !== profile.id && !addedFriendIds.has(p.userId) && (
-                    <button
-                      type="button"
-                      onClick={() => void handleAddFriendFromSession(p.userId)}
-                      title="Ajouter en ami"
-                      className="rounded-lg border border-zinc-800 p-2 text-zinc-400 hover:border-emerald-500/40 hover:text-emerald-400 cursor-pointer"
-                    >
-                      <UserPlus className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                  <div className="text-right">
-                    <p className="font-mono-num text-base font-bold text-emerald-400">
-                      {session.mode === 'coop' ? `${p.completionPct}%` : `${p.points} pts`}
-                    </p>
-                    <p className="font-mono-num text-[11px] text-zinc-500">
-                      {session.mode === 'coop' ? `${p.points} pts` : `${p.completionPct}% perso`}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <LeaderboardTab
+          session={session}
+          participants={standings.participants}
+          teams={standings.teams}
+          currentUserId={profile.id}
+          addedFriendIds={addedFriendIds}
+          onAddFriend={handleAddFriendFromSession}
+        />
       )}
 
       {/* TAB 3: LIVE ACTIVITY FEED */}
