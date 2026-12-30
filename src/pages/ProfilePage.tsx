@@ -164,18 +164,18 @@ export function ProfilePage() {
           <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400">
             Pseudo affiché dans les sessions
           </label>
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               maxLength={32}
-              className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+              className="min-w-0 flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
             />
             <button
               type="submit"
               disabled={saving || !name.trim() || name.trim() === profile.display_name}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40 cursor-pointer"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40 cursor-pointer"
             >
               <Save className="h-4 w-4" />
               Enregistrer
