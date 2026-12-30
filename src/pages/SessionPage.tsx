@@ -50,7 +50,6 @@ import {
   getActiveLogs,
   getCurrentPhotoSlot,
   getNextPhotoSlotCountdown,
-  getParticipantName,
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
   sortChallengesByCompletion,
@@ -60,7 +59,6 @@ import {
   formatClock,
   formatHumanDuration,
   formatMinutesSeconds,
-  formatRelativeTime,
 } from '../lib/format';
 import type { CompressedImage } from '../lib/imageCompression';
 import {
