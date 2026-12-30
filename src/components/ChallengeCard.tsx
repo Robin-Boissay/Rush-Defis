@@ -6,6 +6,7 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  Clock,
   Dumbbell,
   Gamepad2,
   Loader2,
@@ -127,9 +128,23 @@ export function ChallengeCard({
   const [photoError, setPhotoError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const totalSlots = Math.max(1, Math.min(100, Math.round(challenge.target_value)));
   const currentPhotoSlot =
     challenge.type === 'photo_periodic' ? getCurrentPhotoSlot(session, challenge, nowMs) : 1;
-  const selectedSlot = selectedSlotOverride ?? currentPhotoSlot;
+  const selectedSlot = Math.max(1, Math.min(totalSlots, selectedSlotOverride ?? currentPhotoSlot));
+
+  useEffect(() => {
+    if (challenge.type !== 'timer' && swState.running) {
+      const stopped: PersistedStopwatch = {
+        ...swState,
+        running: false,
+        baseSeconds: 0,
+        startedAtMs: null,
+      };
+      setSwState(stopped);
+      savePersistedStopwatch(session.id, challenge.id, stopped);
+    }
+  }, [challenge.id, challenge.type, session.id, swState]);
 
   useEffect(() => {
     if (!swRunning) return;
@@ -172,6 +187,7 @@ export function ChallengeCard({
       : undefined;
 
   const isPooledPerPerson = isPooledPerPersonChallenge(challenge, session.mode);
+  const isSharedGoal = challenge.scope === 'collective' || isPooledPerPerson;
   const effectiveTarget = getEffectiveChallengeTarget(
     challenge,
     session.mode,
@@ -195,6 +211,7 @@ export function ChallengeCard({
     effectiveTarget,
     remainingSeconds,
     sessionStatus: session.status,
+    groupSize: isSharedGoal ? scopedParticipants.length : 1,
   });
 
   // Contributions par joueur dans le groupe concerné (pour afficher ex: "Toi : 600 · Lucas : 200")
@@ -329,7 +346,6 @@ export function ChallengeCard({
       .filter((l) => !l.deleted_at && l.challenge_id === challenge.id && l.slot_index !== null)
       .map((l) => l.slot_index!),
   );
-  const totalSlots = Math.max(1, Math.round(challenge.target_value));
 
   return (
     <div
@@ -473,10 +489,37 @@ export function ChallengeCard({
 
       {/* Target pace hint */}
       {targetPace && (
-        <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
-          <TrendingUp className="h-3 w-3 shrink-0 text-emerald-400/80" />
-          <span>{targetPace.label}</span>
-        </p>
+        <div
+          className={`mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] ${
+            targetPace.status === 'paused'
+              ? 'text-amber-300/90'
+              : targetPace.status === 'waiting'
+                ? 'text-indigo-300/90'
+                : targetPace.isUnderOneHour
+                  ? 'text-amber-200/90'
+                  : 'text-zinc-400'
+          }`}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            {targetPace.status === 'paused' ? (
+              <Pause className="h-3 w-3 shrink-0 text-amber-400" />
+            ) : targetPace.status === 'waiting' ? (
+              <Clock className="h-3 w-3 shrink-0 text-indigo-400" />
+            ) : (
+              <TrendingUp
+                className={`h-3 w-3 shrink-0 ${
+                  targetPace.isUnderOneHour ? 'text-amber-400' : 'text-emerald-400/80'
+                }`}
+              />
+            )}
+            <span>{targetPace.label}</span>
+          </span>
+          {targetPace.perPersonLabel && (
+            <span className="rounded-md border border-zinc-800 bg-zinc-950/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
+              {targetPace.perPersonLabel}
+            </span>
+          )}
+        </div>
       )}
 
       {/* Répartition par joueur (visible dès qu'on partage l'objectif en groupe/équipe) */}
@@ -528,7 +571,9 @@ export function ChallengeCard({
           {challenge.type === 'counter' && (
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
-                {(challenge.quick_steps?.length ? challenge.quick_steps : [1, 5, 10, 25]).map((step) => (
+                {Array.from(
+                  new Set(challenge.quick_steps?.length ? challenge.quick_steps : [1, 5, 10, 25]),
+                ).map((step) => (
                   <button
                     key={step}
                     type="button"

@@ -283,6 +283,9 @@ describe('RushDéfis stats engine', () => {
     });
     expect(pace4h).not.toBeNull();
     expect(pace4h?.ratePerHour).toBe(45);
+    expect(pace4h?.status).toBe('active');
+    expect(pace4h?.isUnderOneHour).toBe(false);
+    expect(pace4h?.perPersonLabel).toBeNull();
     expect(pace4h?.label).toBe('Il reste 4h → 45 pompes/h pour finir');
 
     // Moins d'1h restante : affichage du reste concret
@@ -293,6 +296,7 @@ describe('RushDéfis stats engine', () => {
       remainingSeconds: 30 * 60,
       sessionStatus: 'active',
     });
+    expect(pace30m?.isUnderOneHour).toBe(true);
     expect(pace30m?.label).toBe('Il reste 30 min → encore 50 pompes pour finir');
 
     // Timer challenge : 600s restantes sur 4h -> 150s/h (2min 30s/h)
@@ -316,6 +320,17 @@ describe('RushDéfis stats engine', () => {
       }),
     ).toBeNull();
 
+    // Défi dépassé -> null
+    expect(
+      computeChallengeTargetPace({
+        challenge: pompes,
+        currentValue: 450,
+        effectiveTarget: 400,
+        remainingSeconds: 4 * 3600,
+        sessionStatus: 'active',
+      }),
+    ).toBeNull();
+
     // Session terminée -> null
     expect(
       computeChallengeTargetPace({
@@ -326,6 +341,199 @@ describe('RushDéfis stats engine', () => {
         sessionStatus: 'completed',
       }),
     ).toBeNull();
+  });
+
+  it('handles all challenge types, statuses, boundaries, and coop vs solo pace splits', () => {
+    const bundle = makeBundle();
+    const pompes = bundle.challenges[0]; // counter
+    const gainage = bundle.challenges[1]; // timer
+    const photo = bundle.challenges[2]; // photo_periodic
+    const boolChallenge = {
+      ...pompes,
+      id: 'c-bool',
+      title: 'Finir Minecraft',
+      type: 'boolean' as const,
+      target_value: 1,
+      unit: '',
+    };
+    const unitlessCounter = { ...pompes, id: 'c-unitless', unit: '' };
+
+    // 1. Boolean challenge -> always null
+    expect(
+      computeChallengeTargetPace({
+        challenge: boolChallenge,
+        currentValue: 0,
+        effectiveTarget: 1,
+        remainingSeconds: 5 * 3600,
+        sessionStatus: 'active',
+      }),
+    ).toBeNull();
+
+    // 2. Remaining seconds <= 0 or effectiveTarget <= 0 -> null
+    for (const badRemaining of [0, -120, Number.NaN]) {
+      expect(
+        computeChallengeTargetPace({
+          challenge: pompes,
+          currentValue: 0,
+          effectiveTarget: 400,
+          remainingSeconds: badRemaining,
+          sessionStatus: 'active',
+        }),
+      ).toBeNull();
+    }
+    for (const badTarget of [0, -50, Number.NaN]) {
+      expect(
+        computeChallengeTargetPace({
+          challenge: pompes,
+          currentValue: -10,
+          effectiveTarget: badTarget,
+          remainingSeconds: 3600,
+          sessionStatus: 'active',
+        }),
+      ).toBeNull();
+    }
+
+    // 3. Photo periodic: >= 1h (plural, singular, low rate without 0.5 inflation) and < 1h
+    const photoPlural = computeChallengeTargetPace({
+      challenge: photo,
+      currentValue: 3,
+      effectiveTarget: 10,
+      remainingSeconds: 5 * 3600,
+      sessionStatus: 'active',
+      groupSize: 4,
+    });
+    expect(photoPlural?.ratePerHour).toBe(1.4);
+    expect(photoPlural?.perPersonLabel).toBeNull();
+    expect(photoPlural?.label).toBe('Il reste 5h → 1.4 photos/h pour finir');
+
+    const photoLowRate = computeChallengeTargetPace({
+      challenge: photo,
+      currentValue: 9,
+      effectiveTarget: 10,
+      remainingSeconds: 10 * 3600,
+      sessionStatus: 'active',
+    });
+    expect(photoLowRate?.ratePerHour).toBe(0.1);
+    expect(photoLowRate?.label).toBe('Il reste 10h → 0.1 photo/h pour finir');
+
+    const photoUnderHour = computeChallengeTargetPace({
+      challenge: photo,
+      currentValue: 8,
+      effectiveTarget: 10,
+      remainingSeconds: 25 * 60,
+      sessionStatus: 'active',
+    });
+    expect(photoUnderHour?.label).toBe('Il reste 25 min → encore 2 photos');
+
+    const photoOneLeft = computeChallengeTargetPace({
+      challenge: photo,
+      currentValue: 9,
+      effectiveTarget: 10,
+      remainingSeconds: 45,
+      sessionStatus: 'active',
+    });
+    expect(photoOneLeft?.label).toBe('Il reste 1 min → encore 1 photo');
+
+    // 4. Waiting status (>= 1h and < 1h)
+    const waitingCounter = computeChallengeTargetPace({
+      challenge: pompes,
+      currentValue: 0,
+      effectiveTarget: 1600, // coop 4 players x 400
+      remainingSeconds: 10 * 3600,
+      sessionStatus: 'waiting',
+      groupSize: 4,
+    });
+    expect(waitingCounter?.status).toBe('waiting');
+    expect(waitingCounter?.ratePerHour).toBe(160);
+    expect(waitingCounter?.perPersonRatePerHour).toBe(40);
+    expect(waitingCounter?.label).toBe('Prévu sur 10h → 160 pompes/h conseillé');
+    expect(waitingCounter?.perPersonLabel).toBe('soit ~40 pompes/h par pers.');
+
+    const waitingShortTimer = computeChallengeTargetPace({
+      challenge: gainage,
+      currentValue: 0,
+      effectiveTarget: 600,
+      remainingSeconds: 45 * 60,
+      sessionStatus: 'waiting',
+      groupSize: 2,
+    });
+    expect(waitingShortTimer?.label).toBe('Prévu sur 45 min → 10 min à tenir');
+    expect(waitingShortTimer?.perPersonLabel).toBe('soit ~5 min/pers.');
+
+    const waitingShortPhoto = computeChallengeTargetPace({
+      challenge: photo,
+      currentValue: 0,
+      effectiveTarget: 2,
+      remainingSeconds: 30 * 60,
+      sessionStatus: 'waiting',
+    });
+    expect(waitingShortPhoto?.label).toBe('Prévu sur 30 min → 2 photos à prendre');
+
+    // 5. Paused status (>= 1h with minutes >= 5, and < 1h)
+    const pausedPace = computeChallengeTargetPace({
+      challenge: pompes,
+      currentValue: 400,
+      effectiveTarget: 1600,
+      remainingSeconds: 6 * 3600 + 40 * 60,
+      sessionStatus: 'paused',
+      groupSize: 4,
+    });
+    expect(pausedPace?.status).toBe('paused');
+    expect(pausedPace?.label).toBe('En pause (6h40) → 180 pompes/h pour finir');
+    expect(pausedPace?.perPersonLabel).toBe('soit ~45 pompes/h par pers.');
+
+    const pausedUnderHour = computeChallengeTargetPace({
+      challenge: gainage,
+      currentValue: 600,
+      effectiveTarget: 900,
+      remainingSeconds: 20 * 60,
+      sessionStatus: 'paused',
+      groupSize: 1,
+    });
+    expect(pausedUnderHour?.label).toBe('En pause (20 min) → encore 5 min à tenir');
+    expect(pausedUnderHour?.perPersonLabel).toBeNull();
+
+    // 6. Coop pooled target vs competitive_solo (groupSize = 1), exact 1h boundary & unitless counter
+    const coopTarget = getEffectiveChallengeTarget(pompes, 'coop', 4);
+    const soloTarget = getEffectiveChallengeTarget(pompes, 'competitive_solo', 4);
+    expect(coopTarget).toBe(1600);
+    expect(soloTarget).toBe(400);
+
+    const coopExact1h = computeChallengeTargetPace({
+      challenge: pompes,
+      currentValue: 1200,
+      effectiveTarget: coopTarget,
+      remainingSeconds: 3600,
+      sessionStatus: 'active',
+      groupSize: 4,
+    });
+    expect(coopExact1h?.isUnderOneHour).toBe(false);
+    expect(coopExact1h?.label).toBe('Il reste 1h → 400 pompes/h pour finir');
+    expect(coopExact1h?.perPersonLabel).toBe('soit ~100 pompes/h par pers.');
+
+    const soloExact1h = computeChallengeTargetPace({
+      challenge: unitlessCounter,
+      currentValue: 300,
+      effectiveTarget: soloTarget,
+      remainingSeconds: 3600 + 2 * 60, // mins < 5 -> "1h"
+      sessionStatus: 'active',
+      groupSize: 1,
+    });
+    expect(soloExact1h?.label).toBe('Il reste 1h → 97/h pour finir');
+    expect(soloExact1h?.perPersonLabel).toBeNull();
+
+    // 7. Timer under 1h with coop split
+    const coopTimerShort = computeChallengeTargetPace({
+      challenge: gainage,
+      currentValue: 120,
+      effectiveTarget: 360,
+      remainingSeconds: 15 * 60,
+      sessionStatus: 'active',
+      groupSize: 2,
+    });
+    expect(coopTimerShort?.label).toBe('Il reste 15 min → encore 4 min à tenir');
+    expect(coopTimerShort?.perPersonRemainingValue).toBe(120);
+    expect(coopTimerShort?.perPersonLabel).toBe('soit ~2 min/pers.');
   });
 
   it('detects live personal records while ignoring soft-deleted logs', () => {

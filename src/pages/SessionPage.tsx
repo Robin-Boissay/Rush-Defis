@@ -1418,6 +1418,11 @@ export function SessionPage() {
           mode={session.mode}
           sessionDurationSeconds={session.duration_seconds}
           initialChallenge={editingChallenge}
+          existingLogsCount={
+            editingChallenge
+              ? activeLogs.filter((l) => l.challenge_id === editingChallenge.id).length
+              : 0
+          }
           onClose={() => {
             setChallengeModalOpen(false);
             setEditingChallenge(null);
