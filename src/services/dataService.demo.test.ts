@@ -191,4 +191,47 @@ describe('dataService (Demo Mode end-to-end)', () => {
     const afterRemove = await dataService.listFriendships('demo-user-me');
     expect(afterRemove.some((f) => f.id === 'fr-4')).toBe(false);
   });
+
+  it('auto-completes an active session idempotently and freezes elapsed time', async () => {
+    const profile = await dataService.getCurrentProfile();
+    const created = await dataService.createSession(profile!.id, {
+      title: 'Rush Auto-Complete',
+      mode: 'coop',
+      duration_seconds: 3600,
+      invited_friend_ids: [],
+      challenges: [
+        {
+          title: 'Valider le défi',
+          category: 'fun',
+          scope: 'collective',
+          type: 'boolean',
+          target_value: 1,
+          unit: '',
+          quick_steps: [1],
+          points: 100,
+          interval_minutes: null,
+        },
+      ],
+    });
+
+    // En attente : aucune transition
+    const waitingRes = await dataService.autoCompleteSession(created.id);
+    expect(waitingRes.transitioned).toBe(false);
+    expect(waitingRes.session.status).toBe('waiting');
+
+    // Lancer la session puis déclencher autoCompleteSession
+    await dataService.updateSessionStatus(created, 'start');
+    const completedRes = await dataService.autoCompleteSession(created.id);
+    expect(completedRes.transitioned).toBe(true);
+    expect(completedRes.session.status).toBe('completed');
+    expect(completedRes.session.ended_at).not.toBeNull();
+    expect(completedRes.session.started_at).toBeNull();
+    expect(completedRes.session.paused_at).toBeNull();
+
+    // Idempotence : un second appel ne refait pas la transition et conserve ended_at
+    const repeatRes = await dataService.autoCompleteSession(created.id);
+    expect(repeatRes.transitioned).toBe(false);
+    expect(repeatRes.session.status).toBe('completed');
+    expect(repeatRes.session.ended_at).toBe(completedRes.session.ended_at);
+  });
 });

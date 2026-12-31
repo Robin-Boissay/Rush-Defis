@@ -240,6 +240,69 @@ as $$
   limit 1;
 $$;
 
+-- Clôture automatique idempotente d'une session active atteignant 100 % (autorisée pour tout membre ou l'hôte)
+create or replace function public.auto_complete_session(p_session_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_session public.sessions%rowtype;
+  v_now timestamptz := now();
+  v_running int := 0;
+  v_elapsed int := 0;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentification requise';
+  end if;
+
+  if not (public.is_session_member(p_session_id) or public.is_session_host(p_session_id)) then
+    raise exception 'Accès refusé à cette session';
+  end if;
+
+  select * into v_session
+  from public.sessions
+  where id = p_session_id
+  for update;
+
+  if not found then
+    raise exception 'Session introuvable';
+  end if;
+
+  if v_session.status <> 'active' then
+    return jsonb_build_object(
+      'session', to_jsonb(v_session),
+      'transitioned', false
+    );
+  end if;
+
+  if v_session.started_at is not null then
+    v_running := greatest(0, floor(extract(epoch from (v_now - v_session.started_at)))::int);
+  end if;
+
+  v_elapsed := least(
+    v_session.duration_seconds,
+    greatest(0, coalesce(v_session.elapsed_seconds_before_pause, 0) + v_running)
+  );
+
+  update public.sessions
+  set
+    status = 'completed',
+    ended_at = v_now,
+    elapsed_seconds_before_pause = v_elapsed,
+    started_at = null,
+    paused_at = null
+  where id = p_session_id
+  returning * into v_session;
+
+  return jsonb_build_object(
+    'session', to_jsonb(v_session),
+    'transitioned', true
+  );
+end;
+$$;
+
 -- ============================================================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================================================
@@ -401,6 +464,7 @@ grant execute on function public.is_session_member(uuid) to authenticated;
 grant execute on function public.is_session_host(uuid) to authenticated;
 grant execute on function public.join_session_by_code(text, text) to authenticated;
 grant execute on function public.find_profile_by_friend_code(text) to authenticated;
+grant execute on function public.auto_complete_session(uuid) to authenticated;
 
 -- ============================================================================
 -- REALTIME (Synchronisation instantanée)

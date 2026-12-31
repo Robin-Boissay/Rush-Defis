@@ -8,6 +8,7 @@ import {
   computeSessionBadges,
   computeSessionGlobalPace,
   computeStandings,
+  computeVictorySummary,
   detectPersonalRecord,
   getChallengePooledValue,
   getChallengeValueForTarget,
@@ -17,6 +18,7 @@ import {
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
   getUserContributionForChallenge,
+  isSessionFullyCompleted,
   sortChallengesByCompletion,
 } from './stats';
 import type { SessionBundle } from '../types';
@@ -693,6 +695,297 @@ describe('RushDéfis stats engine', () => {
 
     // Non-photo challenge returns null
     expect(getNextPhotoSlotCountdown(bundle.session, bundle.challenges[0], bundle.logs, nowMs)).toBeNull();
+  });
+
+  it('detects 100% completion across coop, competitive_solo, competitive_teams, empty challenges and soft-deleted logs', () => {
+    const start = '2026-12-29T10:00:00Z';
+
+    // 1. Session vide (challenges: []) -> false
+    const emptyBundle = makeBundle();
+    emptyBundle.challenges = [];
+    emptyBundle.logs = [];
+    expect(isSessionFullyCompleted(emptyBundle)).toBe(false);
+
+    // 2. Mode coop : collectif + individuel mutualisé (partiel -> false, 100% -> true)
+    const coopBundle = makeBundle();
+    coopBundle.session.mode = 'coop';
+    coopBundle.challenges = [
+      coopBundle.challenges[0], // individual counter 400 x 2 = 800
+      {
+        ...coopBundle.challenges[2],
+        id: 'c-bool-coop',
+        title: 'Boss final',
+        scope: 'collective',
+        type: 'boolean',
+        target_value: 1,
+        unit: '',
+      },
+    ];
+    coopBundle.logs = [
+      {
+        id: 'coop-p1',
+        session_id: 's1',
+        challenge_id: 'c-pompes',
+        user_id: 'u1',
+        delta_value: 500,
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: start,
+        deleted_at: null,
+      },
+      {
+        id: 'coop-p2',
+        session_id: 's1',
+        challenge_id: 'c-pompes',
+        user_id: 'u2',
+        delta_value: 299,
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: start,
+        deleted_at: null,
+      },
+      {
+        id: 'coop-bool',
+        session_id: 's1',
+        challenge_id: 'c-bool-coop',
+        user_id: 'u1',
+        delta_value: 1,
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: start,
+        deleted_at: null,
+      },
+    ];
+    // 799/800 pompes -> ne doit PAS passer à true malgré l'arrondi 100% éventuel
+    expect(isSessionFullyCompleted(coopBundle)).toBe(false);
+
+    // Compléter la dernière pompe -> true
+    coopBundle.logs.push({
+      id: 'coop-last',
+      session_id: 's1',
+      challenge_id: 'c-pompes',
+      user_id: 'u2',
+      delta_value: 1,
+      slot_index: null,
+      note: null,
+      photo_path: null,
+      created_at: start,
+      deleted_at: null,
+    });
+    expect(isSessionFullyCompleted(coopBundle)).toBe(true);
+
+    // Soft-delete d'un log faisant retomber sous 100 % -> false
+    coopBundle.logs[coopBundle.logs.length - 1].deleted_at = '2026-12-29T10:05:00Z';
+    expect(isSessionFullyCompleted(coopBundle)).toBe(false);
+
+    // 3. Mode competitive_solo : 1 seul participant fini -> false ; tous les participants finis -> true
+    const soloBundle = makeBundle();
+    soloBundle.session.mode = 'competitive_solo';
+    soloBundle.challenges = [soloBundle.challenges[0]]; // 400 pompes individual
+    soloBundle.logs = [
+      {
+        id: 'solo-u1',
+        session_id: 's1',
+        challenge_id: 'c-pompes',
+        user_id: 'u1',
+        delta_value: 400,
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: start,
+        deleted_at: null,
+      },
+    ];
+    expect(isSessionFullyCompleted(soloBundle)).toBe(false);
+
+    soloBundle.logs.push({
+      id: 'solo-u2',
+      session_id: 's1',
+      challenge_id: 'c-pompes',
+      user_id: 'u2',
+      delta_value: 400,
+      slot_index: null,
+      note: null,
+      photo_path: null,
+      created_at: start,
+      deleted_at: null,
+    });
+    expect(isSessionFullyCompleted(soloBundle)).toBe(true);
+
+    // Soft-delete du log de u2 -> false
+    soloBundle.logs[1].deleted_at = '2026-12-29T10:10:00Z';
+    expect(isSessionFullyCompleted(soloBundle)).toBe(false);
+
+    // 4. Mode competitive_teams : 1 seule équipe finie (même avec surplus) -> false ; toutes les équipes finies -> true
+    const teamBundle = makeBundle();
+    teamBundle.session.mode = 'competitive_teams';
+    teamBundle.challenges = [
+      teamBundle.challenges[0], // 400 pompes individual (Alpha: 400, Beta: 400)
+      {
+        ...teamBundle.challenges[2],
+        id: 'c-bool-team',
+        title: 'Victoire équipe',
+        scope: 'collective',
+        type: 'boolean',
+        target_value: 1,
+        unit: '',
+      },
+    ];
+    teamBundle.logs = [
+      {
+        id: 'team-a-pompes',
+        session_id: 's1',
+        challenge_id: 'c-pompes',
+        user_id: 'u1', // Alpha
+        delta_value: 900, // dépasse 2x l'objectif global mais Beta est à 0 !
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: start,
+        deleted_at: null,
+      },
+      {
+        id: 'team-a-bool',
+        session_id: 's1',
+        challenge_id: 'c-bool-team',
+        user_id: 'u1', // Alpha
+        delta_value: 1,
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: start,
+        deleted_at: null,
+      },
+    ];
+    expect(isSessionFullyCompleted(teamBundle)).toBe(false);
+
+    // Beta complète aussi ses défis -> true
+    teamBundle.logs.push(
+      {
+        id: 'team-b-pompes',
+        session_id: 's1',
+        challenge_id: 'c-pompes',
+        user_id: 'u2', // Beta
+        delta_value: 400,
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: start,
+        deleted_at: null,
+      },
+      {
+        id: 'team-b-bool',
+        session_id: 's1',
+        challenge_id: 'c-bool-team',
+        user_id: 'u2', // Beta
+        delta_value: 1,
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: start,
+        deleted_at: null,
+      },
+    );
+    expect(isSessionFullyCompleted(teamBundle)).toBe(true);
+
+    // Soft-delete d'un log de Beta -> false
+    teamBundle.logs[teamBundle.logs.length - 1].deleted_at = '2026-12-29T10:15:00Z';
+    expect(isSessionFullyCompleted(teamBundle)).toBe(false);
+  });
+
+  it('computes victory summary with elapsed time, saved time and top-3 podium', () => {
+    const start = '2026-12-29T10:00:00Z';
+
+    // Mode competitive_teams : podium des équipes + temps réalisé/économisé
+    const teamBundle = makeBundle();
+    teamBundle.session.mode = 'competitive_teams';
+    teamBundle.session.status = 'completed';
+    teamBundle.session.started_at = null;
+    teamBundle.session.ended_at = '2026-12-29T13:30:00Z';
+    teamBundle.session.elapsed_seconds_before_pause = 3.5 * 3600; // 3h30 sur 10h
+    teamBundle.challenges = [teamBundle.challenges[0]];
+    teamBundle.logs = [
+      {
+        id: 'v-1',
+        session_id: 's1',
+        challenge_id: 'c-pompes',
+        user_id: 'u1', // Alpha
+        delta_value: 400,
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: start,
+        deleted_at: null,
+      },
+      {
+        id: 'v-2',
+        session_id: 's1',
+        challenge_id: 'c-pompes',
+        user_id: 'u2', // Beta
+        delta_value: 400,
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: start,
+        deleted_at: null,
+      },
+    ];
+
+    const teamSummary = computeVictorySummary(teamBundle);
+    expect(teamSummary.elapsedSeconds).toBe(12600);
+    expect(teamSummary.savedSeconds).toBe(36000 - 12600);
+    expect(teamSummary.completedInstances).toBe(2);
+    expect(teamSummary.totalInstances).toBe(2);
+    expect(teamSummary.podiumKind).toBe('teams');
+    expect(teamSummary.podium).toHaveLength(2);
+    expect(teamSummary.podium[0].rank).toBe(1);
+    expect(teamSummary.podium[0].completionPct).toBe(100);
+    expect(teamSummary.totalPoints).toBe(200);
+
+    // Mode coop avec 4 participants : podium plafonné à top 3, trié par points
+    const coopBundle = makeBundle();
+    coopBundle.session.mode = 'coop';
+    coopBundle.session.status = 'active';
+    coopBundle.participants.push(
+      {
+        id: 'p3',
+        session_id: 's1',
+        user_id: 'u3',
+        team_name: null,
+        role: 'member',
+        joined_at: start,
+        profile: { id: 'u3', display_name: 'Emma', avatar_url: null, friend_code: 'EMMA#0003', created_at: start },
+      },
+      {
+        id: 'p4',
+        session_id: 's1',
+        user_id: 'u4',
+        team_name: null,
+        role: 'member',
+        joined_at: start,
+        profile: { id: 'u4', display_name: 'Hugo', avatar_url: null, friend_code: 'HUGO#0004', created_at: start },
+      },
+    );
+    coopBundle.challenges = [coopBundle.challenges[0]]; // 400 x 4 = 1600
+    coopBundle.logs = [
+      { id: 'c1', session_id: 's1', challenge_id: 'c-pompes', user_id: 'u3', delta_value: 700, slot_index: null, note: null, photo_path: null, created_at: start, deleted_at: null },
+      { id: 'c2', session_id: 's1', challenge_id: 'c-pompes', user_id: 'u1', delta_value: 500, slot_index: null, note: null, photo_path: null, created_at: start, deleted_at: null },
+      { id: 'c3', session_id: 's1', challenge_id: 'c-pompes', user_id: 'u2', delta_value: 300, slot_index: null, note: null, photo_path: null, created_at: start, deleted_at: null },
+      { id: 'c4', session_id: 's1', challenge_id: 'c-pompes', user_id: 'u4', delta_value: 100, slot_index: null, note: null, photo_path: null, created_at: start, deleted_at: null },
+    ];
+
+    const nowMs = new Date('2026-12-29T12:00:00Z').getTime(); // 2h écoulées
+    const coopSummary = computeVictorySummary(coopBundle, nowMs);
+    expect(coopSummary.elapsedSeconds).toBe(7200);
+    expect(coopSummary.savedSeconds).toBe(28800);
+    expect(coopSummary.podiumKind).toBe('participants');
+    expect(coopSummary.podium).toHaveLength(3);
+    expect(coopSummary.podium.map((e) => e.name)).toEqual(['Emma', 'Alex', 'Lucas']);
+    expect(coopSummary.podium.map((e) => e.rank)).toEqual([1, 2, 3]);
+    expect(coopSummary.totalPoints).toBe(400);
   });
 });
 
