@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Check,
+  ChevronRight,
   Copy,
   QrCode,
   Search,
@@ -310,18 +311,30 @@ export function FriendsPage() {
                   className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3"
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Avatar name={f.friend?.display_name || 'Ami'} src={f.friend?.avatar_url} />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <p className="truncate text-sm font-semibold text-zinc-100">
-                            {f.friend?.display_name || 'Joueur'}
-                          </p>
-                          <UserCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    {f.friend ? (
+                      <Link
+                        to={`/friends/${encodeURIComponent(f.friend.id)}`}
+                        className="group flex items-center gap-3 min-w-0 flex-1"
+                      >
+                        <Avatar name={f.friend.display_name} src={f.friend.avatar_url} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate text-sm font-semibold text-zinc-100 group-hover:text-emerald-300 transition-colors">
+                              {f.friend.display_name}
+                            </p>
+                            <UserCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                          </div>
+                          <p className="font-mono-num text-xs text-zinc-500">{f.friend.friend_code}</p>
                         </div>
-                        <p className="font-mono-num text-xs text-zinc-500">{f.friend?.friend_code}</p>
+                      </Link>
+                    ) : (
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Avatar name="Ami" src={null} />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-zinc-100">Joueur</p>
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     <div className="flex items-center gap-1 shrink-0">
                       {f.friend && (
@@ -367,6 +380,16 @@ export function FriendsPage() {
                     <p className="rounded-xl border border-zinc-800/60 bg-zinc-950/40 px-3 py-2 text-[11px] text-zinc-500">
                       Aucune session jouée ensemble pour le moment.
                     </p>
+                  )}
+
+                  {f.friend && (
+                    <Link
+                      to={`/friends/${encodeURIComponent(f.friend.id)}`}
+                      className="flex items-center justify-between rounded-xl border border-zinc-800/80 bg-zinc-950/60 px-3 py-2 text-xs font-medium text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300 transition-colors"
+                    >
+                      <span>Voir le profil</span>
+                      <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
+                    </Link>
                   )}
                 </div>
               );

@@ -2,6 +2,13 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { generateInviteCode } from '../lib/format';
 import { parseInviteCode } from '../lib/inviteCode';
 import { canLogProgressForSession, getSessionElapsedSeconds } from '../lib/stats';
+import { computeCareerAchievements } from '../lib/achievements';
+import {
+  buildSharedSessionsOverview,
+  computeAchievementsFromAggregatedStats,
+  computeFriendAggregatedStats,
+  sanitizeFeaturedHighlights,
+} from '../lib/profileHighlights';
 import { buildDuplicateSessionInput, type DuplicateSessionOptions } from '../lib/templates';
 import { CANONICAL_EXERCISES, resolveCanonicalExercise } from '../lib/exercises';
 import type { CompressedImage } from '../lib/imageCompression';
@@ -10,6 +17,9 @@ import type {
   CreateChallengeDraft,
   CreateSessionInput,
   ExerciseDefinition,
+  FeaturedHighlight,
+  FriendAggregatedStats,
+  FriendProfileOverview,
   Friendship,
   Profile,
   ProgressLog,
@@ -21,6 +31,34 @@ import type {
   SessionParticipant,
 } from '../types';
 import { loadDemoDb, saveDemoDb } from './demoStore';
+
+interface RpcFriendProfilePayload {
+  profile: Profile;
+  friendship_since: string | null;
+  stats: {
+    total_sessions?: number;
+    completed_sessions?: number;
+    group_sessions_count?: number;
+    total_hours_played?: number;
+    avg_completion_pct?: number;
+    total_actions?: number;
+    total_reps?: number;
+    total_photos?: number;
+    total_timer_seconds?: number;
+    perfect_sessions_count?: number;
+    mvp_wins_count?: number;
+    totals_by_unit?: { unit: string; total: number }[];
+    totals_by_exercise?: {
+      key: string;
+      exercise_id?: string | null;
+      label: string;
+      kind: 'counter' | 'timer';
+      unit: string;
+      total: number;
+    }[];
+  };
+  shared_session_ids?: string[];
+}
 
 const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -179,10 +217,22 @@ export const dataService = {
         })
         .select()
         .single();
-      return (inserted as Profile) || null;
+      return inserted
+        ? {
+            ...(inserted as Profile),
+            featured_highlights: sanitizeFeaturedHighlights(
+              (inserted as Profile).featured_highlights,
+            ),
+          }
+        : null;
     }
 
-    return { ...(data as Profile), email: user.email };
+    const row = data as Profile;
+    return {
+      ...row,
+      email: user.email,
+      featured_highlights: sanitizeFeaturedHighlights(row.featured_highlights),
+    };
   },
 
   async signInWithGoogle(): Promise<void> {
@@ -232,7 +282,40 @@ export const dataService = {
       .select()
       .single();
     if (error) throw error;
-    return data as Profile;
+    const updated = data as Profile;
+    return {
+      ...updated,
+      featured_highlights: sanitizeFeaturedHighlights(updated.featured_highlights),
+    };
+  },
+
+  async updateFeaturedHighlights(
+    userId: string,
+    highlights: FeaturedHighlight[],
+  ): Promise<Profile> {
+    const clean = sanitizeFeaturedHighlights(highlights);
+
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const target = db.profiles.find((p) => p.id === userId);
+      if (!target) throw new Error('Profil introuvable.');
+      target.featured_highlights = clean;
+      saveDemoDb(db);
+      return { ...target, featured_highlights: clean };
+    }
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({ featured_highlights: clean })
+      .eq('id', userId)
+      .select()
+      .single();
+    if (error) throw error;
+    const updated = data as Profile;
+    return {
+      ...updated,
+      featured_highlights: sanitizeFeaturedHighlights(updated.featured_highlights),
+    };
   },
 
   // ======================== FRIENDS ========================
@@ -370,6 +453,199 @@ export const dataService = {
 
   async removeFriendship(friendshipId: string): Promise<void> {
     return this.respondFriendRequest(friendshipId, false);
+  },
+
+  async getFriendProfileOverview(
+    viewerUserId: string,
+    friendUserId: string,
+  ): Promise<FriendProfileOverview> {
+    const isSelf = viewerUserId === friendUserId;
+
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const profileMap = new Map(db.profiles.map((p) => [p.id, p]));
+      const targetProfile = profileMap.get(friendUserId);
+      if (!targetProfile) {
+        throw new Error('Profil introuvable.');
+      }
+
+      let friendshipSince: string | null = null;
+      if (!isSelf) {
+        const friendship = db.friendships.find(
+          (f) =>
+            f.status === 'accepted' &&
+            ((f.requester_id === viewerUserId && f.addressee_id === friendUserId) ||
+              (f.requester_id === friendUserId && f.addressee_id === viewerUserId)),
+        );
+        if (!friendship) {
+          throw new Error('Tu dois être ami avec ce joueur pour consulter son profil.');
+        }
+        friendshipSince = friendship.created_at;
+      }
+
+      const friendSessionIds = new Set(
+        db.participants.filter((p) => p.user_id === friendUserId).map((p) => p.session_id),
+      );
+      const friendSessions = db.sessions
+        .filter((s) => friendSessionIds.has(s.id) || s.host_id === friendUserId)
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+      const friendBundles: SessionBundle[] = friendSessions.map((session) => ({
+        session,
+        participants: db.participants
+          .filter((p) => p.session_id === session.id)
+          .map((p) => ({ ...p, profile: profileMap.get(p.user_id) })),
+        challenges: db.challenges
+          .filter((c) => c.session_id === session.id)
+          .sort((a, b) => a.sort_order - b.sort_order),
+        logs: db.logs
+          .filter((l) => l.session_id === session.id)
+          .map((l) => ({ ...l, photo_url: l.photo_path || null })),
+        reactions: (db.reactions || []).filter((r) => r.session_id === session.id),
+      }));
+
+      const stats = computeFriendAggregatedStats(friendUserId, friendBundles);
+      const achievements = computeCareerAchievements(friendUserId, friendBundles);
+
+      const sharedBundles = isSelf
+        ? []
+        : friendBundles.filter(
+            (b) =>
+              b.session.host_id === viewerUserId ||
+              b.participants.some((p) => p.user_id === viewerUserId),
+          );
+      const { headToHead, sharedSessions } = buildSharedSessionsOverview(
+        viewerUserId,
+        friendUserId,
+        sharedBundles,
+      );
+
+      return {
+        profile: {
+          ...targetProfile,
+          featured_highlights: sanitizeFeaturedHighlights(targetProfile.featured_highlights),
+        },
+        isSelf,
+        friendshipSince,
+        stats,
+        achievements,
+        headToHead,
+        sharedSessions,
+      };
+    }
+
+    const { data, error } = await supabase.rpc('get_friend_profile_overview', {
+      p_friend_id: friendUserId,
+    });
+    if (error) {
+      if (error.message.toLowerCase().includes('non autorisé')) {
+        throw new Error('Tu dois être ami avec ce joueur pour consulter son profil.');
+      }
+      if (error.message.toLowerCase().includes('introuvable')) {
+        throw new Error('Profil introuvable.');
+      }
+      throw error;
+    }
+
+    const payload = data as RpcFriendProfilePayload | null;
+    if (!payload?.profile) {
+      throw new Error('Profil introuvable.');
+    }
+
+    const rawStats = payload.stats || {};
+    const stats: FriendAggregatedStats = {
+      totalSessions: Number(rawStats.total_sessions) || 0,
+      completedSessions: Number(rawStats.completed_sessions) || 0,
+      groupSessionsCount: Number(rawStats.group_sessions_count) || 0,
+      totalHoursPlayed: Number(rawStats.total_hours_played) || 0,
+      avgCompletionPct: Number(rawStats.avg_completion_pct) || 0,
+      totalActions: Number(rawStats.total_actions) || 0,
+      totalReps: Number(rawStats.total_reps) || 0,
+      totalPhotos: Number(rawStats.total_photos) || 0,
+      totalTimerSeconds: Number(rawStats.total_timer_seconds) || 0,
+      perfectSessionsCount: Number(rawStats.perfect_sessions_count) || 0,
+      mvpWinsCount: Number(rawStats.mvp_wins_count) || 0,
+      totalsByUnit: Array.isArray(rawStats.totals_by_unit)
+        ? rawStats.totals_by_unit.map((u) => ({
+            unit: String(u.unit),
+            total: Number(u.total) || 0,
+          }))
+        : [],
+      totalsByExercise: Array.isArray(rawStats.totals_by_exercise)
+        ? rawStats.totals_by_exercise.map((ex) => ({
+            key: String(ex.key),
+            exerciseId: typeof ex.exercise_id === 'string' ? ex.exercise_id : null,
+            label: String(ex.label),
+            kind: ex.kind === 'timer' ? 'timer' : 'counter',
+            unit: String(ex.unit || (ex.kind === 'timer' ? 's' : 'reps')),
+            total: Number(ex.total) || 0,
+          }))
+        : undefined,
+    };
+
+    const achievements = computeAchievementsFromAggregatedStats(stats);
+
+    const sharedIds = !isSelf && Array.isArray(payload.shared_session_ids)
+      ? payload.shared_session_ids.filter((id): id is string => typeof id === 'string')
+      : [];
+
+    let sharedBundles: SessionBundle[] = [];
+    if (sharedIds.length > 0) {
+      const [sessRes, partRes, chalRes, logRes] = await Promise.all([
+        supabase
+          .from('sessions')
+          .select('*')
+          .in('id', sharedIds)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('session_participants')
+          .select('*, profile:profiles(*)')
+          .in('session_id', sharedIds),
+        supabase
+          .from('challenges')
+          .select('*')
+          .in('session_id', sharedIds)
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('progress_logs')
+          .select('*')
+          .in('session_id', sharedIds)
+          .is('deleted_at', null),
+      ]);
+
+      if (!sessRes.error && !partRes.error && !chalRes.error && !logRes.error) {
+        const sessions = (sessRes.data || []) as Session[];
+        const allParticipants = (partRes.data || []) as SessionParticipant[];
+        const allChallenges = (chalRes.data || []) as Challenge[];
+        const allLogs = (logRes.data || []) as ProgressLog[];
+
+        sharedBundles = sessions.map((session) => ({
+          session,
+          participants: allParticipants.filter((p) => p.session_id === session.id),
+          challenges: allChallenges.filter((c) => c.session_id === session.id),
+          logs: allLogs.filter((l) => l.session_id === session.id),
+        }));
+      }
+    }
+
+    const { headToHead, sharedSessions } = buildSharedSessionsOverview(
+      viewerUserId,
+      friendUserId,
+      sharedBundles,
+    );
+
+    return {
+      profile: {
+        ...payload.profile,
+        featured_highlights: sanitizeFeaturedHighlights(payload.profile.featured_highlights),
+      },
+      isSelf,
+      friendshipSince: payload.friendship_since || null,
+      stats,
+      achievements,
+      headToHead,
+      sharedSessions,
+    };
   },
 
   // ======================== SESSIONS ========================
