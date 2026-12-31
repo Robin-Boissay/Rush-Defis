@@ -8,6 +8,7 @@ import type {
   SessionParticipant,
 } from '../types';
 import { SESSION_PRESETS } from '../lib/presets';
+import { sanitizeFeaturedHighlights } from '../lib/profileHighlights';
 
 export interface DemoDatabase {
   signedInUserId: string | null;
@@ -54,6 +55,11 @@ function buildInitialDemoDb(): DemoDatabase {
       avatar_url: null,
       friend_code: 'ALEX#4821',
       email: 'alex@gmail.com',
+      featured_highlights: [
+        { kind: 'achievement', id: 'centurion' },
+        { kind: 'stat', id: 'total_reps' },
+        { kind: 'stat', id: 'mvp_wins' },
+      ],
       created_at: new Date(now - 60 * d).toISOString(),
     },
     {
@@ -62,6 +68,11 @@ function buildInitialDemoDb(): DemoDatabase {
       avatar_url: null,
       friend_code: 'LUCAS#1904',
       email: 'lucas@gmail.com',
+      featured_highlights: [
+        { kind: 'achievement', id: 'squad-spirit' },
+        { kind: 'stat', id: 'total_reps' },
+        { kind: 'stat', id: 'total_hours' },
+      ],
       created_at: new Date(now - 55 * d).toISOString(),
     },
     {
@@ -70,6 +81,11 @@ function buildInitialDemoDb(): DemoDatabase {
       avatar_url: null,
       friend_code: 'EMMA#7732',
       email: 'emma@gmail.com',
+      featured_highlights: [
+        { kind: 'achievement', id: 'centurion' },
+        { kind: 'stat', id: 'avg_completion' },
+        { kind: 'stat', id: 'total_timer' },
+      ],
       created_at: new Date(now - 50 * d).toISOString(),
     },
     {
@@ -78,6 +94,11 @@ function buildInitialDemoDb(): DemoDatabase {
       avatar_url: null,
       friend_code: 'HUGO#3310',
       email: 'hugo@gmail.com',
+      featured_highlights: [
+        { kind: 'achievement', id: 'first-rush' },
+        { kind: 'stat', id: 'total_sessions' },
+        { kind: 'stat', id: 'top_exercise' },
+      ],
       created_at: new Date(now - 45 * d).toISOString(),
     },
     {
@@ -86,6 +107,11 @@ function buildInitialDemoDb(): DemoDatabase {
       avatar_url: null,
       friend_code: 'CHLOE#5590',
       email: 'chloe@gmail.com',
+      featured_highlights: [
+        { kind: 'stat', id: 'total_sessions' },
+        { kind: 'stat', id: 'total_hours' },
+        { kind: 'achievement', id: 'first-rush' },
+      ],
       created_at: new Date(now - 40 * d).toISOString(),
     },
   ];
@@ -479,6 +505,12 @@ export function loadDemoDb(): DemoDatabase {
       return seeded;
     }
     const parsed = JSON.parse(raw) as DemoDatabase;
+    if (Array.isArray(parsed.profiles)) {
+      parsed.profiles = parsed.profiles.map((p) => ({
+        ...p,
+        featured_highlights: sanitizeFeaturedHighlights(p.featured_highlights),
+      }));
+    }
     if (Array.isArray(parsed.sessions)) {
       parsed.sessions = parsed.sessions.map((s) => ({
         ...s,

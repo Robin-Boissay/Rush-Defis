@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Bar,
   BarChart,
@@ -12,6 +13,7 @@ import {
   Award,
   Camera,
   CheckCircle2,
+  ChevronRight,
   Clock,
   Flame,
   Lock,
@@ -75,6 +77,7 @@ const CATEGORY_BAR_COLORS: Record<string, string> = {
 export function StatsPage() {
   const { profile } = useAuth();
   const [bundles, setBundles] = useState<SessionBundle[]>([]);
+  const [acceptedFriendIds, setAcceptedFriendIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [modeFilter, setModeFilter] = useState<'all' | SessionMode>('all');
 
@@ -82,8 +85,18 @@ export function StatsPage() {
     if (!profile) return;
     setLoading(true);
     try {
-      const list = await dataService.listMySessions(profile.id);
+      const [list, friendships] = await Promise.all([
+        dataService.listMySessions(profile.id),
+        dataService.listFriendships(profile.id).catch(() => []),
+      ]);
       setBundles(list);
+      const accepted = new Set<string>();
+      for (const f of friendships) {
+        if (f.status !== 'accepted') continue;
+        const otherId = f.requester_id === profile.id ? f.addressee_id : f.requester_id;
+        accepted.add(otherId);
+      }
+      setAcceptedFriendIds(accepted);
     } finally {
       setLoading(false);
     }
@@ -465,22 +478,41 @@ export function StatsPage() {
             {stats.friendStats.map((fs) => {
               const totalPts = Math.max(1, fs.myPointsTotal + fs.friendPointsTotal);
               const mySharePct = Math.round((fs.myPointsTotal / totalPts) * 100);
+              const isAcceptedFriend = acceptedFriendIds.has(fs.friend.id);
               return (
                 <div
                   key={fs.friend.id}
                   className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-3"
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Avatar name={fs.friend.display_name} src={fs.friend.avatar_url} />
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-zinc-100">{fs.friend.display_name}</p>
-                        <p className="text-xs text-zinc-500">
-                          {fs.sessionsTogether} session{fs.sessionsTogether > 1 ? 's' : ''} ensemble · Dernière :{' '}
-                          {formatShortDate(fs.lastPlayedAt)}
-                        </p>
+                    {isAcceptedFriend ? (
+                      <Link
+                        to={`/friends/${encodeURIComponent(fs.friend.id)}`}
+                        className="group flex items-center gap-3 min-w-0 flex-1"
+                      >
+                        <Avatar name={fs.friend.display_name} src={fs.friend.avatar_url} />
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-zinc-100 group-hover:text-emerald-300 transition-colors">
+                            {fs.friend.display_name}
+                          </p>
+                          <p className="text-xs text-zinc-500">
+                            {fs.sessionsTogether} session{fs.sessionsTogether > 1 ? 's' : ''} ensemble · Dernière :{' '}
+                            {formatShortDate(fs.lastPlayedAt)}
+                          </p>
+                        </div>
+                      </Link>
+                    ) : (
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Avatar name={fs.friend.display_name} src={fs.friend.avatar_url} />
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-zinc-100">{fs.friend.display_name}</p>
+                          <p className="text-xs text-zinc-500">
+                            {fs.sessionsTogether} session{fs.sessionsTogether > 1 ? 's' : ''} ensemble · Dernière :{' '}
+                            {formatShortDate(fs.lastPlayedAt)}
+                          </p>
+                        </div>
                       </div>
-                    </div>
+                    )}
                     <div className="text-right shrink-0">
                       <p className="font-mono-num text-sm font-bold text-emerald-400">
                         {fs.avgCompletionTogether}%
@@ -504,6 +536,16 @@ export function StatsPage() {
                       <div className="bg-indigo-500 flex-1" />
                     </div>
                   </div>
+
+                  {isAcceptedFriend && (
+                    <Link
+                      to={`/friends/${encodeURIComponent(fs.friend.id)}`}
+                      className="flex items-center justify-between rounded-lg border border-zinc-800/80 bg-zinc-900/60 px-3 py-1.5 text-[11px] font-medium text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300 transition-colors"
+                    >
+                      <span>Voir le profil de {fs.friend.display_name.split(' ')[0]}</span>
+                      <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
+                    </Link>
+                  )}
                 </div>
               );
             })}

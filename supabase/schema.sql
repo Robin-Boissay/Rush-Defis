@@ -11,8 +11,12 @@ create table if not exists public.profiles (
   display_name text not null,
   avatar_url text,
   friend_code text unique not null,
+  featured_highlights jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
+
+alter table public.profiles
+  add column if not exists featured_highlights jsonb not null default '[]'::jsonb;
 
 -- Générateur de code ami unique (ex: ALEX#4821)
 create or replace function public.generate_friend_code(base_name text)
@@ -240,6 +244,400 @@ as $$
   limit 1;
 $$;
 
+-- Vérifie si l'utilisateur courant est ami accepté avec un autre utilisateur
+create or replace function public.are_accepted_friends(p_other_user_id uuid)
+returns boolean
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.friendships f
+    where f.status = 'accepted'
+      and (
+        (f.requester_id = auth.uid() and f.addressee_id = p_other_user_id)
+        or (f.requester_id = p_other_user_id and f.addressee_id = auth.uid())
+      )
+  );
+$$;
+
+-- Vue profil ami sécurisée : stats agrégées + profil public + IDs des sessions partagées (sans jamais exposer les sessions privées)
+create or replace function public.get_friend_profile_overview(p_friend_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_viewer_id uuid := auth.uid();
+  v_profile record;
+  v_friendship_since timestamptz := null;
+  v_total_sessions int := 0;
+  v_completed_sessions int := 0;
+  v_group_sessions_count int := 0;
+  v_total_seconds_played numeric := 0;
+  v_completion_sum int := 0;
+  v_perfect_sessions_count int := 0;
+  v_mvp_wins_count int := 0;
+  v_total_actions int := 0;
+  v_total_photos int := 0;
+  v_total_timer_seconds numeric := 0;
+  v_total_reps numeric := 0;
+  v_totals_by_unit jsonb := '[]'::jsonb;
+  v_shared_session_ids jsonb := '[]'::jsonb;
+  v_sess record;
+  v_part_count int;
+  v_ratio_sum numeric;
+  v_total_inst int;
+  v_session_pct int;
+  v_mvp_id uuid;
+  v_mvp_points numeric;
+  v_elapsed numeric;
+begin
+  if v_viewer_id is null then
+    raise exception 'Accès non autorisé';
+  end if;
+
+  if p_friend_id <> v_viewer_id and not public.are_accepted_friends(p_friend_id) then
+    raise exception 'Accès non autorisé';
+  end if;
+
+  select
+    p.id,
+    p.display_name,
+    p.avatar_url,
+    p.friend_code,
+    coalesce(p.featured_highlights, '[]'::jsonb) as featured_highlights,
+    p.created_at
+  into v_profile
+  from public.profiles p
+  where p.id = p_friend_id;
+
+  if not found then
+    raise exception 'Profil introuvable';
+  end if;
+
+  if p_friend_id <> v_viewer_id then
+    select f.created_at
+    into v_friendship_since
+    from public.friendships f
+    where f.status = 'accepted'
+      and (
+        (f.requester_id = v_viewer_id and f.addressee_id = p_friend_id)
+        or (f.requester_id = p_friend_id and f.addressee_id = v_viewer_id)
+      )
+    limit 1;
+  end if;
+
+  -- Agrégats par session du joueur (ignore les logs soft-deleted)
+  for v_sess in
+    select distinct s.*
+    from public.sessions s
+    where s.host_id = p_friend_id
+       or exists (
+         select 1 from public.session_participants sp
+         where sp.session_id = s.id and sp.user_id = p_friend_id
+       )
+  loop
+    v_total_sessions := v_total_sessions + 1;
+    if v_sess.status = 'completed' then
+      v_completed_sessions := v_completed_sessions + 1;
+    end if;
+
+    select count(*)::int into v_part_count
+    from public.session_participants sp
+    where sp.session_id = v_sess.id;
+
+    if v_part_count >= 2 then
+      v_group_sessions_count := v_group_sessions_count + 1;
+    end if;
+
+    -- Temps écoulé aligné sur getSessionElapsedSeconds
+    if v_sess.status = 'waiting' then
+      v_elapsed := 0;
+    elsif v_sess.status = 'paused' then
+      v_elapsed := least(v_sess.duration_seconds, coalesce(v_sess.elapsed_seconds_before_pause, 0));
+    elsif v_sess.status = 'completed' then
+      if v_sess.started_at is not null and v_sess.ended_at is not null then
+        v_elapsed := least(
+          v_sess.duration_seconds,
+          coalesce(v_sess.elapsed_seconds_before_pause, 0) +
+          greatest(0, floor(extract(epoch from (v_sess.ended_at - v_sess.started_at))))
+        );
+      else
+        v_elapsed := least(
+          v_sess.duration_seconds,
+          case
+            when coalesce(v_sess.elapsed_seconds_before_pause, 0) > 0 then v_sess.elapsed_seconds_before_pause
+            else v_sess.duration_seconds
+          end
+        );
+      end if;
+    else
+      if v_sess.started_at is not null then
+        v_elapsed := least(
+          v_sess.duration_seconds,
+          coalesce(v_sess.elapsed_seconds_before_pause, 0) +
+          greatest(0, floor(extract(epoch from (now() - v_sess.started_at))))
+        );
+      else
+        v_elapsed := least(v_sess.duration_seconds, coalesce(v_sess.elapsed_seconds_before_pause, 0));
+      end if;
+    end if;
+    v_total_seconds_played := v_total_seconds_played + greatest(0, v_elapsed);
+
+    -- Complétion globale de la session
+    if v_sess.mode = 'competitive_solo' then
+      with collective_ratios as (
+        select
+          least(1, greatest(0,
+            case
+              when c.type = 'boolean' then case when coalesce(sum(l.delta_value), 0) > 0 then 1 else 0 end
+              when c.type = 'photo_periodic' then count(distinct coalesce('slot-' || l.slot_index::text, l.id::text))::numeric
+              else greatest(0, coalesce(sum(l.delta_value), 0))
+            end / nullif(c.target_value, 0)
+          )) as ratio
+        from public.challenges c
+        left join public.progress_logs l
+          on l.challenge_id = c.id and l.deleted_at is null
+        where c.session_id = v_sess.id and c.scope = 'collective'
+        group by c.id, c.type, c.target_value
+      ),
+      individual_ratios as (
+        select
+          least(1, greatest(0,
+            case
+              when c.type = 'boolean' then case when coalesce(sum(l.delta_value), 0) > 0 then 1 else 0 end
+              when c.type = 'photo_periodic' then count(distinct coalesce('slot-' || l.slot_index::text, l.id::text))::numeric
+              else greatest(0, coalesce(sum(l.delta_value), 0))
+            end / nullif(c.target_value, 0)
+          )) as ratio
+        from public.session_participants sp
+        cross join public.challenges c
+        left join public.progress_logs l
+          on l.challenge_id = c.id and l.user_id = sp.user_id and l.deleted_at is null
+        where sp.session_id = v_sess.id and c.session_id = v_sess.id and c.scope = 'individual'
+        group by sp.user_id, c.id, c.type, c.target_value
+      ),
+      all_ratios as (
+        select ratio from collective_ratios
+        union all
+        select ratio from individual_ratios
+      )
+      select coalesce(sum(ratio), 0), count(*)::int
+      into v_ratio_sum, v_total_inst
+      from all_ratios;
+    else
+      with pooled_ratios as (
+        select
+          least(1, greatest(0,
+            case
+              when c.type = 'boolean' then case when coalesce(sum(l.delta_value), 0) > 0 then 1 else 0 end
+              when c.type = 'photo_periodic' then count(distinct coalesce('slot-' || l.slot_index::text, l.id::text))::numeric
+              else greatest(0, coalesce(sum(l.delta_value), 0))
+            end / nullif(
+              case
+                when c.scope = 'individual' then c.target_value * greatest(1, v_part_count)
+                else c.target_value
+              end,
+              0
+            )
+          )) as ratio
+        from public.challenges c
+        left join public.progress_logs l
+          on l.challenge_id = c.id and l.deleted_at is null
+        where c.session_id = v_sess.id
+        group by c.id, c.scope, c.type, c.target_value
+      )
+      select coalesce(sum(ratio), 0), count(*)::int
+      into v_ratio_sum, v_total_inst
+      from pooled_ratios;
+    end if;
+
+    v_session_pct := case when v_total_inst > 0 then round((v_ratio_sum / v_total_inst) * 100)::int else 0 end;
+    v_completion_sum := v_completion_sum + v_session_pct;
+    if v_session_pct >= 100 and v_total_inst > 0 then
+      v_perfect_sessions_count := v_perfect_sessions_count + 1;
+    end if;
+
+    -- Détection MVP sur sessions multijoueurs (>= 2 participants)
+    if v_part_count >= 2 then
+      with indiv_pts as (
+        select
+          sp.user_id,
+          coalesce(sum(round(
+            case
+              when v_sess.mode = 'competitive_solo' then
+                least(1, greatest(0,
+                  case
+                    when c.type = 'boolean' then case when coalesce(u_sum.val, 0) > 0 then 1 else 0 end
+                    when c.type = 'photo_periodic' then coalesce(u_sum.slots, 0)
+                    else greatest(0, coalesce(u_sum.val, 0))
+                  end / nullif(c.target_value, 0)
+                ))
+              else
+                greatest(0,
+                  case
+                    when c.type = 'boolean' then case when coalesce(u_sum.val, 0) > 0 then 1 else 0 end
+                    when c.type = 'photo_periodic' then coalesce(u_sum.slots, 0)
+                    else greatest(0, coalesce(u_sum.val, 0))
+                  end / nullif(c.target_value, 0)
+                )
+            end * c.points
+          )), 0) as pts
+        from public.session_participants sp
+        left join public.challenges c
+          on c.session_id = v_sess.id and c.scope = 'individual'
+        left join lateral (
+          select
+            coalesce(sum(l.delta_value), 0) as val,
+            count(distinct coalesce('slot-' || l.slot_index::text, l.id::text))::numeric as slots
+          from public.progress_logs l
+          where l.challenge_id = c.id and l.user_id = sp.user_id and l.deleted_at is null
+        ) u_sum on true
+        where sp.session_id = v_sess.id
+        group by sp.user_id
+      ),
+      coll_pts as (
+        select
+          sp.user_id,
+          coalesce(sum(round(
+            case
+              when v_sess.mode = 'competitive_solo' then
+                least(1, greatest(0, coalesce(u_coll.val, 0) / nullif(c.target_value, 0))) * c.points
+              when coalesce(t_coll.val, 0) > 0 and coalesce(u_coll.val, 0) > 0 then
+                least(1, u_coll.val / greatest(c.target_value, t_coll.val)) * c.points
+              else 0
+            end
+          )), 0) as pts
+        from public.session_participants sp
+        left join public.challenges c
+          on c.session_id = v_sess.id and c.scope = 'collective'
+        left join lateral (
+          select coalesce(sum(l.delta_value), 0) as val
+          from public.progress_logs l
+          where l.challenge_id = c.id and l.user_id = sp.user_id and l.deleted_at is null
+        ) u_coll on true
+        left join lateral (
+          select coalesce(sum(l.delta_value), 0) as val
+          from public.progress_logs l
+          where l.challenge_id = c.id and l.deleted_at is null
+        ) t_coll on true
+        where sp.session_id = v_sess.id
+        group by sp.user_id
+      ),
+      combined as (
+        select
+          sp.user_id,
+          coalesce(i.pts, 0) + coalesce(co.pts, 0) as total_pts
+        from public.session_participants sp
+        left join indiv_pts i on i.user_id = sp.user_id
+        left join coll_pts co on co.user_id = sp.user_id
+        where sp.session_id = v_sess.id
+      )
+      select user_id, total_pts
+      into v_mvp_id, v_mvp_points
+      from combined
+      order by total_pts desc, user_id asc
+      limit 1;
+
+      if v_mvp_id = p_friend_id and coalesce(v_mvp_points, 0) > 0 then
+        v_mvp_wins_count := v_mvp_wins_count + 1;
+      end if;
+    end if;
+  end loop;
+
+  -- Totaux logs actifs du joueur
+  select
+    count(*)::int,
+    count(*) filter (where l.photo_path is not null and l.photo_path <> '')::int,
+    coalesce(sum(case when c.type = 'timer' then greatest(0, l.delta_value) else 0 end), 0),
+    coalesce(sum(case when c.type = 'counter' then greatest(0, l.delta_value) else 0 end), 0)
+  into v_total_actions, v_total_photos, v_total_timer_seconds, v_total_reps
+  from public.progress_logs l
+  left join public.challenges c on c.id = l.challenge_id
+  where l.user_id = p_friend_id
+    and l.deleted_at is null;
+
+  -- Top exercices par unité
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object('unit', t.unit_key, 'total', round(t.unit_total)::int)
+      order by t.unit_total desc
+    ),
+    '[]'::jsonb
+  )
+  into v_totals_by_unit
+  from (
+    select
+      lower(trim(coalesce(nullif(c.unit, ''), c.title))) as unit_key,
+      sum(greatest(0, l.delta_value)) as unit_total
+    from public.progress_logs l
+    join public.challenges c on c.id = l.challenge_id
+    where l.user_id = p_friend_id
+      and l.deleted_at is null
+      and c.type = 'counter'
+    group by 1
+    having sum(greatest(0, l.delta_value)) > 0
+    order by unit_total desc
+    limit 10
+  ) t;
+
+  -- IDs des sessions partagées uniquement (auth.uid() membre/hôte ET p_friend_id membre/hôte)
+  if p_friend_id <> v_viewer_id then
+    select coalesce(jsonb_agg(shared.id order by shared.created_at desc), '[]'::jsonb)
+    into v_shared_session_ids
+    from (
+      select distinct s.id, s.created_at
+      from public.sessions s
+      where (
+        s.host_id = v_viewer_id
+        or exists (
+          select 1 from public.session_participants sp1
+          where sp1.session_id = s.id and sp1.user_id = v_viewer_id
+        )
+      )
+      and (
+        s.host_id = p_friend_id
+        or exists (
+          select 1 from public.session_participants sp2
+          where sp2.session_id = s.id and sp2.user_id = p_friend_id
+        )
+      )
+    ) shared;
+  end if;
+
+  return jsonb_build_object(
+    'profile', jsonb_build_object(
+      'id', v_profile.id,
+      'display_name', v_profile.display_name,
+      'avatar_url', v_profile.avatar_url,
+      'friend_code', v_profile.friend_code,
+      'featured_highlights', v_profile.featured_highlights,
+      'created_at', v_profile.created_at
+    ),
+    'friendship_since', v_friendship_since,
+    'stats', jsonb_build_object(
+      'total_sessions', v_total_sessions,
+      'completed_sessions', v_completed_sessions,
+      'group_sessions_count', v_group_sessions_count,
+      'total_hours_played', round((v_total_seconds_played / 3600.0)::numeric, 1),
+      'avg_completion_pct', case when v_total_sessions > 0 then round(v_completion_sum::numeric / v_total_sessions)::int else 0 end,
+      'total_actions', v_total_actions,
+      'total_reps', round(v_total_reps)::int,
+      'total_photos', v_total_photos,
+      'total_timer_seconds', round(v_total_timer_seconds)::int,
+      'perfect_sessions_count', v_perfect_sessions_count,
+      'mvp_wins_count', v_mvp_wins_count,
+      'totals_by_unit', v_totals_by_unit
+    ),
+    'shared_session_ids', v_shared_session_ids
+  );
+end;
+$$;
+
 -- ============================================================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================================================
@@ -401,6 +799,8 @@ grant execute on function public.is_session_member(uuid) to authenticated;
 grant execute on function public.is_session_host(uuid) to authenticated;
 grant execute on function public.join_session_by_code(text, text) to authenticated;
 grant execute on function public.find_profile_by_friend_code(text) to authenticated;
+grant execute on function public.are_accepted_friends(uuid) to authenticated;
+grant execute on function public.get_friend_profile_overview(uuid) to authenticated;
 
 -- ============================================================================
 -- REALTIME (Synchronisation instantanée)

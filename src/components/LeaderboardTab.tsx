@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Camera, Crown, Flame, Swords, Timer, UserPlus } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Camera, ChevronRight, Crown, Flame, Swords, Timer, UserPlus } from 'lucide-react';
 import type { Session } from '../types';
 import type { ParticipantStanding, TeamStanding } from '../lib/stats';
 import { formatHumanDuration } from '../lib/format';
@@ -24,6 +25,7 @@ export function LeaderboardTab({
   onAddFriend,
 }: LeaderboardTabProps) {
   const [knownFriendIds, setKnownFriendIds] = useState<Set<string>>(new Set());
+  const [acceptedFriendIds, setAcceptedFriendIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let active = true;
@@ -31,12 +33,17 @@ export function LeaderboardTab({
       .listFriendships(currentUserId)
       .then((list) => {
         if (!active) return;
-        const ids = new Set<string>();
+        const known = new Set<string>();
+        const accepted = new Set<string>();
         for (const f of list) {
           const otherId = f.requester_id === currentUserId ? f.addressee_id : f.requester_id;
-          ids.add(otherId);
+          known.add(otherId);
+          if (f.status === 'accepted') {
+            accepted.add(otherId);
+          }
         }
-        setKnownFriendIds(ids);
+        setKnownFriendIds(known);
+        setAcceptedFriendIds(accepted);
       })
       .catch(() => {});
     return () => {
@@ -194,12 +201,45 @@ export function LeaderboardTab({
       <div className="space-y-2.5">
         {participants.map((p, idx) => {
           const isMe = p.userId === currentUserId;
+          const canViewProfile = isMe || acceptedFriendIds.has(p.userId);
           const canAddFriend =
             !isMe && !addedFriendIds.has(p.userId) && !knownFriendIds.has(p.userId);
           const barWidthPct =
             p.points > 0 ? Math.max(6, Math.round((p.points / topPoints) * 100)) : 0;
           const sharePct =
             totalGroupPoints > 0 ? Math.round((p.points / totalGroupPoints) * 100) : 0;
+
+          const identityContent = (
+            <>
+              <Avatar name={p.profile.display_name} src={p.profile.avatar_url} />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p
+                    className={`truncate font-semibold text-zinc-100 ${
+                      canViewProfile ? 'group-hover:text-emerald-300 transition-colors' : ''
+                    }`}
+                  >
+                    {p.profile.display_name}
+                  </p>
+                  {isMe && (
+                    <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                      Toi
+                    </span>
+                  )}
+                  {p.teamName && (
+                    <span className="rounded-md bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
+                      {p.teamName}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-zinc-400">
+                  {p.completedIndividual}/{p.totalIndividual} défis perso · {p.actionsCount}{' '}
+                  action{p.actionsCount > 1 ? 's' : ''}
+                  {session.mode === 'coop' && sharePct > 0 ? ` · ${sharePct}% des pts` : ''}
+                </p>
+              </div>
+            </>
+          );
 
           return (
             <div
@@ -211,7 +251,7 @@ export function LeaderboardTab({
               }`}
             >
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <span
                     className={`font-mono-num text-base font-bold w-6 text-center shrink-0 ${
                       idx === 0
@@ -225,32 +265,33 @@ export function LeaderboardTab({
                   >
                     #{idx + 1}
                   </span>
-                  <Avatar name={p.profile.display_name} src={p.profile.avatar_url} />
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="truncate font-semibold text-zinc-100">
-                        {p.profile.display_name}
-                      </p>
-                      {isMe && (
-                        <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                          Toi
-                        </span>
-                      )}
-                      {p.teamName && (
-                        <span className="rounded-md bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
-                          {p.teamName}
-                        </span>
-                      )}
+                  {canViewProfile ? (
+                    <Link
+                      to={`/friends/${encodeURIComponent(p.userId)}`}
+                      className="group flex items-center gap-3 min-w-0 flex-1"
+                      title={`Voir le profil de ${p.profile.display_name}`}
+                    >
+                      {identityContent}
+                    </Link>
+                  ) : (
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      {identityContent}
                     </div>
-                    <p className="text-xs text-zinc-400">
-                      {p.completedIndividual}/{p.totalIndividual} défis perso · {p.actionsCount}{' '}
-                      action{p.actionsCount > 1 ? 's' : ''}
-                      {session.mode === 'coop' && sharePct > 0 ? ` · ${sharePct}% des pts` : ''}
-                    </p>
-                  </div>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-3 shrink-0">
+                <div className="flex items-center gap-2.5 shrink-0">
+                  {canViewProfile && !isMe && (
+                    <Link
+                      to={`/friends/${encodeURIComponent(p.userId)}`}
+                      title={`Voir le profil de ${p.profile.display_name}`}
+                      aria-label={`Voir le profil de ${p.profile.display_name}`}
+                      className="inline-flex items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2 py-1 text-[11px] font-medium text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300 transition-colors"
+                    >
+                      <span className="hidden sm:inline">Profil</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </Link>
+                  )}
                   {canAddFriend && (
                     <button
                       type="button"

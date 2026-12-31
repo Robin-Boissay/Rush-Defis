@@ -18,11 +18,19 @@ import { useAuth } from '../context/AuthContext';
 import { usePwa } from '../context/pwaContextStore';
 import { Avatar } from '../components/Avatar';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { FeaturedHighlightsEditor } from '../components/FeaturedHighlightsSection';
 import { loadDemoDb, resetDemoDb, saveDemoDb } from '../services/demoStore';
 import { buildBackupFilename, parseDemoBackup, serializeDemoBackup } from '../lib/backup';
 
 export function ProfilePage() {
-  const { profile, isDemoMode, updateDisplayName, signOut, refreshProfile } = useAuth();
+  const {
+    profile,
+    isDemoMode,
+    updateDisplayName,
+    updateFeaturedHighlights,
+    signOut,
+    refreshProfile,
+  } = useAuth();
   const { canInstall, isStandalone, isIosSafari, isOnline, promptInstall } = usePwa();
 
   const [name, setName] = useState(profile?.display_name || '');
@@ -192,6 +200,12 @@ export function ProfilePage() {
           )}
         </form>
       </div>
+
+      {/* Vitrine sur ton profil ami */}
+      <FeaturedHighlightsEditor
+        profile={profile}
+        onSaveHighlights={updateFeaturedHighlights}
+      />
 
       {/* PWA Install & Connectivity Status */}
       <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 space-y-4">

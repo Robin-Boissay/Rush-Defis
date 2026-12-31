@@ -4,12 +4,20 @@ export type ChallengeScope = 'collective' | 'individual';
 export type ChallengeType = 'boolean' | 'counter' | 'timer' | 'photo_periodic';
 export type FriendshipStatus = 'pending' | 'accepted';
 
+export type FeaturedHighlightKind = 'stat' | 'achievement';
+
+export interface FeaturedHighlight {
+  kind: FeaturedHighlightKind;
+  id: string;
+}
+
 export interface Profile {
   id: string;
   display_name: string;
   avatar_url: string | null;
   friend_code: string;
   email?: string;
+  featured_highlights?: FeaturedHighlight[];
   created_at: string;
 }
 
@@ -130,4 +138,71 @@ export interface SessionBadge {
   userId: string;
   userName: string;
   metricLabel: string;
+}
+
+export interface FriendAggregatedStats {
+  totalSessions: number;
+  completedSessions: number;
+  groupSessionsCount: number;
+  totalHoursPlayed: number;
+  avgCompletionPct: number;
+  totalActions: number;
+  totalReps: number;
+  totalPhotos: number;
+  totalTimerSeconds: number;
+  perfectSessionsCount: number;
+  mvpWinsCount: number;
+  totalsByUnit: { unit: string; total: number }[];
+}
+
+export interface FriendProfileAchievement {
+  id: string;
+  title: string;
+  description: string;
+  tier: 'bronze' | 'silver' | 'gold' | 'diamond';
+  current: number;
+  target: number;
+  progressPct: number;
+  unlocked: boolean;
+  progressLabel: string;
+}
+
+export interface SharedSessionSummary {
+  session: Session;
+  overallCompletionPct: number;
+  participantCount: number;
+  viewerPoints: number;
+  friendPoints: number;
+  viewerReps: number;
+  friendReps: number;
+  viewerRank: number | null;
+  friendRank: number | null;
+  mvpUserId: string | null;
+  playedAt: string;
+}
+
+export interface FriendHeadToHeadSummary {
+  sessionsTogether: number;
+  completedTogether: number;
+  avgCompletionTogether: number;
+  viewerPointsTotal: number;
+  friendPointsTotal: number;
+  viewerRepsTotal: number;
+  friendRepsTotal: number;
+  viewerLeadCount: number;
+  friendLeadCount: number;
+  tiesCount: number;
+  viewerMvpCount: number;
+  friendMvpCount: number;
+  lastPlayedAt: string | null;
+}
+
+export interface FriendProfileOverview {
+  profile: Profile;
+  isSelf: boolean;
+  friendshipSince: string | null;
+  stats: FriendAggregatedStats;
+  achievements: FriendProfileAchievement[];
+  headToHead: FriendHeadToHeadSummary;
+  sharedSessions: SharedSessionSummary[];
 }
