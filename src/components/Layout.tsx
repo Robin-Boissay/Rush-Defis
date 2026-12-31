@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BarChart3, Flame, History, Plus, User, Users, WifiOff, Zap } from 'lucide-react';
+import { Flame, History, Plus, User, Users, WifiOff, Zap } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePwa } from '../context/pwaContextStore';
 import { dataService } from '../services/dataService';
@@ -9,7 +9,6 @@ import { Avatar } from './Avatar';
 const NAV_ITEMS = [
   { to: '/', label: 'Accueil', icon: Flame, end: true },
   { to: '/history', label: 'Historique', icon: History, end: false },
-  { to: '/stats', label: 'Stats', icon: BarChart3, end: false },
   { to: '/friends', label: 'Amis', icon: Users, end: false },
   { to: '/profile', label: 'Profil', icon: User, end: false },
 ];
@@ -159,7 +158,7 @@ export function Layout() {
 
       {/* Mobile Bottom Nav */}
       <nav className="fixed bottom-0 inset-x-0 z-30 border-t border-zinc-800/90 bg-zinc-950/95 backdrop-blur-md md:hidden safe-pb">
-        <div className="grid grid-cols-5 px-2 pt-1.5">
+        <div className="grid grid-cols-4 px-2 pt-1.5">
           {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => {
             const badge = to === '/friends' ? pendingFriendsCount : 0;
             return (

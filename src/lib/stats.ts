@@ -489,8 +489,10 @@ export interface GlobalUserStats {
   totalHoursPlayed: number;
   avgCompletionPct: number;
   totalActions: number;
+  totalReps: number;
   totalPhotos: number;
   totalTimerSeconds: number;
+  mvpWins: number;
   totalsByUnit: { unit: string; total: number }[];
   bestCounterSet: { value: number; unit: string; challengeTitle: string; sessionTitle: string } | null;
   bestTimerHold: { seconds: number; challengeTitle: string; sessionTitle: string } | null;
@@ -506,8 +508,10 @@ export function computeGlobalStats(userId: string, bundles: SessionBundle[]): Gl
   let totalSecondsPlayed = 0;
   let completionSum = 0;
   let totalActions = 0;
+  let totalReps = 0;
   let totalPhotos = 0;
   let totalTimerSeconds = 0;
+  let mvpWins = 0;
 
   const unitTotals = new Map<string, number>();
   let bestCounterSet: GlobalUserStats['bestCounterSet'] = null;
@@ -529,7 +533,13 @@ export function computeGlobalStats(userId: string, bundles: SessionBundle[]): Gl
 
   for (const bundle of myBundles) {
     const standings = computeStandings(bundle);
-    if (bundle.session.status === 'completed') completedSessions += 1;
+    if (bundle.session.status === 'completed') {
+      completedSessions += 1;
+      const leader = standings.participants[0];
+      if (leader && leader.userId === userId && leader.points > 0 && bundle.participants.length >= 2) {
+        mvpWins += 1;
+      }
+    }
     totalSecondsPlayed += getSessionElapsedSeconds(bundle.session);
     completionSum += standings.overallCompletionPct;
 
@@ -538,11 +548,12 @@ export function computeGlobalStats(userId: string, bundles: SessionBundle[]): Gl
     totalActions += myLogs.length;
 
     for (const log of myLogs) {
-      if (log.photo_path) totalPhotos += 1;
+      if (log.photo_path || log.photo_url) totalPhotos += 1;
       const ch = challengeById.get(log.challenge_id);
       if (!ch) continue;
       const val = Math.max(0, Number(log.delta_value));
       if (ch.type === 'counter') {
+        totalReps += val;
         const unitKey = (ch.unit || ch.title).toLowerCase().trim();
         unitTotals.set(unitKey, (unitTotals.get(unitKey) || 0) + val);
         if (!bestCounterSet || val > bestCounterSet.value) {
@@ -618,8 +629,10 @@ export function computeGlobalStats(userId: string, bundles: SessionBundle[]): Gl
     totalHoursPlayed: Math.round((totalSecondsPlayed / 3600) * 10) / 10,
     avgCompletionPct: myBundles.length > 0 ? Math.round(completionSum / myBundles.length) : 0,
     totalActions,
+    totalReps: Math.round(totalReps),
     totalPhotos,
     totalTimerSeconds,
+    mvpWins,
     totalsByUnit,
     bestCounterSet,
     bestTimerHold,
