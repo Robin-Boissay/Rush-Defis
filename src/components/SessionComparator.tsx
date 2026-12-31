@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeftRight, Camera, Clock, Flame, Timer, Trophy } from 'lucide-react';
+import { ArrowLeftRight, Camera, CheckCircle2, Clock, Timer, Trophy } from 'lucide-react';
 import type { SessionBundle } from '../types';
 import { computeStandings, getActiveLogs, getSessionElapsedSeconds } from '../lib/stats';
 import { formatHumanDuration, formatShortDate } from '../lib/format';
@@ -23,7 +23,8 @@ function summarizeBundle(bundle: SessionBundle) {
   const mvp = standings.participants[0];
 
   return {
-    completionPct: standings.overallCompletionPct,
+    completedChallenges: standings.completedChallengesCount,
+    totalChallenges: standings.totalChallengeInstances,
     elapsedSec,
     totalReps: Math.round(totalReps),
     totalTimerSec,
@@ -48,14 +49,14 @@ export function SessionComparator({ bundles }: SessionComparatorProps) {
 
   const rows = [
     {
-      label: 'Complétion',
-      icon: Flame,
-      leftDisplay: `${left.completionPct}%`,
-      rightDisplay: `${right.completionPct}%`,
+      label: 'Défis réussis',
+      icon: CheckCircle2,
+      leftDisplay: `${left.completedChallenges} / ${left.totalChallenges}`,
+      rightDisplay: `${right.completedChallenges} / ${right.totalChallenges}`,
       winner:
-        left.completionPct > right.completionPct
+        left.completedChallenges > right.completedChallenges
           ? 'left'
-          : right.completionPct > left.completionPct
+          : right.completedChallenges > left.completedChallenges
             ? 'right'
             : 'tie',
     },
@@ -123,7 +124,7 @@ export function SessionComparator({ bundles }: SessionComparatorProps) {
 
       {/* Sélecteurs */}
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1">
           <label className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
             Session A
           </label>
@@ -131,7 +132,7 @@ export function SessionComparator({ bundles }: SessionComparatorProps) {
             aria-label="Choisir la session A"
             value={leftBundle.session.id}
             onChange={(e) => setLeftId(e.target.value)}
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+            className="w-full min-w-0 truncate rounded-xl border border-zinc-800 bg-zinc-950 py-2 pl-3 pr-8 text-xs text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
           >
             {bundles.map((b) => (
               <option key={b.session.id} value={b.session.id}>
@@ -141,7 +142,7 @@ export function SessionComparator({ bundles }: SessionComparatorProps) {
           </select>
         </div>
 
-        <div className="space-y-1">
+        <div className="min-w-0 space-y-1">
           <label className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
             Session B
           </label>
@@ -149,7 +150,7 @@ export function SessionComparator({ bundles }: SessionComparatorProps) {
             aria-label="Choisir la session B"
             value={rightBundle.session.id}
             onChange={(e) => setRightId(e.target.value)}
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-indigo-500/60 focus:outline-none"
+            className="w-full min-w-0 truncate rounded-xl border border-zinc-800 bg-zinc-950 py-2 pl-3 pr-8 text-xs text-zinc-100 focus:border-indigo-500/60 focus:outline-none"
           >
             {bundles.map((b) => (
               <option key={b.session.id} value={b.session.id}>

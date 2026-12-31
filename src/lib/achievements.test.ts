@@ -147,19 +147,68 @@ function makeBundle(): SessionBundle {
 }
 
 describe('career achievements & exercise records', () => {
-  it('unlocks earned achievements and ignores soft-deleted logs', () => {
+  it('tracks progress on tougher career trophies and ignores soft-deleted logs', () => {
     const bundle = makeBundle();
     const achievements = computeCareerAchievements('u1', [bundle]);
 
+    expect(achievements).toHaveLength(12);
     const byId = new Map(achievements.map((a) => [a.id, a]));
-    expect(byId.get('first-rush')?.unlocked).toBe(true);
-    expect(byId.get('centurion')?.unlocked).toBe(true);
-    expect(byId.get('centurion')?.current).toBe(600);
-    expect(byId.get('war-machine')?.unlocked).toBe(false); // 9999 deleted ignored
-    expect(byId.get('concrete-wall')?.unlocked).toBe(true); // 1800s = 30 min
-    expect(byId.get('perfectionist')?.unlocked).toBe(true); // 100% session
-    expect(byId.get('podium-king')?.current).toBe(1);
-    expect(byId.get('podium-king')?.unlocked).toBe(false);
+
+    // Une seule session ne débloque aucun trophée (paliers exigeants)
+    expect(byId.get('veteran-5')?.current).toBe(1);
+    expect(byId.get('veteran-5')?.unlocked).toBe(false);
+    expect(byId.get('reps-2500')?.current).toBe(600); // 9999 deleted log ignoré
+    expect(byId.get('reps-2500')?.unlocked).toBe(false);
+    expect(byId.get('timer-120')?.current).toBe(30); // 1800s = 30 min sur 120 min
+    expect(byId.get('timer-120')?.unlocked).toBe(false);
+    expect(byId.get('hours-30')?.current).toBe(10);
+    expect(byId.get('hours-30')?.unlocked).toBe(false);
+    expect(byId.get('perfect-5')?.current).toBe(1); // 3 défis à 100%, session terminée
+    expect(byId.get('perfect-5')?.unlocked).toBe(false);
+    expect(byId.get('mvp-10')?.current).toBe(1);
+    expect(byId.get('mvp-10')?.unlocked).toBe(false);
+  });
+
+  it('unlocks trophies once thresholds are reached and ignores unfinished or tiny sessions', () => {
+    const fiveBundles = Array.from({ length: 5 }, (_, idx) => {
+      const b = makeBundle();
+      return {
+        ...b,
+        session: { ...b.session, id: `s-${idx + 1}` },
+      };
+    });
+    // Session active (non terminée) + session terminée avec seulement 1 défi (anti-cheese)
+    const activeBundle = makeBundle();
+    activeBundle.session.id = 's-active';
+    activeBundle.session.status = 'active';
+    activeBundle.session.ended_at = null;
+
+    const tinyCompleted = makeBundle();
+    tinyCompleted.session.id = 's-tiny';
+    tinyCompleted.challenges = tinyCompleted.challenges.slice(0, 1);
+    tinyCompleted.logs = tinyCompleted.logs.filter((l) => l.challenge_id === 'c1');
+
+    const achievements = computeCareerAchievements('u1', [
+      ...fiveBundles,
+      activeBundle,
+      tinyCompleted,
+    ]);
+    const byId = new Map(achievements.map((a) => [a.id, a]));
+
+    // 5 sessions complètes + 1 tiny complétée = 6 terminées (active exclue) -> Bronze débloqué
+    expect(byId.get('veteran-5')?.current).toBe(6);
+    expect(byId.get('veteran-5')?.unlocked).toBe(true);
+    // 7 sessions x 600 reps = 4 200 reps -> Bronze 2 500 débloqué, Or 10 000 non débloqué
+    expect(byId.get('reps-2500')?.unlocked).toBe(true);
+    expect(byId.get('reps-10000')?.unlocked).toBe(false);
+    // 6 sessions avec timer de 30 min = 180 min -> Argent 120 min débloqué
+    expect(byId.get('timer-120')?.unlocked).toBe(true);
+    // Perfectionniste : seulement les 5 sessions avec >= 3 défis comptent (tiny exclue)
+    expect(byId.get('perfect-5')?.current).toBe(5);
+    expect(byId.get('perfect-5')?.unlocked).toBe(true);
+    // MVP : 6 sessions terminées en multi (active exclue) -> pas encore 10
+    expect(byId.get('mvp-10')?.current).toBe(6);
+    expect(byId.get('mvp-10')?.unlocked).toBe(false);
   });
 
   it('computes personal records per exercise and category breakdown', () => {
