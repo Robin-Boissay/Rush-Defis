@@ -270,12 +270,25 @@ describe('RushDéfis stats engine', () => {
     const global = computeGlobalStats('u1', [bundle]);
     expect(global.totalSessions).toBe(1);
     expect(global.totalPhotos).toBe(1);
+    expect(global.totalReps).toBe(200);
     expect(global.totalTimerSeconds).toBe(300);
+    expect(global.mvpWins).toBe(0); // session active, pas encore terminée
     expect(global.bestCounterSet?.value).toBe(200);
     expect(global.bestTimerHold?.seconds).toBe(300);
     expect(global.friendStats).toHaveLength(1);
     expect(global.friendStats[0].friend.id).toBe('u2');
     expect(global.friendStats[0].sessionsTogether).toBe(1);
+
+    const completedBundle: SessionBundle = {
+      ...bundle,
+      session: { ...bundle.session, status: 'completed', ended_at: '2026-12-29T18:00:00Z' },
+    };
+    const globalU1Completed = computeGlobalStats('u1', [completedBundle]);
+    const globalU2Completed = computeGlobalStats('u2', [completedBundle]);
+    expect(globalU1Completed.completedSessions).toBe(1);
+    expect(globalU1Completed.mvpWins).toBe(0); // u2 mène 100 pts vs 93 pts
+    expect(globalU2Completed.mvpWins).toBe(1);
+    expect(computeGlobalStats('u2', [bundle]).mvpWins).toBe(0); // pas encore terminée
   });
 
   it('computes target pace per hour and handles <1h and completed challenges', () => {

@@ -216,7 +216,7 @@ as $$
   );
 $$;
 
--- Rejoindre une session via son code court (ex: RUSH-9X4B)
+-- Rejoindre une session via son code court (ex: 9X4B, rétrocompatible avec RUSH-9X4B)
 create or replace function public.join_session_by_code(p_invite_code text, p_team_name text default null)
 returns uuid
 language plpgsql
@@ -225,14 +225,17 @@ set search_path = public
 as $$
 declare
   v_session_id uuid;
+  v_clean_code text;
 begin
   if auth.uid() is null then
     raise exception 'Authentification requise';
   end if;
 
+  v_clean_code := regexp_replace(upper(trim(p_invite_code)), '^RUSH[-_ ]*', '');
+
   select id into v_session_id
   from public.sessions
-  where upper(invite_code) = upper(trim(p_invite_code))
+  where regexp_replace(upper(trim(invite_code)), '^RUSH[-_ ]*', '') = v_clean_code
   limit 1;
 
   if v_session_id is null then
@@ -370,6 +373,7 @@ declare
   v_shared_session_ids jsonb := '[]'::jsonb;
   v_sess record;
   v_part_count int;
+  v_challenge_count int;
   v_ratio_sum numeric;
   v_total_inst int;
   v_session_pct int;
@@ -431,7 +435,11 @@ begin
     from public.session_participants sp
     where sp.session_id = v_sess.id;
 
-    if v_part_count >= 2 then
+    select count(*)::int into v_challenge_count
+    from public.challenges c
+    where c.session_id = v_sess.id;
+
+    if v_sess.status = 'completed' and v_part_count >= 2 then
       v_group_sessions_count := v_group_sessions_count + 1;
     end if;
 
@@ -578,12 +586,12 @@ begin
 
     v_session_pct := case when v_total_inst > 0 then round((v_ratio_sum / v_total_inst) * 100)::int else 0 end;
     v_completion_sum := v_completion_sum + v_session_pct;
-    if v_session_pct >= 100 and v_total_inst > 0 then
+    if v_sess.status = 'completed' and v_challenge_count >= 3 and v_session_pct >= 100 and v_total_inst > 0 then
       v_perfect_sessions_count := v_perfect_sessions_count + 1;
     end if;
 
-    -- Détection MVP sur sessions multijoueurs (>= 2 participants)
-    if v_part_count >= 2 then
+    -- Détection MVP sur sessions multijoueurs terminées (>= 2 participants)
+    if v_sess.status = 'completed' and v_part_count >= 2 then
       with indiv_pts as (
         select
           sp.user_id,

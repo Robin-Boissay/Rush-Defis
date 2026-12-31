@@ -16,7 +16,6 @@ const SessionPage = lazy(() =>
 const HistoryPage = lazy(() =>
   import('./pages/HistoryPage').then((m) => ({ default: m.HistoryPage })),
 );
-const StatsPage = lazy(() => import('./pages/StatsPage').then((m) => ({ default: m.StatsPage })));
 const FriendsPage = lazy(() =>
   import('./pages/FriendsPage').then((m) => ({ default: m.FriendsPage })),
 );
@@ -43,7 +42,7 @@ function AppRoutes() {
   const { profile, loading } = useAuth();
   const location = useLocation();
 
-  // Mémorise un lien d'invitation (/join/RUSH-XXXX) avant la redirection Google OAuth
+  // Mémorise un lien d'invitation (/join/XXXX) avant la redirection Google OAuth
   useEffect(() => {
     if (!loading && !profile && location.pathname.startsWith('/join/')) {
       sessionStorage.setItem(PENDING_REDIRECT_KEY, location.pathname);
@@ -82,7 +81,7 @@ function AppRoutes() {
           <Route path="/join" element={<JoinPage />} />
           <Route path="/join/:code" element={<JoinPage />} />
           <Route path="/history" element={<HistoryPage />} />
-          <Route path="/stats" element={<StatsPage />} />
+          <Route path="/stats" element={<Navigate to="/profile" replace />} />
           <Route path="/friends" element={<FriendsPage />} />
           <Route path="/friends/:userId" element={<FriendProfilePage />} />
           <Route path="/profile" element={<ProfilePage />} />

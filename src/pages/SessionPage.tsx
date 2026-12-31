@@ -61,6 +61,7 @@ import {
   formatHumanDuration,
   formatMinutesSeconds,
 } from '../lib/format';
+import { parseInviteCode } from '../lib/inviteCode';
 import type { CompressedImage } from '../lib/imageCompression';
 import {
   getNotificationPermission,
@@ -755,7 +756,7 @@ export function SessionPage() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-100 hover:border-emerald-500/40 cursor-pointer"
           >
             <Share2 className="h-3.5 w-3.5 text-emerald-400" />
-            Inviter ({session.invite_code})
+            Inviter ({parseInviteCode(session.invite_code) || session.invite_code})
           </button>
           {isHost && !isCompleted && (
             <button

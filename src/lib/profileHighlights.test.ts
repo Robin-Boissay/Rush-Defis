@@ -16,20 +16,20 @@ import {
 } from './profileHighlights';
 
 const sampleStats: FriendAggregatedStats = {
-  totalSessions: 6,
-  completedSessions: 5,
-  groupSessionsCount: 4,
-  totalHoursPlayed: 18.5,
+  totalSessions: 14,
+  completedSessions: 12,
+  groupSessionsCount: 10,
+  totalHoursPlayed: 110.5,
   avgCompletionPct: 88,
   totalActions: 74,
-  totalReps: 1620,
+  totalReps: 3200,
   totalPhotos: 7,
   totalTimerSeconds: 1920,
   perfectSessionsCount: 2,
-  mvpWinsCount: 3,
+  mvpWinsCount: 11,
   totalsByUnit: [
-    { unit: 'pompes', total: 980 },
-    { unit: 'squats', total: 640 },
+    { unit: 'pompes', total: 1980 },
+    { unit: 'squats', total: 1220 },
   ],
 };
 
@@ -191,7 +191,7 @@ describe('profileHighlights', () => {
     const raw = [
       { kind: 'stat', id: 'total_reps' },
       { kind: 'stat', id: 'unknown_stat' },
-      { kind: 'achievement', id: 'centurion' },
+      { kind: 'achievement', id: 'reps-2500' },
       { kind: 'stat', id: 'total_reps' }, // duplicate
       { kind: 'invalid', id: 'total_hours' },
       { kind: 'achievement', id: 'nonexistent-trophy' },
@@ -202,7 +202,7 @@ describe('profileHighlights', () => {
     const sanitized = sanitizeFeaturedHighlights(raw);
     expect(sanitized).toEqual([
       { kind: 'stat', id: 'total_reps' },
-      { kind: 'achievement', id: 'centurion' },
+      { kind: 'achievement', id: 'reps-2500' },
       { kind: 'stat', id: 'mvp_wins' },
     ]);
     expect(sanitized).toHaveLength(MAX_FEATURED_HIGHLIGHTS);
@@ -213,7 +213,7 @@ describe('profileHighlights', () => {
   it('reorders and toggles highlights cleanly without mutating the source array', () => {
     const initial: FeaturedHighlight[] = [
       { kind: 'stat', id: 'total_reps' },
-      { kind: 'achievement', id: 'centurion' },
+      { kind: 'achievement', id: 'reps-2500' },
       { kind: 'stat', id: 'mvp_wins' },
     ];
 
@@ -221,7 +221,7 @@ describe('profileHighlights', () => {
     expect(moved).toEqual([
       { kind: 'stat', id: 'mvp_wins' },
       { kind: 'stat', id: 'total_reps' },
-      { kind: 'achievement', id: 'centurion' },
+      { kind: 'achievement', id: 'reps-2500' },
     ]);
     // Source unchanged
     expect(initial[0].id).toBe('total_reps');
@@ -235,7 +235,7 @@ describe('profileHighlights', () => {
     expect(areHighlightListsEqual(capped, initial)).toBe(true);
 
     // Toggle off removes item, then adding a new one succeeds
-    const removed = toggleFeaturedHighlight(initial, { kind: 'achievement', id: 'centurion' });
+    const removed = toggleFeaturedHighlight(initial, { kind: 'achievement', id: 'reps-2500' });
     expect(removed).toHaveLength(2);
     const added = toggleFeaturedHighlight(removed, { kind: 'stat', id: 'total_hours' });
     expect(added).toEqual([
@@ -250,8 +250,8 @@ describe('profileHighlights', () => {
     const defaults = getDefaultFeaturedHighlights(sampleStats, achievements);
 
     expect(defaults).toHaveLength(3);
-    // podium-king is diamond & unlocked (3/3 MVP)
-    expect(defaults[0]).toEqual({ kind: 'achievement', id: 'podium-king' });
+    // hours-100 is diamond & unlocked (110/100 h)
+    expect(defaults[0]).toEqual({ kind: 'achievement', id: 'hours-100' });
     expect(defaults[1]).toEqual({ kind: 'stat', id: 'mvp_wins' });
     expect(defaults[2]).toEqual({ kind: 'stat', id: 'total_reps' });
 
@@ -281,8 +281,8 @@ describe('profileHighlights', () => {
     const achievements = computeAchievementsFromAggregatedStats(sampleStats);
     const selected: FeaturedHighlight[] = [
       { kind: 'stat', id: 'top_exercise' },
-      { kind: 'achievement', id: 'podium-king' }, // unlocked (diamond)
-      { kind: 'achievement', id: 'war-machine' }, // locked (1620 / 2500)
+      { kind: 'achievement', id: 'hours-100' }, // unlocked (diamond)
+      { kind: 'achievement', id: 'reps-10000' }, // locked (3200 / 10000)
     ];
 
     const resolved = resolveFeaturedHighlights(selected, sampleStats, achievements);
@@ -291,12 +291,12 @@ describe('profileHighlights', () => {
 
     expect(resolved.items[0].title).toBe('Exercice favori');
     expect(resolved.items[0].subtitle).toBe('pompes');
-    expect(resolved.items[1].title).toBe('Roi du podium');
+    expect(resolved.items[1].title).toBe('Légende du Rush');
     expect(resolved.items[1].value).toBe('Débloqué');
     expect(resolved.items[1].tier).toBe('diamond');
     expect(resolved.items[2].title).toBe('Machine de guerre');
     expect(resolved.items[2].unlocked).toBe(false);
-    expect(resolved.items[2].value).toBe('65%');
+    expect(resolved.items[2].value).toBe('32%');
 
     // Empty list falls back to defaults unless disabled
     const fallbackRes = resolveFeaturedHighlights([], sampleStats, achievements);
@@ -312,7 +312,7 @@ describe('profileHighlights', () => {
     // Picker options include all stats and achievements with unlocked trophies sorted first
     const picker = getHighlightPickerOptions(sampleStats, achievements);
     expect(picker.filter((p) => p.kind === 'stat').length).toBe(10);
-    expect(picker.filter((p) => p.kind === 'achievement').length).toBe(10);
+    expect(picker.filter((p) => p.kind === 'achievement').length).toBe(12);
   });
 
   it('matches computeCareerAchievements parity and ignores soft-deleted logs', () => {
@@ -323,7 +323,8 @@ describe('profileHighlights', () => {
     // Soft-deleted log of 999 reps for Lucas must be ignored
     expect(lucasStats.totalReps).toBe(400);
     expect(alexStats.totalReps).toBe(600);
-    expect(alexStats.perfectSessionsCount).toBe(1);
+    // Session has only 2 challenges (< 3 required for perfect-5 trophy)
+    expect(alexStats.perfectSessionsCount).toBe(0);
     expect(alexStats.mvpWinsCount).toBe(1);
     expect(lucasStats.mvpWinsCount).toBe(0);
 
@@ -495,14 +496,14 @@ describe('friend profile & featured highlights (Demo Mode integration)', () => {
     // Update featured highlights with duplicates & >3 items -> sanitized to 3
     const updated = await dataService.updateFeaturedHighlights('demo-user-me', [
       { kind: 'stat', id: 'mvp_wins' },
-      { kind: 'achievement', id: 'centurion' },
+      { kind: 'achievement', id: 'reps-2500' },
       { kind: 'stat', id: 'mvp_wins' },
       { kind: 'stat', id: 'total_hours' },
       { kind: 'stat', id: 'total_photos' },
     ]);
     expect(updated.featured_highlights).toEqual([
       { kind: 'stat', id: 'mvp_wins' },
-      { kind: 'achievement', id: 'centurion' },
+      { kind: 'achievement', id: 'reps-2500' },
       { kind: 'stat', id: 'total_hours' },
     ]);
 
@@ -515,7 +516,7 @@ describe('friend profile & featured highlights (Demo Mode integration)', () => {
     expect(lucasOverview.profile.display_name).toBe('Lucas');
     expect(lucasOverview.friendshipSince).not.toBeNull();
     expect(lucasOverview.stats.totalSessions).toBeGreaterThanOrEqual(3);
-    expect(lucasOverview.achievements).toHaveLength(10);
+    expect(lucasOverview.achievements).toHaveLength(12);
     expect(lucasOverview.sharedSessions.length).toBeGreaterThanOrEqual(3);
     expect(lucasOverview.headToHead.sessionsTogether).toBe(lucasOverview.sharedSessions.length);
 
@@ -524,7 +525,7 @@ describe('friend profile & featured highlights (Demo Mode integration)', () => {
     expect(selfOverview.isSelf).toBe(true);
     expect(selfOverview.profile.featured_highlights).toEqual([
       { kind: 'stat', id: 'mvp_wins' },
-      { kind: 'achievement', id: 'centurion' },
+      { kind: 'achievement', id: 'reps-2500' },
       { kind: 'stat', id: 'total_hours' },
     ]);
 

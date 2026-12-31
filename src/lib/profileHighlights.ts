@@ -109,16 +109,18 @@ export const HIGHLIGHT_STAT_CATALOG: readonly HighlightStatMeta[] = [
 ] as const;
 
 export const VALID_ACHIEVEMENT_IDS: ReadonlySet<string> = new Set([
-  'first-rush',
-  'squad-spirit',
-  'centurion',
-  'paparazzi',
-  'regular',
-  'concrete-wall',
-  'marathoner',
-  'war-machine',
-  'perfectionist',
-  'podium-king',
+  'veteran-5',
+  'reps-2500',
+  'photos-15',
+  'squad-10',
+  'timer-120',
+  'hours-30',
+  'reps-10000',
+  'perfect-5',
+  'mvp-10',
+  'hours-100',
+  'reps-25000',
+  'mvp-25',
 ]);
 
 const VALID_STAT_IDS: ReadonlySet<string> = new Set(HIGHLIGHT_STAT_CATALOG.map((item) => item.id));
@@ -181,7 +183,7 @@ function makeAchievement(params: {
 }
 
 /**
- * Calcule les 10 trophées de carrière à partir des stats agrégées d'un joueur.
+ * Calcule les 12 trophées de carrière à partir des stats agrégées d'un joueur.
  * Garantit une parité stricte entre Mode Démo (bundles complets) et Supabase (RPC sécurisée).
  */
 export function computeAchievementsFromAggregatedStats(
@@ -190,94 +192,119 @@ export function computeAchievementsFromAggregatedStats(
   const timerMinutes = Math.floor(stats.totalTimerSeconds / 60);
 
   return [
+    // --- BRONZE ---
     makeAchievement({
-      id: 'first-rush',
-      title: 'Premier Rush',
-      description: 'Participer à ta première session RushDéfis',
+      id: 'veteran-5',
+      title: 'Habitué du Rush',
+      description: 'Terminer 5 sessions RushDéfis',
       tier: 'bronze',
-      current: stats.totalSessions,
-      target: 1,
-      unitLabel: 'session',
-    }),
-    makeAchievement({
-      id: 'squad-spirit',
-      title: 'Esprit d’équipe',
-      description: 'Jouer 3 sessions avec au moins un ami',
-      tier: 'bronze',
-      current: stats.groupSessionsCount,
-      target: 3,
-      unitLabel: 'sessions',
-    }),
-    makeAchievement({
-      id: 'centurion',
-      title: 'Centurion',
-      description: 'Cumuler 500 répétitions au total',
-      tier: 'bronze',
-      current: stats.totalReps,
-      target: 500,
-      unitLabel: 'reps',
-    }),
-    makeAchievement({
-      id: 'paparazzi',
-      title: 'Paparazzi',
-      description: 'Poster 5 photos souvenirs en session',
-      tier: 'bronze',
-      current: stats.totalPhotos,
-      target: 5,
-      unitLabel: 'photos',
-    }),
-    makeAchievement({
-      id: 'regular',
-      title: 'Habitué des défis',
-      description: 'Participer à 5 sessions au total',
-      tier: 'silver',
-      current: stats.totalSessions,
+      current: stats.completedSessions,
       target: 5,
       unitLabel: 'sessions',
     }),
     makeAchievement({
-      id: 'concrete-wall',
-      title: 'Mur de béton',
-      description: 'Cumuler 30 minutes de gainage / chaise',
-      tier: 'silver',
-      current: timerMinutes,
-      target: 30,
-      unitLabel: 'min',
-    }),
-    makeAchievement({
-      id: 'marathoner',
-      title: 'Marathonien',
-      description: 'Cumuler 15 heures de rush au compteur',
-      tier: 'gold',
-      current: Math.floor(stats.totalHoursPlayed),
-      target: 15,
-      unitLabel: 'h',
-    }),
-    makeAchievement({
-      id: 'war-machine',
-      title: 'Machine de guerre',
-      description: 'Atteindre 2 500 répétitions cumulées',
-      tier: 'gold',
+      id: 'reps-2500',
+      title: 'Bras d’acier',
+      description: 'Cumuler 2 500 répétitions au total',
+      tier: 'bronze',
       current: stats.totalReps,
       target: 2500,
       unitLabel: 'reps',
     }),
     makeAchievement({
-      id: 'perfectionist',
-      title: 'Perfectionniste',
-      description: 'Compléter une session à 100 %',
-      tier: 'gold',
-      current: stats.perfectSessionsCount,
-      target: 1,
-      unitLabel: 'session',
+      id: 'photos-15',
+      title: 'Reporter du groupe',
+      description: 'Poster 15 photos souvenirs en session',
+      tier: 'bronze',
+      current: stats.totalPhotos,
+      target: 15,
+      unitLabel: 'photos',
+    }),
+
+    // --- ARGENT ---
+    makeAchievement({
+      id: 'squad-10',
+      title: 'Esprit de meute',
+      description: 'Terminer 10 sessions avec au moins un ami',
+      tier: 'silver',
+      current: stats.groupSessionsCount,
+      target: 10,
+      unitLabel: 'sessions',
     }),
     makeAchievement({
-      id: 'podium-king',
+      id: 'timer-120',
+      title: 'Mur de béton',
+      description: 'Cumuler 2 heures (120 min) d’effort au chrono',
+      tier: 'silver',
+      current: timerMinutes,
+      target: 120,
+      unitLabel: 'min',
+    }),
+    makeAchievement({
+      id: 'hours-30',
+      title: 'Endurant',
+      description: 'Cumuler 30 heures de rush au compteur',
+      tier: 'silver',
+      current: Math.floor(stats.totalHoursPlayed),
+      target: 30,
+      unitLabel: 'h',
+    }),
+
+    // --- OR ---
+    makeAchievement({
+      id: 'reps-10000',
+      title: 'Machine de guerre',
+      description: 'Cumuler 10 000 répétitions au total',
+      tier: 'gold',
+      current: stats.totalReps,
+      target: 10000,
+      unitLabel: 'reps',
+    }),
+    makeAchievement({
+      id: 'perfect-5',
+      title: 'Perfectionniste',
+      description: 'Boucler 5 sessions terminées à 100 % (min. 3 défis)',
+      tier: 'gold',
+      current: stats.perfectSessionsCount,
+      target: 5,
+      unitLabel: 'sessions',
+    }),
+    makeAchievement({
+      id: 'mvp-10',
       title: 'Roi du podium',
-      description: 'Finir MVP (#1) sur 3 sessions multijoueurs',
+      description: 'Finir MVP (#1) sur 10 sessions multijoueurs terminées',
+      tier: 'gold',
+      current: stats.mvpWinsCount,
+      target: 10,
+      unitLabel: 'MVP',
+    }),
+
+    // --- DIAMANT ---
+    makeAchievement({
+      id: 'hours-100',
+      title: 'Légende du Rush',
+      description: 'Cumuler 100 heures de rush au compteur',
+      tier: 'diamond',
+      current: Math.floor(stats.totalHoursPlayed),
+      target: 100,
+      unitLabel: 'h',
+    }),
+    makeAchievement({
+      id: 'reps-25000',
+      title: 'Titan absolu',
+      description: 'Cumuler 25 000 répétitions au total',
+      tier: 'diamond',
+      current: stats.totalReps,
+      target: 25000,
+      unitLabel: 'reps',
+    }),
+    makeAchievement({
+      id: 'mvp-25',
+      title: 'Indétrônable',
+      description: 'Finir MVP (#1) sur 25 sessions multijoueurs terminées',
       tier: 'diamond',
       current: stats.mvpWinsCount,
-      target: 3,
+      target: 25,
       unitLabel: 'MVP',
     }),
   ];
@@ -293,20 +320,15 @@ export function computeFriendAggregatedStats(
 ): FriendAggregatedStats {
   const userBundles = bundles.filter((b) => b.participants.some((p) => p.user_id === userId));
   const global = computeGlobalStats(userId, userBundles);
-  const totalReps = global.totalsByUnit.reduce((acc, u) => acc + u.total, 0);
-  const groupSessionsCount = userBundles.filter((b) => b.participants.length >= 2).length;
+  const completedBundles = userBundles.filter((b) => b.session.status === 'completed');
+  const groupSessionsCount = completedBundles.filter((b) => b.participants.length >= 2).length;
 
   let perfectSessionsCount = 0;
-  let mvpWinsCount = 0;
-
-  for (const bundle of userBundles) {
+  for (const bundle of completedBundles) {
+    if (bundle.challenges.length < 3) continue;
     const standings = computeStandings(bundle);
     if (standings.overallCompletionPct >= 100 && standings.totalChallengeInstances > 0) {
       perfectSessionsCount += 1;
-    }
-    const leader = standings.participants[0];
-    if (leader && leader.userId === userId && leader.points > 0 && bundle.participants.length >= 2) {
-      mvpWinsCount += 1;
     }
   }
 
@@ -330,11 +352,11 @@ export function computeFriendAggregatedStats(
     totalHoursPlayed: global.totalHoursPlayed,
     avgCompletionPct: global.avgCompletionPct,
     totalActions: global.totalActions,
-    totalReps: Math.round(totalReps),
+    totalReps: global.totalReps,
     totalPhotos: global.totalPhotos,
     totalTimerSeconds: Math.round(global.totalTimerSeconds),
     perfectSessionsCount,
-    mvpWinsCount,
+    mvpWinsCount: global.mvpWins,
     totalsByUnit: canonicalCounterUnits.length > 0 ? canonicalCounterUnits : global.totalsByUnit,
     totalsByExercise,
   };

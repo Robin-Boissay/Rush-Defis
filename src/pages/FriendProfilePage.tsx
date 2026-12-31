@@ -217,7 +217,7 @@ export function FriendProfilePage() {
 
         {isSelf ? (
           <Link
-            to="/profile"
+            to="/profile?tab=settings"
             className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition-colors"
           >
             <Pencil className="h-3.5 w-3.5" />
