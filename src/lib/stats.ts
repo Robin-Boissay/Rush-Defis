@@ -1,5 +1,6 @@
 import type {
   Challenge,
+  ExerciseDefinition,
   Profile,
   ProgressLog,
   Session,
@@ -9,6 +10,11 @@ import type {
   SessionParticipant,
 } from '../types';
 import { formatHumanDuration } from './format';
+import {
+  CANONICAL_EXERCISES,
+  buildCustomExerciseKey,
+  resolveCanonicalExercise,
+} from './exercises';
 
 export function getActiveLogs(logs: ProgressLog[]): ProgressLog[] {
   return logs.filter((l) => !l.deleted_at);
@@ -28,6 +34,9 @@ export function getSessionElapsedSeconds(session: Session, nowMs = Date.now()): 
         Math.floor((new Date(session.ended_at).getTime() - new Date(session.started_at).getTime()) / 1000),
       );
       return Math.min(session.duration_seconds, session.elapsed_seconds_before_pause + running);
+    }
+    if (session.ended_at) {
+      return Math.min(session.duration_seconds, Math.max(0, session.elapsed_seconds_before_pause));
     }
     return Math.min(session.duration_seconds, session.elapsed_seconds_before_pause || session.duration_seconds);
   }
@@ -313,8 +322,32 @@ export function computeStandings(bundle: SessionBundle): {
         if (ratio >= 1) completedInstances += 1;
       }
     }
+  } else if (session.mode === 'competitive_teams' && teamNames.length > 0) {
+    // En mode équipes : chaque instance (défi, équipe) doit atteindre son objectif
+    for (const teamName of teamNames) {
+      const teamMembers = participants.filter((p) => p.team_name === teamName);
+      const memberIds = new Set(teamMembers.map((m) => m.user_id));
+      const teamSize = Math.max(1, teamMembers.length);
+
+      for (const c of collectiveChallenges) {
+        const val = getChallengePooledValue(c, activeLogs, memberIds);
+        const ratio = getCompletionRatio(val, c.target_value);
+        totalRatio += ratio;
+        totalInstances += 1;
+        if (ratio >= 1) completedInstances += 1;
+      }
+
+      for (const c of individualChallenges) {
+        const val = getChallengePooledValue(c, activeLogs, memberIds);
+        const target = c.target_value * teamSize;
+        const ratio = getCompletionRatio(val, target);
+        totalRatio += ratio;
+        totalInstances += 1;
+        if (ratio >= 1) completedInstances += 1;
+      }
+    }
   } else {
-    // En coop & équipes : chaque défi compte une fois avec objectif mutualisé (ex: 400 × nb joueurs)
+    // En coop : chaque défi compte une fois avec objectif mutualisé (ex: 400 × nb joueurs)
     for (const c of challenges) {
       const val = getChallengePooledValue(c, activeLogs);
       const target = getEffectiveChallengeTarget(c, session.mode, groupSize);
@@ -483,6 +516,121 @@ export interface FriendStatsSummary {
   lastPlayedAt: string;
 }
 
+export interface ExerciseTotal {
+  key: string;
+  exerciseId: string | null;
+  label: string;
+  kind: 'counter' | 'timer';
+  unit: string;
+  total: number;
+  sessionsCount: number;
+  logsCount: number;
+}
+
+/**
+ * Agrège les cumuls d'un joueur par exercice canonique (compteurs + chronos),
+ * en dédoublonnant automatiquement les variantes orthographiques / langues
+ * (ex: "pompe", "Pompes", "push-ups" -> "Pompes") et en ignorant les logs soft-deleted.
+ */
+export function computeExerciseTotals(
+  userId: string,
+  bundles: SessionBundle[],
+  catalog: ExerciseDefinition[] = CANONICAL_EXERCISES,
+): ExerciseTotal[] {
+  const map = new Map<
+    string,
+    {
+      key: string;
+      exerciseId: string | null;
+      label: string;
+      kind: 'counter' | 'timer';
+      unit: string;
+      total: number;
+      sessionIds: Set<string>;
+      logsCount: number;
+    }
+  >();
+
+  for (const bundle of bundles) {
+    const challengeById = new Map(bundle.challenges.map((c) => [c.id, c]));
+    const myLogs = getActiveLogs(bundle.logs).filter((l) => l.user_id === userId);
+
+    for (const log of myLogs) {
+      const ch = challengeById.get(log.challenge_id);
+      if (!ch || (ch.type !== 'counter' && ch.type !== 'timer')) continue;
+
+      const val = Math.max(0, Number(log.delta_value));
+      if (!Number.isFinite(val) || val <= 0) continue;
+
+      const canonical = resolveCanonicalExercise(
+        {
+          exercise_id: ch.exercise_id,
+          title: ch.title,
+          unit: ch.unit,
+          category: ch.category,
+          type: ch.type,
+        },
+        catalog,
+      );
+
+      let key: string;
+      let exerciseId: string | null;
+      let label: string;
+      let unit: string;
+
+      if (canonical) {
+        key = ch.type === canonical.default_type ? canonical.id : `${canonical.id}:${ch.type}`;
+        exerciseId = canonical.id;
+        label = canonical.name;
+        unit = ch.type === 'timer' ? 's' : canonical.default_unit;
+      } else {
+        const rawLabel =
+          ch.type === 'timer' ? ch.title.trim() : (ch.unit || ch.title).trim();
+        key = buildCustomExerciseKey(ch.type, rawLabel);
+        exerciseId = null;
+        label = rawLabel || (ch.type === 'timer' ? 'Chrono' : 'Répétitions');
+        unit = ch.type === 'timer' ? 's' : (ch.unit || 'reps').trim();
+      }
+
+      const prev = map.get(key);
+      if (!prev) {
+        map.set(key, {
+          key,
+          exerciseId,
+          label,
+          kind: ch.type,
+          unit,
+          total: val,
+          sessionIds: new Set([bundle.session.id]),
+          logsCount: 1,
+        });
+      } else {
+        prev.total += val;
+        prev.sessionIds.add(bundle.session.id);
+        prev.logsCount += 1;
+      }
+    }
+  }
+
+  return Array.from(map.values())
+    .map((entry) => ({
+      key: entry.key,
+      exerciseId: entry.exerciseId,
+      label: entry.label,
+      kind: entry.kind,
+      unit: entry.unit,
+      total: Math.round(entry.total),
+      sessionsCount: entry.sessionIds.size,
+      logsCount: entry.logsCount,
+    }))
+    .sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === 'counter' ? -1 : 1;
+      if (b.total !== a.total) return b.total - a.total;
+      if (b.sessionsCount !== a.sessionsCount) return b.sessionsCount - a.sessionsCount;
+      return a.label.localeCompare(b.label, 'fr');
+    });
+}
+
 export interface GlobalUserStats {
   totalSessions: number;
   completedSessions: number;
@@ -494,6 +642,7 @@ export interface GlobalUserStats {
   totalTimerSeconds: number;
   mvpWins: number;
   totalsByUnit: { unit: string; total: number }[];
+  totalsByExercise: ExerciseTotal[];
   bestCounterSet: { value: number; unit: string; challengeTitle: string; sessionTitle: string } | null;
   bestTimerHold: { seconds: number; challengeTitle: string; sessionTitle: string } | null;
   friendStats: FriendStatsSummary[];
@@ -610,6 +759,8 @@ export function computeGlobalStats(userId: string, bundles: SessionBundle[]): Gl
     .map(([unit, total]) => ({ unit, total: Math.round(total) }))
     .sort((a, b) => b.total - a.total);
 
+  const totalsByExercise = computeExerciseTotals(userId, myBundles);
+
   const friendStats: FriendStatsSummary[] = Array.from(friendMap.values())
     .map((f) => ({
       friend: f.friend,
@@ -634,6 +785,7 @@ export function computeGlobalStats(userId: string, bundles: SessionBundle[]): Gl
     totalTimerSeconds,
     mvpWins,
     totalsByUnit,
+    totalsByExercise,
     bestCounterSet,
     bestTimerHold,
     friendStats,
@@ -849,7 +1001,16 @@ export function detectPersonalRecord(params: {
   if (deltaValue <= 0) return null;
   if (challenge.type !== 'counter' && challenge.type !== 'timer') return null;
 
-  const targetCounterKey = (challenge.unit || challenge.title).toLowerCase().trim();
+  const targetCanonical = resolveCanonicalExercise({
+    exercise_id: challenge.exercise_id,
+    title: challenge.title,
+    unit: challenge.unit,
+    category: challenge.category,
+    type: challenge.type,
+  });
+  const targetCounterKey = targetCanonical
+    ? `canonical:${targetCanonical.id}`
+    : buildCustomExerciseKey('counter', challenge.unit || challenge.title);
   let previousBest = 0;
 
   for (const bundle of bundles) {
@@ -864,7 +1025,16 @@ export function detectPersonalRecord(params: {
       if (!ch || ch.type !== challenge.type) continue;
 
       if (challenge.type === 'counter') {
-        const key = (ch.unit || ch.title).toLowerCase().trim();
+        const canonical = resolveCanonicalExercise({
+          exercise_id: ch.exercise_id,
+          title: ch.title,
+          unit: ch.unit,
+          category: ch.category,
+          type: ch.type,
+        });
+        const key = canonical
+          ? `canonical:${canonical.id}`
+          : buildCustomExerciseKey('counter', ch.unit || ch.title);
         if (key !== targetCounterKey) continue;
       }
 
@@ -1099,4 +1269,84 @@ export function getNextPhotoSlotCountdown(
     allSlotsFilled: false,
   };
 }
+
+/**
+ * Retourne vrai uniquement si la session possède au moins un défi et que 100 % des
+ * instances de défis (coop, compétitif solo ou équipes) sont validées, en ignorant
+ * strictement les logs soft-deleted (`deleted_at !== null`).
+ */
+export function isSessionFullyCompleted(bundle: SessionBundle): boolean {
+  if (bundle.challenges.length === 0) return false;
+  const standings = computeStandings(bundle);
+  if (standings.totalChallengeInstances <= 0) return false;
+  return standings.completedChallengesCount >= standings.totalChallengeInstances;
+}
+
+export interface VictoryPodiumEntry {
+  rank: number;
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  points: number;
+  completionPct: number;
+  membersCount?: number;
+}
+
+export interface VictorySummary {
+  elapsedSeconds: number;
+  savedSeconds: number;
+  totalPoints: number;
+  completedInstances: number;
+  totalInstances: number;
+  podiumKind: 'teams' | 'participants';
+  podium: VictoryPodiumEntry[];
+}
+
+/**
+ * Calcule le résumé de victoire d'une session (temps réalisé, temps économisé,
+ * score global et top 3 podium selon le mode de jeu).
+ */
+export function computeVictorySummary(
+  bundle: SessionBundle,
+  nowMs = Date.now(),
+): VictorySummary {
+  const standings = computeStandings(bundle);
+  const elapsedSeconds = getSessionElapsedSeconds(bundle.session, nowMs);
+  const savedSeconds = Math.max(0, bundle.session.duration_seconds - elapsedSeconds);
+  const useTeams = bundle.session.mode === 'competitive_teams' && standings.teams.length > 0;
+
+  const totalPoints = useTeams
+    ? standings.teams.reduce((acc, team) => acc + team.points, 0)
+    : standings.participants.reduce((acc, p) => acc + p.points, 0);
+
+  const podium: VictoryPodiumEntry[] = useTeams
+    ? standings.teams.slice(0, 3).map((team, idx) => ({
+        rank: idx + 1,
+        id: team.teamName,
+        name: team.teamName,
+        avatarUrl: null,
+        points: team.points,
+        completionPct: team.completionPct,
+        membersCount: team.members.length,
+      }))
+    : standings.participants.slice(0, 3).map((p, idx) => ({
+        rank: idx + 1,
+        id: p.userId,
+        name: p.profile.display_name,
+        avatarUrl: p.profile.avatar_url,
+        points: p.points,
+        completionPct: p.completionPct,
+      }));
+
+  return {
+    elapsedSeconds,
+    savedSeconds,
+    totalPoints,
+    completedInstances: standings.completedChallengesCount,
+    totalInstances: standings.totalChallengeInstances,
+    podiumKind: useTeams ? 'teams' : 'participants',
+    podium,
+  };
+}
+
 

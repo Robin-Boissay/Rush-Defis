@@ -192,6 +192,103 @@ describe('dataService (Demo Mode end-to-end)', () => {
     expect(afterRemove.some((f) => f.id === 'fr-4')).toBe(false);
   });
 
+  it('serves canonical exercises, auto-resolves exercise_id on create/update, and normalizes legacy localStorage', async () => {
+    const catalog = await dataService.getExercises();
+    expect(catalog.length).toBeGreaterThanOrEqual(12);
+    expect(catalog.some((e) => e.id === 'pushups' && e.name === 'Pompes')).toBe(true);
+
+    const profile = await dataService.getCurrentProfile();
+    const created = await dataService.createSession(profile!.id, {
+      title: 'Test Catalogue Sport',
+      mode: 'coop',
+      duration_seconds: 3600,
+      invited_friend_ids: [],
+      challenges: [
+        {
+          title: '100 push-ups',
+          category: 'sport',
+          scope: 'individual',
+          type: 'counter',
+          target_value: 100,
+          unit: 'reps',
+          quick_steps: [10, 20],
+          points: 100,
+          interval_minutes: null,
+        },
+        {
+          title: 'Escalade libre',
+          category: 'sport',
+          scope: 'individual',
+          type: 'counter',
+          target_value: 10,
+          unit: 'voies',
+          quick_steps: [1, 2],
+          points: 100,
+          interval_minutes: null,
+        },
+      ],
+    });
+
+    const bundle = await dataService.getSessionBundle(created.id);
+    expect(bundle?.challenges[0].exercise_id).toBe('pushups');
+    expect(bundle?.challenges[1].exercise_id).toBeNull();
+
+    // Simulate legacy localStorage entry missing exercise_id
+    const raw = localStorage.getItem('rush_defis_demo_db_v1');
+    expect(raw).not.toBeNull();
+    const parsed = JSON.parse(raw!) as { challenges: Record<string, unknown>[] };
+    for (const ch of parsed.challenges) {
+      delete ch.exercise_id;
+    }
+    localStorage.setItem('rush_defis_demo_db_v1', JSON.stringify(parsed));
+
+    const reloaded = await dataService.getSessionBundle(created.id);
+    expect(reloaded?.challenges.every((c) => c.exercise_id === null)).toBe(true);
+  });
+
+  it('auto-completes an active session idempotently and freezes elapsed time', async () => {
+    const profile = await dataService.getCurrentProfile();
+    const created = await dataService.createSession(profile!.id, {
+      title: 'Rush Auto-Complete',
+      mode: 'coop',
+      duration_seconds: 3600,
+      invited_friend_ids: [],
+      challenges: [
+        {
+          title: 'Valider le défi',
+          category: 'fun',
+          scope: 'collective',
+          type: 'boolean',
+          target_value: 1,
+          unit: '',
+          quick_steps: [1],
+          points: 100,
+          interval_minutes: null,
+        },
+      ],
+    });
+
+    // En attente : aucune transition
+    const waitingRes = await dataService.autoCompleteSession(created.id);
+    expect(waitingRes.transitioned).toBe(false);
+    expect(waitingRes.session.status).toBe('waiting');
+
+    // Lancer la session puis déclencher autoCompleteSession
+    await dataService.updateSessionStatus(created, 'start');
+    const completedRes = await dataService.autoCompleteSession(created.id);
+    expect(completedRes.transitioned).toBe(true);
+    expect(completedRes.session.status).toBe('completed');
+    expect(completedRes.session.ended_at).not.toBeNull();
+    expect(completedRes.session.started_at).toBeNull();
+    expect(completedRes.session.paused_at).toBeNull();
+
+    // Idempotence : un second appel ne refait pas la transition et conserve ended_at
+    const repeatRes = await dataService.autoCompleteSession(created.id);
+    expect(repeatRes.transitioned).toBe(false);
+    expect(repeatRes.session.status).toBe('completed');
+    expect(repeatRes.session.ended_at).toBe(completedRes.session.ended_at);
+  });
+
   it('joins sessions with short invite codes and stays backwards compatible with legacy RUSH- codes', async () => {
     const joinedShort = await dataService.joinSessionByCode('demo-user-chloe', '10h0');
     expect(joinedShort).toBe('demo-session-live');

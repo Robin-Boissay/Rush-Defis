@@ -45,12 +45,14 @@ import {
   computeChallengeRatioForViewer,
   computeSessionGlobalPace,
   computeStandings,
+  computeVictorySummary,
   detectPersonalRecord,
   getActiveLogs,
   getCurrentPhotoSlot,
   getNextPhotoSlotCountdown,
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
+  isSessionFullyCompleted,
   sortChallengesByCompletion,
 } from '../lib/stats';
 import {
@@ -90,6 +92,7 @@ import { SessionLobby } from '../components/SessionLobby';
 import { SessionRecapCharts } from '../components/SessionRecapCharts';
 import { SessionSettingsModal } from '../components/SessionSettingsModal';
 import { SessionTemplateBookmarkButton } from '../components/SessionTemplateActions';
+import { VictoryCelebration } from '../components/VictoryCelebration';
 
 type TabKey = 'challenges' | 'leaderboard' | 'feed' | 'photos' | 'recap';
 type CategoryFilter = 'all' | 'sport' | 'gaming' | 'fun' | 'other';
@@ -140,10 +143,18 @@ export function SessionPage() {
   const [toast, setToast] = useState<{ text: string; log?: ProgressLog } | null>(null);
   const [celebration, setCelebration] = useState<CelebrationEvent | null>(null);
   const [addedFriendIds, setAddedFriendIds] = useState<Set<string>>(new Set());
+  const [victoryModalOpen, setVictoryModalOpen] = useState(false);
 
   const lastSeenPhotoSlotsRef = useRef<Map<string, number>>(new Map());
   const countdownAlertedRef = useRef(false);
   const celebrationIdRef = useRef(0);
+  const recapSectionRef = useRef<HTMLDivElement | null>(null);
+  const mountedRef = useRef(true);
+  const currentSessionIdRef = useRef<string | undefined>(id);
+  const alertPrefsRef = useRef<AlertPreferences>(alertPrefs);
+  const observedActiveSessionIdsRef = useRef<Set<string>>(new Set());
+  const autoCompletingSessionIdsRef = useRef<Set<string>>(new Set());
+  const celebratedSessionIdsRef = useRef<Set<string>>(new Set());
 
   // Maintenir l'écran allumé tant qu'un chrono tourne dans cette session (même en changeant d'onglet)
   useWakeLock(anyStopwatchRunning);
@@ -296,6 +307,102 @@ export function SessionPage() {
     setCelebration(null);
   }, []);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    alertPrefsRef.current = alertPrefs;
+  }, [alertPrefs]);
+
+  useEffect(() => {
+    currentSessionIdRef.current = id;
+    setVictoryModalOpen(false);
+  }, [id]);
+
+  // Clôture automatique à 100 % et célébration de victoire (synchro Realtime + anti double-déclenchement)
+  useEffect(() => {
+    if (!bundle) return;
+    const sessionId = bundle.session.id;
+    const status = bundle.session.status;
+    const fullyCompleted = isSessionFullyCompleted(bundle);
+
+    // Mémoriser uniquement les sessions observées actives (ne jamais rejouer depuis /history ou refresh)
+    if (status === 'active') {
+      observedActiveSessionIdsRef.current.add(sessionId);
+    }
+
+    // 1. Session active atteignant 100 % -> clôture automatique idempotente + modale de victoire
+    if (status === 'active' && fullyCompleted) {
+      if (autoCompletingSessionIdsRef.current.has(sessionId)) return;
+      autoCompletingSessionIdsRef.current.add(sessionId);
+
+      void (async () => {
+        try {
+          const { session: completedSession } = await dataService.autoCompleteSession(sessionId);
+          if (!mountedRef.current || currentSessionIdRef.current !== sessionId) return;
+
+          clearSessionStopwatches(sessionId);
+          setManageMode(false);
+          setToast(null);
+          setCelebration(null);
+          setBundle((prev) =>
+            prev && prev.session.id === sessionId ? { ...prev, session: completedSession } : prev,
+          );
+          setActiveTab('recap');
+
+          if (!celebratedSessionIdsRef.current.has(sessionId)) {
+            celebratedSessionIdsRef.current.add(sessionId);
+            setVictoryModalOpen(true);
+            playCelebrationAlert(true, alertPrefsRef.current);
+          }
+
+          void loadBundle();
+        } catch {
+          autoCompletingSessionIdsRef.current.delete(sessionId);
+        }
+      })();
+      return;
+    }
+
+    // 2. Realtime pour les autres participants : transition active -> completed à 100 % pendant la consultation
+    if (
+      status === 'completed' &&
+      fullyCompleted &&
+      observedActiveSessionIdsRef.current.has(sessionId) &&
+      !celebratedSessionIdsRef.current.has(sessionId)
+    ) {
+      celebratedSessionIdsRef.current.add(sessionId);
+      clearSessionStopwatches(sessionId);
+      setManageMode(false);
+      setToast(null);
+      setCelebration(null);
+      setActiveTab('recap');
+      setVictoryModalOpen(true);
+      playCelebrationAlert(true, alertPrefsRef.current);
+    }
+  }, [bundle, loadBundle]);
+
+  const victorySummary = useMemo(() => {
+    if (!bundle || !victoryModalOpen) return null;
+    return computeVictorySummary(bundle);
+  }, [bundle, victoryModalOpen]);
+
+  const handleCloseVictoryModal = useCallback(() => {
+    setVictoryModalOpen(false);
+  }, []);
+
+  const handleViewVictoryRecap = useCallback(() => {
+    setVictoryModalOpen(false);
+    setActiveTab('recap');
+    window.requestAnimationFrame(() => {
+      recapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, []);
+
   const challengeCompletionMap = useMemo(() => {
     const map = new Map<string, boolean>();
     if (!bundle || !profile) return map;
@@ -379,9 +486,7 @@ export function SessionPage() {
       return;
     }
     const wasChallengeDone = computeChallengeRatioForViewer(bundle, params.challenge, profile.id) >= 1;
-    const wasSessionDone =
-      standings.totalChallengeInstances > 0 &&
-      standings.completedChallengesCount >= standings.totalChallengeInstances;
+    const wasSessionDone = isSessionFullyCompleted(bundle);
 
     const created = await dataService.addProgressLog({
       sessionId: session.id,
@@ -394,13 +499,20 @@ export function SessionPage() {
     });
 
     const refreshed = await loadBundle();
+    const willAutoComplete =
+      Boolean(refreshed) &&
+      refreshed!.session.status === 'active' &&
+      isSessionFullyCompleted(refreshed!);
+
     const label =
       params.challenge.type === 'boolean'
         ? `${params.challenge.title} validé !`
         : params.challenge.type === 'photo_periodic'
           ? `Photo H${params.slotIndex || 1} ajoutée !`
           : `+${formatChallengeValue(params.challenge.type, params.deltaValue, params.challenge.unit)} sur ${params.challenge.title}`;
-    showToast(label, created);
+    if (!willAutoComplete) {
+      showToast(label, created);
+    }
 
     if (refreshed) {
       const updatedChallenge =
@@ -409,11 +521,7 @@ export function SessionPage() {
         !wasChallengeDone &&
         computeChallengeRatioForViewer(refreshed, updatedChallenge, profile.id) >= 1;
 
-      const nextStandings = computeStandings(refreshed);
-      const isSessionNowDone =
-        !wasSessionDone &&
-        nextStandings.totalChallengeInstances > 0 &&
-        nextStandings.completedChallengesCount >= nextStandings.totalChallengeInstances;
+      const isSessionNowDone = !wasSessionDone && isSessionFullyCompleted(refreshed);
 
       const mergedBundles = [
         ...historicalBundles.filter((b) => b.session.id !== refreshed.session.id),
@@ -435,7 +543,9 @@ export function SessionPage() {
           : `+${recordHit.value} ${recordHit.unit} (ancien : +${recordHit.previousBest})`
         : undefined;
 
-      if (isSessionNowDone) {
+      if (willAutoComplete) {
+        // La clôture automatique + VictoryCelebration prennent le relais sans doublon
+      } else if (isSessionNowDone) {
         triggerCelebration(
           'session',
           'Session complétée à 100 % !',
@@ -618,6 +728,15 @@ export function SessionPage() {
   return (
     <div className="space-y-5">
       <CelebrationOverlay event={celebration} onDismiss={dismissCelebration} />
+      {victorySummary && (
+        <VictoryCelebration
+          open={victoryModalOpen}
+          bundle={bundle}
+          summary={victorySummary}
+          onViewRecap={handleViewVictoryRecap}
+          onClose={handleCloseVictoryModal}
+        />
+      )}
 
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-3">
@@ -1326,7 +1445,11 @@ export function SessionPage() {
       )}
 
       {/* TAB 5: RECAP & CHARTS */}
-      {!isWaiting && activeTab === 'recap' && <SessionRecapCharts bundle={bundle} />}
+      {!isWaiting && activeTab === 'recap' && (
+        <div ref={recapSectionRef} className="scroll-mt-20">
+          <SessionRecapCharts bundle={bundle} />
+        </div>
+      )}
 
       {/* Floating Undo Toast */}
       {toast && (

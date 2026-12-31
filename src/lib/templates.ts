@@ -29,6 +29,7 @@ export interface DuplicateSessionOptions {
  */
 export function challengeToDraft(challenge: Challenge): CreateChallengeDraft {
   return {
+    exercise_id: challenge.exercise_id ?? null,
     title: challenge.title,
     category: challenge.category,
     scope: challenge.scope,

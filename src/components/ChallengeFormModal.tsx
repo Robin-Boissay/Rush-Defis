@@ -1,12 +1,22 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { AlertTriangle, Camera, CheckSquare, Hash, Info, Loader2, Timer, X } from 'lucide-react';
 import type {
   ChallengeScope,
   ChallengeType,
   CreateChallengeDraft,
+  ExerciseDefinition,
+  SessionBundle,
   SessionMode,
 } from '../types';
+import { useAuth } from '../context/AuthContext';
+import { dataService } from '../services/dataService';
+import {
+  CANONICAL_EXERCISES,
+  getMostUsedExercises,
+  type ExerciseUsageStat,
+} from '../lib/exercises';
 import { validateChallengeForm } from '../lib/challengeValidation';
+import { ExercisePicker } from './ExercisePicker';
 
 interface ChallengeFormModalProps {
   open: boolean;
@@ -14,6 +24,8 @@ interface ChallengeFormModalProps {
   sessionDurationSeconds: number;
   initialChallenge?: CreateChallengeDraft | null;
   existingLogsCount?: number;
+  exercises?: ExerciseDefinition[];
+  mostUsedExercises?: ExerciseUsageStat[];
   onClose: () => void;
   onSubmit: (draft: CreateChallengeDraft) => Promise<void>;
 }
@@ -50,13 +62,22 @@ export function ChallengeFormModal({
   sessionDurationSeconds,
   initialChallenge,
   existingLogsCount = 0,
+  exercises: exercisesProp,
+  mostUsedExercises: mostUsedProp,
   onClose,
   onSubmit,
 }: ChallengeFormModalProps) {
+  const { profile } = useAuth();
   const titleId = useId();
   const defaultHours = Math.max(1, Math.min(100, Math.round(sessionDurationSeconds / 3600)));
   const isEditing = Boolean(initialChallenge);
 
+  const [loadedExercises, setLoadedExercises] = useState<ExerciseDefinition[]>(CANONICAL_EXERCISES);
+  const [loadedSessions, setLoadedSessions] = useState<SessionBundle[]>([]);
+
+  const [exerciseId, setExerciseId] = useState<string | null>(
+    () => initialChallenge?.exercise_id ?? null,
+  );
   const [title, setTitle] = useState(() => initialChallenge?.title ?? '');
   const [category, setCategory] = useState<'sport' | 'gaming' | 'fun' | 'other'>(
     () => initialChallenge?.category ?? 'sport',
@@ -72,6 +93,38 @@ export function ChallengeFormModal({
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || (exercisesProp && mostUsedProp)) return;
+    let active = true;
+
+    const exPromise = exercisesProp ? Promise.resolve(exercisesProp) : dataService.getExercises();
+    const sessPromise =
+      mostUsedProp || !profile
+        ? Promise.resolve<SessionBundle[]>([])
+        : dataService.listMySessions(profile.id);
+
+    Promise.all([exPromise, sessPromise])
+      .then(([exList, sessList]) => {
+        if (!active) return;
+        if (!exercisesProp) setLoadedExercises(exList);
+        if (!mostUsedProp) setLoadedSessions(sessList);
+      })
+      .catch(() => {
+        // Fallback silencieux sur le catalogue local
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open, exercisesProp, mostUsedProp, profile]);
+
+  const catalogExercises = exercisesProp ?? loadedExercises;
+  const mostUsedExercises = useMemo(() => {
+    if (mostUsedProp) return mostUsedProp;
+    if (!profile) return [];
+    return getMostUsedExercises(profile.id, loadedSessions, catalogExercises);
+  }, [mostUsedProp, profile, loadedSessions, catalogExercises]);
 
   useEffect(() => {
     if (!open) return;
@@ -103,10 +156,29 @@ export function ChallengeFormModal({
     onClose();
   };
 
+  const handleSelectExercise = (exercise: ExerciseDefinition) => {
+    if (submitting) return;
+    setError(null);
+    setExerciseId(exercise.id);
+    setTitle(exercise.name);
+    setType(exercise.default_type);
+    setUnit(exercise.default_unit);
+    setQuickSteps(exercise.default_quick_steps.join(', '));
+    if (exercise.default_type === 'timer') {
+      if (type !== 'timer') setTargetInput('15');
+    } else if (type !== 'counter') {
+      setTargetInput('100');
+    }
+  };
+
   const handleTypeChange = (next: ChallengeType) => {
     if (next === type || submitting) return;
     setError(null);
     setType(next);
+
+    if (next === 'boolean' || next === 'photo_periodic') {
+      setExerciseId(null);
+    }
 
     if (initialChallenge && next === initialChallenge.type) {
       setTargetInput(getInitialTargetInput(initialChallenge));
@@ -114,6 +186,7 @@ export function ChallengeFormModal({
       setScope(initialChallenge.scope);
       setQuickSteps(getInitialQuickStepsInput(initialChallenge));
       setIntervalInput(String(initialChallenge.interval_minutes ?? 60));
+      setExerciseId(initialChallenge.exercise_id ?? null);
       return;
     }
 
@@ -140,6 +213,7 @@ export function ChallengeFormModal({
 
     const validation = validateChallengeForm({
       id: initialChallenge?.id,
+      exercise_id: category === 'sport' ? exerciseId : null,
       title,
       category,
       scope,
@@ -268,6 +342,26 @@ export function ChallengeFormModal({
               </div>
             )}
 
+            {/* Catalogue d'exercices sport */}
+            {category === 'sport' && (type === 'counter' || type === 'timer') && (
+              <div className="rounded-xl border border-zinc-800/90 bg-zinc-900/45 p-3">
+                <ExercisePicker
+                  compact
+                  exercises={catalogExercises}
+                  mostUsed={mostUsedExercises}
+                  selectedExerciseId={exerciseId}
+                  value={title}
+                  disabled={submitting}
+                  onSelectExercise={handleSelectExercise}
+                  onClearExercise={() => setExerciseId(null)}
+                  onUseCustomText={(customTitle) => {
+                    setExerciseId(null);
+                    setTitle(customTitle);
+                  }}
+                />
+              </div>
+            )}
+
             {/* Titre */}
             <div>
               <label
@@ -332,9 +426,13 @@ export function ChallengeFormModal({
                   id="challenge-category-select"
                   value={category}
                   disabled={submitting}
-                  onChange={(e) =>
-                    setCategory(e.target.value as 'sport' | 'gaming' | 'fun' | 'other')
-                  }
+                  onChange={(e) => {
+                    const nextCategory = e.target.value as 'sport' | 'gaming' | 'fun' | 'other';
+                    setCategory(nextCategory);
+                    if (nextCategory !== 'sport') {
+                      setExerciseId(null);
+                    }
+                  }}
                   className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-xs text-zinc-100 focus:border-emerald-500/60 focus:outline-none disabled:opacity-60"
                 >
                   <option value="sport">Sport</option>

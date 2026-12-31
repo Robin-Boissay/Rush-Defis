@@ -1,4 +1,5 @@
 import type { Challenge, SessionBundle } from '../types';
+import { buildCustomExerciseKey, resolveCanonicalExercise } from './exercises';
 import { computeGlobalStats, computeStandings, getActiveLogs } from './stats';
 
 export type AchievementTier = 'bronze' | 'silver' | 'gold' | 'diamond';
@@ -225,11 +226,25 @@ export function computePersonalRecordsByExercise(
       const value = Math.max(0, Number(log.delta_value));
       if (value <= 0) continue;
 
-      const rawKey =
-        ch.type === 'timer'
-          ? `timer:${ch.title.toLowerCase().trim()}`
-          : `counter:${(ch.unit || ch.title).toLowerCase().trim()}`;
-      const label = ch.type === 'timer' ? ch.title : ch.unit || ch.title;
+      const canonical = resolveCanonicalExercise({
+        exercise_id: ch.exercise_id,
+        title: ch.title,
+        unit: ch.unit,
+        category: ch.category,
+        type: ch.type,
+      });
+
+      const rawKey = canonical
+        ? `${ch.type}:${canonical.id}`
+        : buildCustomExerciseKey(
+            ch.type,
+            ch.type === 'timer' ? ch.title : ch.unit || ch.title,
+          );
+      const label = canonical
+        ? canonical.name
+        : ch.type === 'timer'
+          ? ch.title
+          : ch.unit || ch.title;
 
       const prev = bestByKey.get(rawKey);
       if (!prev || value > prev.bestValue) {
@@ -238,7 +253,10 @@ export function computePersonalRecordsByExercise(
           label,
           kind: ch.type,
           bestValue: value,
-          unit: ch.type === 'timer' ? 's' : ch.unit || 'reps',
+          unit:
+            ch.type === 'timer'
+              ? 's'
+              : canonical?.default_unit || ch.unit || 'reps',
           sessionTitle: bundle.session.title,
           achievedAt: log.created_at,
         });

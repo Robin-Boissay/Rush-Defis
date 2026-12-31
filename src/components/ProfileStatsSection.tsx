@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Award,
   Camera,
@@ -30,6 +31,7 @@ interface ProfileStatsSectionProps {
   userId: string;
   bundles: SessionBundle[];
   achievements: CareerAchievement[];
+  acceptedFriendIds?: Set<string>;
   onOpenTrophies: () => void;
 }
 
@@ -93,6 +95,7 @@ export function ProfileStatsSection({
   userId,
   bundles,
   achievements,
+  acceptedFriendIds,
   onOpenTrophies,
 }: ProfileStatsSectionProps) {
   const [modeFilter, setModeFilter] = useState<'all' | SessionMode>('all');
@@ -371,46 +374,105 @@ export function ProfileStatsSection({
             )}
           </section>
 
-          {/* Cumuls à vie + Répartition par catégorie (grille équilibrée sans courbe % complétion) */}
+          {/* Cumuls à vie par exercice + Répartition par catégorie */}
           <div className="grid gap-4 lg:grid-cols-2">
             <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 space-y-4">
               <div>
                 <h2 className="font-display text-base font-bold text-zinc-100">
-                  Cumuls à vie par défi
+                  Cumuls à vie par exercice
                 </h2>
                 <p className="text-xs text-zinc-400">
-                  Ton volume personnel cumulé sur les défis à compteur
+                  Ton total personnel regroupé par exercice canonique (sans doublons d’orthographe)
                 </p>
               </div>
 
-              {stats.totalsByUnit.length === 0 ? (
-                <p className="py-6 text-center text-xs text-zinc-500">
-                  Aucune répétition enregistrée.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {stats.totalsByUnit.slice(0, 7).map((item) => {
-                    const max = stats.totalsByUnit[0].total || 1;
-                    const widthPct = Math.max(6, Math.round((item.total / max) * 100));
-                    return (
-                      <div key={item.unit}>
-                        <div className="mb-1 flex justify-between text-xs">
-                          <span className="font-medium capitalize text-zinc-200">{item.unit}</span>
-                          <span className="font-mono-num font-bold text-emerald-400">
-                            {item.total.toLocaleString('fr-FR')}
-                          </span>
-                        </div>
-                        <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
-                          <div
-                            className="h-full rounded-full bg-emerald-500"
-                            style={{ width: `${widthPct}%` }}
-                          />
-                        </div>
+              {(() => {
+                const counterTotals = stats.totalsByExercise.filter((e) => e.kind === 'counter');
+                const timerTotals = stats.totalsByExercise.filter((e) => e.kind === 'timer');
+                const maxCounter = counterTotals[0]?.total || 1;
+                const maxTimer = timerTotals[0]?.total || 1;
+
+                if (stats.totalsByExercise.length === 0) {
+                  return (
+                    <p className="py-6 text-center text-xs text-zinc-500">
+                      Aucun exercice cumulé pour le moment.
+                    </p>
+                  );
+                }
+
+                return (
+                  <div className="space-y-4">
+                    {counterTotals.length > 0 && (
+                      <div className="space-y-3">
+                        {timerTotals.length > 0 && (
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                            Répétitions & compteurs
+                          </p>
+                        )}
+                        {counterTotals.slice(0, 7).map((item) => {
+                          const widthPct = Math.max(6, Math.round((item.total / maxCounter) * 100));
+                          return (
+                            <div key={item.key}>
+                              <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
+                                <span className="truncate font-medium text-zinc-200">
+                                  {item.label}
+                                  <span className="ml-1.5 text-[10px] font-normal text-zinc-500">
+                                    · {item.sessionsCount} session
+                                    {item.sessionsCount > 1 ? 's' : ''}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 font-mono-num font-bold text-emerald-400">
+                                  {item.total.toLocaleString('fr-FR')}{' '}
+                                  <span className="font-normal text-zinc-500">{item.unit}</span>
+                                </span>
+                              </div>
+                              <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+                                <div
+                                  className="h-full rounded-full bg-emerald-500"
+                                  style={{ width: `${widthPct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
-                </div>
-              )}
+                    )}
+
+                    {timerTotals.length > 0 && (
+                      <div className="space-y-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                          Chronos & tenues
+                        </p>
+                        {timerTotals.slice(0, 5).map((item) => {
+                          const widthPct = Math.max(6, Math.round((item.total / maxTimer) * 100));
+                          return (
+                            <div key={item.key}>
+                              <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
+                                <span className="truncate font-medium text-zinc-200">
+                                  {item.label}
+                                  <span className="ml-1.5 text-[10px] font-normal text-zinc-500">
+                                    · {item.sessionsCount} session
+                                    {item.sessionsCount > 1 ? 's' : ''}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 font-mono-num font-bold text-sky-400">
+                                  {formatHumanDuration(item.total)}
+                                </span>
+                              </div>
+                              <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+                                <div
+                                  className="h-full rounded-full bg-sky-500"
+                                  style={{ width: `${widthPct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </section>
 
             <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 space-y-4">
@@ -498,6 +560,7 @@ export function ProfileStatsSection({
                   const mySharePct = Math.round((fs.myPointsTotal / totalPts) * 100);
                   const diffPts = fs.myPointsTotal - fs.friendPointsTotal;
                   const friendShort = fs.friend.display_name.split(' ')[0];
+                  const canViewFriendProfile = Boolean(acceptedFriendIds?.has(fs.friend.id));
 
                   return (
                     <div
@@ -505,18 +568,38 @@ export function ProfileStatsSection({
                       className="min-w-0 rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-3"
                     >
                       <div className="flex items-center justify-between gap-3 min-w-0">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <Avatar name={fs.friend.display_name} src={fs.friend.avatar_url} />
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-zinc-100">
-                              {fs.friend.display_name}
-                            </p>
-                            <p className="truncate text-xs text-zinc-500">
-                              {fs.sessionsTogether} session{fs.sessionsTogether > 1 ? 's' : ''} ·{' '}
-                              {formatShortDate(fs.lastPlayedAt)}
-                            </p>
+                        {canViewFriendProfile ? (
+                          <Link
+                            to={`/friends/${fs.friend.id}`}
+                            className="group flex items-center gap-3 min-w-0 hover:opacity-95 transition-opacity"
+                            title={`Voir le profil de ${fs.friend.display_name}`}
+                          >
+                            <Avatar name={fs.friend.display_name} src={fs.friend.avatar_url} />
+                            <div className="min-w-0">
+                              <p className="flex items-center gap-1 truncate font-semibold text-zinc-100 group-hover:text-emerald-300 transition-colors">
+                                <span className="truncate">{fs.friend.display_name}</span>
+                                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-500 group-hover:text-emerald-400 transition-colors" />
+                              </p>
+                              <p className="truncate text-xs text-zinc-500">
+                                {fs.sessionsTogether} session{fs.sessionsTogether > 1 ? 's' : ''} ·{' '}
+                                {formatShortDate(fs.lastPlayedAt)}
+                              </p>
+                            </div>
+                          </Link>
+                        ) : (
+                          <div className="flex items-center gap-3 min-w-0">
+                            <Avatar name={fs.friend.display_name} src={fs.friend.avatar_url} />
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-zinc-100">
+                                {fs.friend.display_name}
+                              </p>
+                              <p className="truncate text-xs text-zinc-500">
+                                {fs.sessionsTogether} session{fs.sessionsTogether > 1 ? 's' : ''} ·{' '}
+                                {formatShortDate(fs.lastPlayedAt)}
+                              </p>
+                            </div>
                           </div>
-                        </div>
+                        )}
 
                         <span
                           className={`rounded-full px-2.5 py-1 font-mono-num text-[11px] font-bold shrink-0 ${

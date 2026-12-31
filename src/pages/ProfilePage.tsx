@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   BarChart3,
   Check,
   Clock,
   Copy,
+  Eye,
   Flame,
   Medal,
   QrCode,
@@ -34,6 +35,7 @@ export function ProfilePage() {
   const activeTab = parseProfileTab(searchParams.get('tab'));
 
   const [bundles, setBundles] = useState<SessionBundle[]>([]);
+  const [acceptedFriendIds, setAcceptedFriendIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
@@ -42,8 +44,18 @@ export function ProfilePage() {
     if (!profile) return;
     setLoading(true);
     try {
-      const list = await dataService.listMySessions(profile.id);
+      const [list, friendships] = await Promise.all([
+        dataService.listMySessions(profile.id),
+        dataService.listFriendships(profile.id).catch(() => []),
+      ]);
       setBundles(list);
+      const ids = new Set<string>();
+      for (const f of friendships) {
+        if (f.status === 'accepted' && f.friend?.id) {
+          ids.add(f.friend.id);
+        }
+      }
+      setAcceptedFriendIds(ids);
     } finally {
       setLoading(false);
     }
@@ -129,6 +141,13 @@ export function ProfilePage() {
                   <QrCode className="h-3.5 w-3.5 text-emerald-400" />
                   QR
                 </button>
+                <Link
+                  to={`/friends/${profile.id}`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/90 px-2.5 py-1 text-xs font-medium text-zinc-300 hover:border-indigo-500/40 hover:text-indigo-300 transition-colors"
+                >
+                  <Eye className="h-3.5 w-3.5 text-indigo-400" />
+                  Aperçu public
+                </Link>
               </div>
             </div>
           </div>
@@ -221,6 +240,7 @@ export function ProfilePage() {
           userId={profile.id}
           bundles={bundles}
           achievements={achievements}
+          acceptedFriendIds={acceptedFriendIds}
           onOpenTrophies={() => setActiveTab('trophies')}
         />
       )}

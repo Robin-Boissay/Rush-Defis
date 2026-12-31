@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { dataService } from '../services/dataService';
-import type { Profile } from '../types';
+import type { FeaturedHighlight, Profile } from '../types';
 
 interface AuthContextValue {
   profile: Profile | null;
@@ -11,6 +11,7 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   updateDisplayName: (name: string) => Promise<void>;
+  updateFeaturedHighlights: (highlights: FeaturedHighlight[]) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -70,7 +71,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (name: string) => {
       if (!profile) return;
       const updated = await dataService.updateProfile(profile.id, name);
-      setProfile(updated);
+      setProfile({ ...updated, email: updated.email ?? profile.email });
+    },
+    [profile],
+  );
+
+  const updateFeaturedHighlights = useCallback(
+    async (highlights: FeaturedHighlight[]) => {
+      if (!profile) return;
+      const updated = await dataService.updateFeaturedHighlights(profile.id, highlights);
+      setProfile({ ...updated, email: updated.email ?? profile.email });
     },
     [profile],
   );
@@ -85,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signOut,
         refreshProfile,
         updateDisplayName,
+        updateFeaturedHighlights,
       }}
     >
       {children}

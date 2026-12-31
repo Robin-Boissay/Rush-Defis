@@ -51,6 +51,7 @@ function makeBundle(overrides?: Partial<SessionBundle['session']>): SessionBundl
       {
         id: 'c1',
         session_id: overrides?.id || 's1',
+        exercise_id: 'pushups',
         title: '200 pompes',
         category: 'sport',
         scope: 'individual',

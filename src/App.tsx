@@ -19,6 +19,9 @@ const HistoryPage = lazy(() =>
 const FriendsPage = lazy(() =>
   import('./pages/FriendsPage').then((m) => ({ default: m.FriendsPage })),
 );
+const FriendProfilePage = lazy(() =>
+  import('./pages/FriendProfilePage').then((m) => ({ default: m.FriendProfilePage })),
+);
 const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
 );
@@ -80,6 +83,7 @@ function AppRoutes() {
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/stats" element={<Navigate to="/profile" replace />} />
           <Route path="/friends" element={<FriendsPage />} />
+          <Route path="/friends/:userId" element={<FriendProfilePage />} />
           <Route path="/profile" element={<ProfilePage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
