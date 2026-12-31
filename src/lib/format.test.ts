@@ -60,7 +60,7 @@ describe('format utilities', () => {
 
   it('generates valid invite codes and user initials', () => {
     const code = generateInviteCode();
-    expect(code).toMatch(/^RUSH-[A-Z2-9]{4}$/);
+    expect(code).toMatch(/^[A-Z2-9]{4}$/);
 
     expect(getInitials('Alex Martin')).toBe('AM');
     expect(getInitials('  lucas  ')).toBe('L');
