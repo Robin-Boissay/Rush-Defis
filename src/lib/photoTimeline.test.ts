@@ -24,6 +24,7 @@ const baseSession: Session = {
 const photoChallenge: Challenge = {
   id: 'c-photo',
   session_id: 's1',
+  exercise_id: null,
   title: '1 photo / heure',
   category: 'fun',
   scope: 'collective',

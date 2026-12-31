@@ -208,6 +208,7 @@ function buildInitialDemoDb(): DemoDatabase {
     ...c,
     id: `ch-s1-${idx + 1}`,
     session_id: s1Id,
+    exercise_id: c.exercise_id ?? null,
     sort_order: idx,
     created_at: s1Start,
   }));
@@ -216,6 +217,7 @@ function buildInitialDemoDb(): DemoDatabase {
     ...c,
     id: `ch-s2-${idx + 1}`,
     session_id: s2Id,
+    exercise_id: c.exercise_id ?? null,
     sort_order: idx,
     created_at: s2Start,
   }));
@@ -224,6 +226,7 @@ function buildInitialDemoDb(): DemoDatabase {
     {
       id: 'ch-s3-1',
       session_id: s3Id,
+      exercise_id: null,
       title: '10 wins Bedwars',
       category: 'gaming',
       scope: 'collective',
@@ -239,6 +242,7 @@ function buildInitialDemoDb(): DemoDatabase {
     {
       id: 'ch-s3-2',
       session_id: s3Id,
+      exercise_id: 'pushups',
       title: '250 pompes',
       category: 'sport',
       scope: 'individual',
@@ -254,6 +258,7 @@ function buildInitialDemoDb(): DemoDatabase {
     {
       id: 'ch-s3-3',
       session_id: s3Id,
+      exercise_id: 'plank',
       title: '10 min gainage',
       category: 'sport',
       scope: 'individual',
@@ -483,6 +488,12 @@ export function loadDemoDb(): DemoDatabase {
       parsed.sessions = parsed.sessions.map((s) => ({
         ...s,
         is_template: Boolean(s.is_template),
+      }));
+    }
+    if (Array.isArray(parsed.challenges)) {
+      parsed.challenges = parsed.challenges.map((ch) => ({
+        ...ch,
+        exercise_id: ch.exercise_id ?? null,
       }));
     }
     if (!Array.isArray(parsed.reactions)) {

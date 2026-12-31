@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowDown,
@@ -27,10 +27,16 @@ import { SESSION_PRESETS } from '../lib/presets';
 import { formatHumanDuration } from '../lib/format';
 import { sessionBundleToDraft } from '../lib/templates';
 import { computeBuilderWorkloadSummary } from '../lib/challengeLibrary';
+import {
+  CANONICAL_EXERCISES,
+  getMostUsedExercises,
+  resolveCanonicalExercise,
+} from '../lib/exercises';
 import type {
   ChallengeScope,
   ChallengeType,
   CreateChallengeDraft,
+  ExerciseDefinition,
   Friendship,
   SessionBundle,
   SessionMode,
@@ -38,6 +44,7 @@ import type {
 import { Avatar } from '../components/Avatar';
 import { ChallengeFormModal } from '../components/ChallengeFormModal';
 import { ChallengeLibraryModal } from '../components/ChallengeLibraryModal';
+import { ExercisePicker } from '../components/ExercisePicker';
 
 const DURATION_CHIPS = [
   { label: '3h', hours: 3 },
@@ -93,7 +100,12 @@ export function CreateSessionPage() {
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
   const [teamAssignments, setTeamAssignments] = useState<Record<string, string>>({});
 
+  // Catalogue d'exercices sport & historique utilisateur pour suggestions
+  const [exercises, setExercises] = useState<ExerciseDefinition[]>(CANONICAL_EXERCISES);
+  const [userSessions, setUserSessions] = useState<SessionBundle[]>([]);
+
   // New challenge inline form
+  const [newExerciseId, setNewExerciseId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [newCategory, setNewCategory] = useState<'sport' | 'gaming' | 'fun' | 'other'>('sport');
   const [newScope, setNewScope] = useState<ChallengeScope>('individual');
@@ -116,12 +128,16 @@ export function CreateSessionPage() {
       dataService.listFriendships(profile.id),
       dataService.listMyTemplates(profile.id),
       fromSessionId ? dataService.getSessionBundle(fromSessionId) : Promise.resolve(null),
+      dataService.getExercises(),
+      dataService.listMySessions(profile.id),
     ])
-      .then(([friendshipsList, templatesList, sourceBundle]) => {
+      .then(([friendshipsList, templatesList, sourceBundle, exercisesList, mySessions]) => {
         if (!active) return;
         const accepted = friendshipsList.filter((f) => f.status === 'accepted');
         setFriends(accepted);
         setCustomTemplates(templatesList);
+        setExercises(exercisesList);
+        setUserSessions(mySessions);
 
         const acceptedIds = new Set(
           accepted.map((f) => f.friend?.id).filter((id): id is string => Boolean(id)),
@@ -162,6 +178,11 @@ export function CreateSessionPage() {
       active = false;
     };
   }, [profile, fromSessionId, inviteFriendId]);
+
+  const mostUsedExercises = useMemo(() => {
+    if (!profile) return [];
+    return getMostUsedExercises(profile.id, userSessions, exercises);
+  }, [profile, userSessions, exercises]);
 
   const applyPreset = (presetId: string) => {
     const preset = SESSION_PRESETS.find((p) => p.id === presetId);
@@ -214,6 +235,19 @@ export function CreateSessionPage() {
     );
   };
 
+  const handleSelectCatalogExercise = (exercise: ExerciseDefinition) => {
+    setNewExerciseId(exercise.id);
+    setNewTitle(exercise.name);
+    setNewType(exercise.default_type);
+    setNewUnit(exercise.default_unit);
+    setNewQuickSteps(exercise.default_quick_steps.join(', '));
+    if (exercise.default_type === 'timer') {
+      if (newType !== 'timer') setNewTarget(15);
+    } else if (newType !== 'counter') {
+      setNewTarget(100);
+    }
+  };
+
   const handleAddChallenge = () => {
     if (!newTitle.trim()) return;
     const totalHours = Math.max(1, Math.round((hours * 60 + minutes) / 60));
@@ -222,7 +256,32 @@ export function CreateSessionPage() {
       .map((s) => Number(s.trim()))
       .filter((n) => Number.isFinite(n) && n > 0);
 
+    const cleanUnit =
+      newType === 'boolean'
+        ? ''
+        : newType === 'timer'
+          ? 'min'
+          : newType === 'photo_periodic'
+            ? 'photos'
+            : newUnit.trim();
+
+    const resolvedExerciseId =
+      newCategory === 'sport' && (newType === 'counter' || newType === 'timer')
+        ? newExerciseId ||
+          resolveCanonicalExercise(
+            {
+              title: newTitle.trim(),
+              unit: cleanUnit,
+              category: newCategory,
+              type: newType,
+            },
+            exercises,
+          )?.id ||
+          null
+        : null;
+
     const draft: CreateChallengeDraft = {
+      exercise_id: resolvedExerciseId,
       title: newTitle.trim(),
       category: newCategory,
       scope: newScope,
@@ -235,21 +294,16 @@ export function CreateSessionPage() {
             : newType === 'photo_periodic'
               ? Math.max(1, newTarget || totalHours)
               : Math.max(1, newTarget),
-      unit:
-        newType === 'boolean'
-          ? ''
-          : newType === 'timer'
-            ? 'min'
-            : newType === 'photo_periodic'
-              ? 'photos'
-              : newUnit.trim(),
+      unit: cleanUnit,
       quick_steps:
         newType === 'counter'
           ? parsedSteps.length > 0
             ? parsedSteps
             : [1, 5, 10, 25]
           : newType === 'timer'
-            ? [30, 60, 120]
+            ? parsedSteps.length > 0
+              ? parsedSteps
+              : [30, 60, 120]
             : [1],
       points: Math.max(10, newPoints),
       interval_minutes: newType === 'photo_periodic' ? 60 : null,
@@ -257,6 +311,7 @@ export function CreateSessionPage() {
 
     setChallenges((prev) => [...prev, draft]);
     setNewTitle('');
+    setNewExerciseId(null);
   };
 
   const removeChallenge = (index: number) => {
@@ -792,12 +847,31 @@ export function CreateSessionPage() {
             Ajouter un défi personnalisé
           </p>
 
+          {newCategory === 'sport' && (
+            <ExercisePicker
+              exercises={exercises}
+              mostUsed={mostUsedExercises}
+              selectedExerciseId={newExerciseId}
+              value={newTitle}
+              onSelectExercise={handleSelectCatalogExercise}
+              onClearExercise={() => setNewExerciseId(null)}
+              onUseCustomText={(customTitle) => {
+                setNewExerciseId(null);
+                setNewTitle(customTitle);
+              }}
+            />
+          )}
+
           <div className="grid gap-3 sm:grid-cols-2">
             <input
               type="text"
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
-              placeholder="Titre (ex : 300 abdos, Top 1 Fortnite...)"
+              placeholder={
+                newCategory === 'sport'
+                  ? 'Titre du défi (ex : 200 pompes, 15 min gainage...)'
+                  : 'Titre (ex : Top 1 Fortnite, 1 photo / heure...)'
+              }
               className="rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
             />
             <div className="grid grid-cols-2 gap-2">
@@ -811,9 +885,13 @@ export function CreateSessionPage() {
               </select>
               <select
                 value={newCategory}
-                onChange={(e) =>
-                  setNewCategory(e.target.value as 'sport' | 'gaming' | 'fun' | 'other')
-                }
+                onChange={(e) => {
+                  const next = e.target.value as 'sport' | 'gaming' | 'fun' | 'other';
+                  setNewCategory(next);
+                  if (next !== 'sport') {
+                    setNewExerciseId(null);
+                  }
+                }}
                 className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
               >
                 <option value="sport">Sport</option>
@@ -830,6 +908,9 @@ export function CreateSessionPage() {
               onChange={(e) => {
                 const next = e.target.value as ChallengeType;
                 setNewType(next);
+                if (next === 'boolean' || next === 'photo_periodic') {
+                  setNewExerciseId(null);
+                }
                 if (next === 'timer') {
                   setNewTarget(15);
                   setNewUnit('min');
@@ -961,6 +1042,8 @@ export function CreateSessionPage() {
           mode={mode}
           sessionDurationSeconds={Math.max(60, hours * 3600 + minutes * 60)}
           initialChallenge={challenges[editingIndex]}
+          exercises={exercises}
+          mostUsedExercises={mostUsedExercises}
           onClose={() => setEditingIndex(null)}
           onSubmit={async (updatedDraft) => {
             setChallenges((prev) =>

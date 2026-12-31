@@ -4,9 +4,11 @@ import type {
   CreateChallengeDraft,
   SessionMode,
 } from '../types';
+import { resolveCanonicalExercise } from './exercises';
 
 export interface ChallengeFormValues {
   id?: string;
+  exercise_id?: string | null;
   title: string;
   category: 'sport' | 'gaming' | 'fun' | 'other';
   scope: ChallengeScope;
@@ -166,10 +168,23 @@ export function validateChallengeForm(values: ChallengeFormValues): ChallengeVal
           ? 'photos'
           : values.unit.trim().slice(0, 32);
 
+  const exerciseId =
+    values.category === 'sport' && (values.type === 'counter' || values.type === 'timer')
+      ? values.exercise_id?.trim() ||
+        resolveCanonicalExercise({
+          title,
+          unit,
+          category: values.category,
+          type: values.type,
+        })?.id ||
+        null
+      : null;
+
   return {
     ok: true,
     draft: {
       id: values.id,
+      exercise_id: exerciseId,
       title,
       category: values.category,
       scope: values.scope,

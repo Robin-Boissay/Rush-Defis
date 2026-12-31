@@ -191,4 +191,58 @@ describe('dataService (Demo Mode end-to-end)', () => {
     const afterRemove = await dataService.listFriendships('demo-user-me');
     expect(afterRemove.some((f) => f.id === 'fr-4')).toBe(false);
   });
+
+  it('serves canonical exercises, auto-resolves exercise_id on create/update, and normalizes legacy localStorage', async () => {
+    const catalog = await dataService.getExercises();
+    expect(catalog.length).toBeGreaterThanOrEqual(12);
+    expect(catalog.some((e) => e.id === 'pushups' && e.name === 'Pompes')).toBe(true);
+
+    const profile = await dataService.getCurrentProfile();
+    const created = await dataService.createSession(profile!.id, {
+      title: 'Test Catalogue Sport',
+      mode: 'coop',
+      duration_seconds: 3600,
+      invited_friend_ids: [],
+      challenges: [
+        {
+          title: '100 push-ups',
+          category: 'sport',
+          scope: 'individual',
+          type: 'counter',
+          target_value: 100,
+          unit: 'reps',
+          quick_steps: [10, 20],
+          points: 100,
+          interval_minutes: null,
+        },
+        {
+          title: 'Escalade libre',
+          category: 'sport',
+          scope: 'individual',
+          type: 'counter',
+          target_value: 10,
+          unit: 'voies',
+          quick_steps: [1, 2],
+          points: 100,
+          interval_minutes: null,
+        },
+      ],
+    });
+
+    const bundle = await dataService.getSessionBundle(created.id);
+    expect(bundle?.challenges[0].exercise_id).toBe('pushups');
+    expect(bundle?.challenges[1].exercise_id).toBeNull();
+
+    // Simulate legacy localStorage entry missing exercise_id
+    const raw = localStorage.getItem('rush_defis_demo_db_v1');
+    expect(raw).not.toBeNull();
+    const parsed = JSON.parse(raw!) as { challenges: Record<string, unknown>[] };
+    for (const ch of parsed.challenges) {
+      delete ch.exercise_id;
+    }
+    localStorage.setItem('rush_defis_demo_db_v1', JSON.stringify(parsed));
+
+    const reloaded = await dataService.getSessionBundle(created.id);
+    expect(reloaded?.challenges.every((c) => c.exercise_id === null)).toBe(true);
+  });
 });

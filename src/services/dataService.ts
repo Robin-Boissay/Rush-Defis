@@ -3,11 +3,13 @@ import { generateInviteCode } from '../lib/format';
 import { parseInviteCode } from '../lib/inviteCode';
 import { canLogProgressForSession, getSessionElapsedSeconds } from '../lib/stats';
 import { buildDuplicateSessionInput, type DuplicateSessionOptions } from '../lib/templates';
+import { CANONICAL_EXERCISES, resolveCanonicalExercise } from '../lib/exercises';
 import type { CompressedImage } from '../lib/imageCompression';
 import type {
   Challenge,
   CreateChallengeDraft,
   CreateSessionInput,
+  ExerciseDefinition,
   Friendship,
   Profile,
   ProgressLog,
@@ -24,6 +26,41 @@ const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+function cloneCanonicalExercises(): ExerciseDefinition[] {
+  return CANONICAL_EXERCISES.map((ex) => ({
+    ...ex,
+    default_quick_steps: [...ex.default_quick_steps],
+    aliases: [...ex.aliases],
+  }));
+}
+
+function normalizeChallengeRow(challenge: Challenge): Challenge {
+  return {
+    ...challenge,
+    exercise_id: challenge.exercise_id ?? null,
+  };
+}
+
+function resolveDraftExerciseId(
+  draft: CreateChallengeDraft,
+  cleanTitle: string,
+  cleanUnit: string,
+): string | null {
+  if (draft.category !== 'sport' || (draft.type !== 'counter' && draft.type !== 'timer')) {
+    return null;
+  }
+  const explicit = draft.exercise_id?.trim();
+  if (explicit) return explicit;
+  return (
+    resolveCanonicalExercise({
+      title: cleanTitle,
+      unit: cleanUnit,
+      category: draft.category,
+      type: draft.type,
+    })?.id ?? null
+  );
+}
 
 function sanitizeChallengeDraft(draft: CreateChallengeDraft) {
   const title = draft.title.trim();
@@ -62,6 +99,7 @@ function sanitizeChallengeDraft(draft: CreateChallengeDraft) {
           : draft.unit.trim();
 
   return {
+    exercise_id: resolveDraftExerciseId(draft, title, unit),
     title,
     category: draft.category,
     scope: draft.scope,
@@ -383,7 +421,7 @@ export const dataService = {
     if (logRes.error) throw logRes.error;
 
     const allParticipants = (partRes.data || []) as SessionParticipant[];
-    const allChallenges = (chalRes.data || []) as Challenge[];
+    const allChallenges = ((chalRes.data || []) as Challenge[]).map(normalizeChallengeRow);
     const allLogs = await resolvePhotoUrls((logRes.data || []) as ProgressLog[]);
     const allReactions = reactRes.error ? [] : ((reactRes.data || []) as ProgressLogReaction[]);
 
@@ -437,7 +475,7 @@ export const dataService = {
     return {
       session: sessRes.data as Session,
       participants: (partRes.data || []) as SessionParticipant[],
-      challenges: (chalRes.data || []) as Challenge[],
+      challenges: ((chalRes.data || []) as Challenge[]).map(normalizeChallengeRow),
       logs,
       reactions,
     };
@@ -483,10 +521,12 @@ export const dataService = {
       }
 
       input.challenges.forEach((c, idx) => {
+        const cleanTitle = c.title.trim();
         db.challenges.push({
           id: uid(),
           session_id: session.id,
-          title: c.title.trim(),
+          exercise_id: resolveDraftExerciseId(c, cleanTitle, c.unit),
+          title: cleanTitle,
           category: c.category,
           scope: c.scope,
           type: c.type,
@@ -535,19 +575,23 @@ export const dataService = {
     if (pErr) throw pErr;
 
     if (input.challenges.length > 0) {
-      const challengeRows = input.challenges.map((c, idx) => ({
-        session_id: session.id,
-        title: c.title.trim(),
-        category: c.category,
-        scope: c.scope,
-        type: c.type,
-        target_value: c.target_value,
-        unit: c.unit,
-        quick_steps: c.quick_steps,
-        points: c.points,
-        interval_minutes: c.interval_minutes,
-        sort_order: idx,
-      }));
+      const challengeRows = input.challenges.map((c, idx) => {
+        const cleanTitle = c.title.trim();
+        return {
+          session_id: session.id,
+          exercise_id: resolveDraftExerciseId(c, cleanTitle, c.unit),
+          title: cleanTitle,
+          category: c.category,
+          scope: c.scope,
+          type: c.type,
+          target_value: c.target_value,
+          unit: c.unit,
+          quick_steps: c.quick_steps,
+          points: c.points,
+          interval_minutes: c.interval_minutes,
+          sort_order: idx,
+        };
+      });
       const { error: cErr } = await supabase.from('challenges').insert(challengeRows);
       if (cErr) throw cErr;
     }
@@ -621,7 +665,7 @@ export const dataService = {
     if (chalRes.error) throw chalRes.error;
 
     const allParticipants = (partRes.data || []) as SessionParticipant[];
-    const allChallenges = (chalRes.data || []) as Challenge[];
+    const allChallenges = ((chalRes.data || []) as Challenge[]).map(normalizeChallengeRow);
 
     return sessions.map((session) => ({
       session,
@@ -1165,5 +1209,29 @@ export const dataService = {
     return () => {
       void supabase?.removeChannel(channel);
     };
+  },
+
+  // ======================== EXERCISES CATALOG ========================
+  async getExercises(): Promise<ExerciseDefinition[]> {
+    if (!isSupabaseConfigured || !supabase) {
+      return cloneCanonicalExercises();
+    }
+
+    const { data, error } = await supabase
+      .from('exercises')
+      .select('*')
+      .order('sort_order', { ascending: true });
+
+    if (error || !data || data.length === 0) {
+      return cloneCanonicalExercises();
+    }
+
+    return (data as ExerciseDefinition[]).map((ex) => ({
+      ...ex,
+      default_quick_steps: Array.isArray(ex.default_quick_steps)
+        ? ex.default_quick_steps.map(Number).filter((n) => Number.isFinite(n) && n > 0)
+        : [5, 10, 20],
+      aliases: Array.isArray(ex.aliases) ? ex.aliases : [],
+    }));
   },
 };

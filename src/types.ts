@@ -49,9 +49,21 @@ export interface SessionParticipant {
   profile?: Profile;
 }
 
+export interface ExerciseDefinition {
+  id: string;
+  name: string;
+  default_unit: string;
+  default_type: 'counter' | 'timer';
+  default_quick_steps: number[];
+  aliases: string[];
+  sort_order: number;
+  created_at?: string;
+}
+
 export interface Challenge {
   id: string;
   session_id: string;
+  exercise_id: string | null;
   title: string;
   category: 'sport' | 'gaming' | 'fun' | 'other';
   scope: ChallengeScope;
@@ -100,6 +112,7 @@ export interface SessionBundle {
 
 export interface CreateChallengeDraft {
   id?: string;
+  exercise_id?: string | null;
   title: string;
   category: 'sport' | 'gaming' | 'fun' | 'other';
   scope: ChallengeScope;

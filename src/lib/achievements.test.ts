@@ -50,6 +50,7 @@ function makeBundle(): SessionBundle {
       {
         id: 'c1',
         session_id: 's1',
+        exercise_id: 'pushups',
         title: '300 pompes',
         category: 'sport',
         scope: 'individual',
@@ -65,6 +66,7 @@ function makeBundle(): SessionBundle {
       {
         id: 'c2',
         session_id: 's1',
+        exercise_id: 'plank',
         title: '15 min gainage',
         category: 'sport',
         scope: 'individual',
@@ -80,6 +82,7 @@ function makeBundle(): SessionBundle {
       {
         id: 'c3',
         session_id: 's1',
+        exercise_id: null,
         title: 'Finir Minecraft',
         category: 'gaming',
         scope: 'collective',
@@ -166,9 +169,9 @@ describe('career achievements & exercise records', () => {
     const bundle = makeBundle();
     const records = computePersonalRecordsByExercise('u1', [bundle]);
     expect(records).toHaveLength(2);
-    expect(records[0].label).toBe('pompes');
+    expect(records[0].label).toBe('Pompes');
     expect(records[0].bestValue).toBe(600);
-    expect(records[1].label).toBe('15 min gainage');
+    expect(records[1].label).toBe('Gainage');
     expect(records[1].bestValue).toBe(1800);
 
     const breakdown = computeCategoryBreakdown('u1', [bundle]);

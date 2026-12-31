@@ -338,41 +338,105 @@ export function StatsPage() {
 
       {/* Cumuls à vie + Graphique progression sessions */}
       <div className="grid gap-4 lg:grid-cols-2">
-        {/* Totaux par type d'exercice */}
+        {/* Totaux par exercice canonique (dédoublonnés) */}
         <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 space-y-5">
           <div>
             <h2 className="font-display text-base font-bold text-zinc-100">
               Cumuls à vie par exercice
             </h2>
-            <p className="text-xs text-zinc-400">Total personnel sur l’ensemble de tes sessions</p>
+            <p className="text-xs text-zinc-400">
+              Total personnel consolidé par exercice (répétitions &amp; chronos)
+            </p>
           </div>
 
-          {stats.totalsByUnit.length === 0 ? (
-            <p className="py-4 text-center text-xs text-zinc-500">Aucune répétition enregistrée.</p>
-          ) : (
-            <div className="space-y-3">
-              {stats.totalsByUnit.slice(0, 7).map((item) => {
-                const max = stats.totalsByUnit[0].total || 1;
-                const widthPct = Math.max(6, Math.round((item.total / max) * 100));
-                return (
-                  <div key={item.unit}>
-                    <div className="flex justify-between text-xs mb-1">
-                      <span className="capitalize font-medium text-zinc-200">{item.unit}</span>
-                      <span className="font-mono-num font-bold text-emerald-400">
-                        {item.total.toLocaleString('fr-FR')}
-                      </span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
-                      <div
-                        className="h-full rounded-full bg-emerald-500"
-                        style={{ width: `${widthPct}%` }}
-                      />
-                    </div>
+          {stats.totalsByExercise.length === 0 ? (
+            <p className="py-4 text-center text-xs text-zinc-500">
+              Aucun exercice enregistré pour le moment.
+            </p>
+          ) : (() => {
+            const counterTotals = stats.totalsByExercise.filter((e) => e.kind === 'counter');
+            const timerTotals = stats.totalsByExercise.filter((e) => e.kind === 'timer');
+            const maxCounter = counterTotals[0]?.total || 1;
+            const maxTimer = timerTotals[0]?.total || 1;
+
+            return (
+              <div className="space-y-4">
+                {counterTotals.length > 0 && (
+                  <div className="space-y-3">
+                    {timerTotals.length > 0 && (
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                        Répétitions &amp; compteurs
+                      </p>
+                    )}
+                    {counterTotals.slice(0, 8).map((item) => {
+                      const widthPct = Math.max(6, Math.round((item.total / maxCounter) * 100));
+                      const showUnit =
+                        item.unit &&
+                        item.unit.toLowerCase() !== item.label.toLowerCase();
+                      return (
+                        <div key={item.key}>
+                          <div className="flex items-baseline justify-between gap-2 text-xs mb-1">
+                            <span className="truncate font-medium text-zinc-200">
+                              {item.label}
+                              <span className="ml-1.5 text-[10px] font-normal text-zinc-500">
+                                {item.sessionsCount} session{item.sessionsCount > 1 ? 's' : ''}
+                              </span>
+                            </span>
+                            <span className="shrink-0 font-mono-num font-bold text-emerald-400">
+                              {item.total.toLocaleString('fr-FR')}
+                              {showUnit ? ` ${item.unit}` : ''}
+                            </span>
+                          </div>
+                          <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+                            <div
+                              className="h-full rounded-full bg-emerald-500"
+                              style={{ width: `${widthPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
-          )}
+                )}
+
+                {timerTotals.length > 0 && (
+                  <div
+                    className={`space-y-3 ${
+                      counterTotals.length > 0 ? 'border-t border-zinc-800/70 pt-3.5' : ''
+                    }`}
+                  >
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                      Chronos &amp; tenues
+                    </p>
+                    {timerTotals.slice(0, 6).map((item) => {
+                      const widthPct = Math.max(6, Math.round((item.total / maxTimer) * 100));
+                      return (
+                        <div key={item.key}>
+                          <div className="flex items-baseline justify-between gap-2 text-xs mb-1">
+                            <span className="truncate font-medium text-zinc-200">
+                              {item.label}
+                              <span className="ml-1.5 text-[10px] font-normal text-zinc-500">
+                                {item.sessionsCount} session{item.sessionsCount > 1 ? 's' : ''}
+                              </span>
+                            </span>
+                            <span className="shrink-0 font-mono-num font-bold text-sky-300">
+                              {formatHumanDuration(item.total)}
+                            </span>
+                          </div>
+                          <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
+                            <div
+                              className="h-full rounded-full bg-sky-400"
+                              style={{ width: `${widthPct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Répartition des actions par catégorie */}
           {categoryBreakdown.length > 0 && (
