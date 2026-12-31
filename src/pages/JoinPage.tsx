@@ -7,9 +7,9 @@ import { parseInviteCode } from '../lib/inviteCode';
 
 const QUICK_TEAMS = ['Équipe A', 'Équipe B', 'Équipe C'];
 const DEMO_CODES = [
-  { code: 'RUSH-10H0', label: 'Marathon 10h (Live)' },
-  { code: 'RUSH-AUT1', label: 'Édition Automne' },
-  { code: 'RUSH-CLSH', label: 'Clash Équipes 6h' },
+  { code: '10H0', label: 'Marathon 10h (Live)' },
+  { code: 'AUT1', label: 'Édition Automne' },
+  { code: 'CLSH', label: 'Clash Équipes 6h' },
 ];
 
 export function JoinPage() {
@@ -35,8 +35,7 @@ export function JoinPage() {
   }, [code, profile, navigate]);
 
   const parsedCode = parseInviteCode(inviteCode);
-  const showDetectedHint =
-    Boolean(parsedCode) && parsedCode !== inviteCode.trim().toUpperCase();
+  const showDetectedHint = Boolean(parsedCode) && parsedCode !== inviteCode.trim().toUpperCase();
   const canPaste =
     typeof navigator !== 'undefined' &&
     Boolean(navigator.clipboard) &&
@@ -81,8 +80,8 @@ export function JoinPage() {
         </div>
         <h1 className="mt-4 font-display text-xl font-bold text-zinc-100">Rejoindre une session</h1>
         <p className="mt-1 text-sm text-zinc-400">
-          Colle le code (ex : <span className="font-mono-num text-zinc-200">RUSH-10H0</span>) ou le
-          lien complet partagé par ton ami.
+          Colle le code (ex : <span className="font-mono-num text-zinc-200">10H0</span>) ou le lien
+          complet partagé par ton ami.
         </p>
 
         <form onSubmit={(e) => void handleJoin(e)} className="mt-5 space-y-4">
@@ -109,7 +108,7 @@ export function JoinPage() {
                 setInviteCode(e.target.value);
                 setError(null);
               }}
-              placeholder="RUSH-XXXX ou lien https://..."
+              placeholder="Ex : 10H0 ou lien https://..."
               className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-3 font-mono-num text-base tracking-wider text-zinc-100 placeholder:font-sans placeholder:tracking-normal placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
             />
             {showDetectedHint && (
@@ -162,7 +161,11 @@ export function JoinPage() {
             disabled={busy || !parsedCode}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <ArrowRight className="h-4 w-4" />
+            )}
             Rejoindre la session
           </button>
         </form>

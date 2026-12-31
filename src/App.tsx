@@ -40,7 +40,7 @@ function AppRoutes() {
   const { profile, loading } = useAuth();
   const location = useLocation();
 
-  // Mémorise un lien d'invitation (/join/RUSH-XXXX) avant la redirection Google OAuth
+  // Mémorise un lien d'invitation (/join/XXXX) avant la redirection Google OAuth
   useEffect(() => {
     if (!loading && !profile && location.pathname.startsWith('/join/')) {
       sessionStorage.setItem(PENDING_REDIRECT_KEY, location.pathname);

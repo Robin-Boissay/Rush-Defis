@@ -650,7 +650,7 @@ export const dataService = {
 
     if (!isSupabaseConfigured || !supabase) {
       const db = loadDemoDb();
-      const session = db.sessions.find((s) => s.invite_code.toUpperCase() === cleanCode);
+      const session = db.sessions.find((s) => parseInviteCode(s.invite_code) === cleanCode);
       if (!session) throw new Error(`Aucune session trouvée avec le code ${cleanCode}.`);
       const exists = db.participants.some((p) => p.session_id === session.id && p.user_id === userId);
       if (!exists) {

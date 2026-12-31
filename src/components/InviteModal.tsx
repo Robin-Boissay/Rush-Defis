@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Link2, Share2, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import { parseInviteCode } from '../lib/inviteCode';
 
 interface InviteModalProps {
   open: boolean;
@@ -23,7 +24,8 @@ export function InviteModal({ open, onClose, sessionTitle, inviteCode }: InviteM
 
   if (!open) return null;
 
-  const inviteUrl = `${window.location.origin}/join/${encodeURIComponent(inviteCode)}`;
+  const displayCode = parseInviteCode(inviteCode) || inviteCode;
+  const inviteUrl = `${window.location.origin}/join/${encodeURIComponent(displayCode)}`;
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   const copyText = async (value: string, type: 'code' | 'link') => {
@@ -41,7 +43,7 @@ export function InviteModal({ open, onClose, sessionTitle, inviteCode }: InviteM
     try {
       await navigator.share({
         title: `Rejoins « ${sessionTitle} » sur RushDéfis`,
-        text: `Rejoins ma session RushDéfis avec le code ${inviteCode} !`,
+        text: `Rejoins ma session RushDéfis avec le code ${displayCode} !`,
         url: inviteUrl,
       });
     } catch {
@@ -78,16 +80,22 @@ export function InviteModal({ open, onClose, sessionTitle, inviteCode }: InviteM
 
         {/* Code court */}
         <div className="mt-5 rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-center">
-          <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">Code de session</p>
+          <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">
+            Code de session
+          </p>
           <p className="mt-1 font-mono-num text-3xl font-bold tracking-widest text-emerald-400">
-            {inviteCode}
+            {displayCode}
           </p>
           <button
             type="button"
-            onClick={() => void copyText(inviteCode, 'code')}
+            onClick={() => void copyText(displayCode, 'code')}
             className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
           >
-            {copied === 'code' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied === 'code' ? (
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
             {copied === 'code' ? 'Code copié !' : 'Copier le code'}
           </button>
         </div>
@@ -97,7 +105,9 @@ export function InviteModal({ open, onClose, sessionTitle, inviteCode }: InviteM
           <div className="rounded-xl bg-white p-3">
             <QRCodeSVG value={inviteUrl} size={148} level="M" />
           </div>
-          <p className="mt-2.5 text-xs text-zinc-400">Scannez pour rejoindre directement la session</p>
+          <p className="mt-2.5 text-xs text-zinc-400">
+            Scannez pour rejoindre directement la session
+          </p>
         </div>
 
         {/* Lien direct + Partage natif */}

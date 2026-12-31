@@ -195,7 +195,7 @@ as $$
   );
 $$;
 
--- Rejoindre une session via son code court (ex: RUSH-9X4B)
+-- Rejoindre une session via son code court (ex: 9X4B, rétrocompatible avec RUSH-9X4B)
 create or replace function public.join_session_by_code(p_invite_code text, p_team_name text default null)
 returns uuid
 language plpgsql
@@ -204,14 +204,17 @@ set search_path = public
 as $$
 declare
   v_session_id uuid;
+  v_clean_code text;
 begin
   if auth.uid() is null then
     raise exception 'Authentification requise';
   end if;
 
+  v_clean_code := regexp_replace(upper(trim(p_invite_code)), '^RUSH[-_ ]*', '');
+
   select id into v_session_id
   from public.sessions
-  where upper(invite_code) = upper(trim(p_invite_code))
+  where regexp_replace(upper(trim(invite_code)), '^RUSH[-_ ]*', '') = v_clean_code
   limit 1;
 
   if v_session_id is null then

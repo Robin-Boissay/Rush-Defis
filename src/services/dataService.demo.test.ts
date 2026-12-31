@@ -191,4 +191,15 @@ describe('dataService (Demo Mode end-to-end)', () => {
     const afterRemove = await dataService.listFriendships('demo-user-me');
     expect(afterRemove.some((f) => f.id === 'fr-4')).toBe(false);
   });
+
+  it('joins sessions with short invite codes and stays backwards compatible with legacy RUSH- codes', async () => {
+    const joinedShort = await dataService.joinSessionByCode('demo-user-chloe', '10h0');
+    expect(joinedShort).toBe('demo-session-live');
+
+    const joinedLegacy = await dataService.joinSessionByCode('demo-user-chloe', 'RUSH-10H0');
+    expect(joinedLegacy).toBe('demo-session-live');
+
+    const bundle = await dataService.getSessionBundle('demo-session-live');
+    expect(bundle?.participants.some((p) => p.user_id === 'demo-user-chloe')).toBe(true);
+  });
 });

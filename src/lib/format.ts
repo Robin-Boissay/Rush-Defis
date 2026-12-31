@@ -56,11 +56,11 @@ export function formatShortDate(isoDate: string): string {
 
 export function generateInviteCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let suffix = '';
+  let code = '';
   for (let i = 0; i < 4; i++) {
-    suffix += chars[Math.floor(Math.random() * chars.length)];
+    code += chars[Math.floor(Math.random() * chars.length)];
   }
-  return `RUSH-${suffix}`;
+  return code;
 }
 
 export function getInitials(name: string): string {
