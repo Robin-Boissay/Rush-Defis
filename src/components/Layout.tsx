@@ -107,21 +107,28 @@ export function Layout() {
 
           {/* Right Action */}
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => navigate('/sessions/new')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 active:scale-[0.98] transition-all cursor-pointer"
-            >
-              <Plus className="h-4 w-4 stroke-[2.5]" />
-              <span className="hidden sm:inline">Nouvelle session</span>
-              <span className="sm:hidden">Créer</span>
-            </button>
+            {location.pathname !== '/' && location.pathname !== '/sessions/new' && (
+              <button
+                type="button"
+                onClick={() => navigate('/sessions/new')}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <Plus className="h-4 w-4 stroke-[2.5]" />
+                <span className="hidden sm:inline">Nouvelle session</span>
+                <span className="sm:hidden">Créer</span>
+              </button>
+            )}
             {profile && (
               <button
                 type="button"
                 onClick={() => navigate('/profile')}
-                className="hidden sm:flex items-center rounded-full ring-offset-zinc-950 hover:ring-2 hover:ring-zinc-700 transition-all cursor-pointer"
+                className={`${
+                  location.pathname === '/' || location.pathname === '/sessions/new'
+                    ? 'flex'
+                    : 'hidden sm:flex'
+                } items-center rounded-full ring-offset-zinc-950 hover:ring-2 hover:ring-zinc-700 transition-all cursor-pointer`}
                 title={profile.display_name}
+                aria-label="Mon profil"
               >
                 <Avatar name={profile.display_name} src={profile.avatar_url} size="sm" />
               </button>
