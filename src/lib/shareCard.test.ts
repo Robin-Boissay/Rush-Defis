@@ -95,6 +95,7 @@ function makeShareBundle(overrides?: Partial<SessionBundle>): SessionBundle {
       {
         id: 'c-pompes',
         session_id: 's-share',
+        exercise_id: 'pushups',
         title: '200 pompes',
         category: 'sport',
         scope: 'individual',
@@ -110,6 +111,7 @@ function makeShareBundle(overrides?: Partial<SessionBundle>): SessionBundle {
       {
         id: 'c-gainage',
         session_id: 's-share',
+        exercise_id: 'plank',
         title: '5 min gainage',
         category: 'sport',
         scope: 'individual',
@@ -125,6 +127,7 @@ function makeShareBundle(overrides?: Partial<SessionBundle>): SessionBundle {
       {
         id: 'c-photo',
         session_id: 's-share',
+        exercise_id: null,
         title: '1 photo / heure',
         category: 'fun',
         scope: 'collective',

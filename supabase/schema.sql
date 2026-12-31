@@ -114,10 +114,23 @@ create table if not exists public.session_participants (
 create index if not exists idx_session_participants_user on public.session_participants(user_id);
 create index if not exists idx_session_participants_session on public.session_participants(session_id);
 
+-- 4b. EXERCISES (Catalogue canonique des exercices sport)
+create table if not exists public.exercises (
+  id text primary key,
+  name text not null,
+  default_unit text not null,
+  default_type text not null check (default_type in ('counter', 'timer')),
+  default_quick_steps jsonb not null default '[5, 10, 20]'::jsonb,
+  aliases text[] not null default '{}',
+  sort_order int not null default 0,
+  created_at timestamptz not null default now()
+);
+
 -- 5. CHALLENGES
 create table if not exists public.challenges (
   id uuid primary key default gen_random_uuid(),
   session_id uuid not null references public.sessions(id) on delete cascade,
+  exercise_id text references public.exercises(id) on delete set null,
   title text not null,
   category text not null check (category in ('sport', 'gaming', 'fun', 'other')) default 'other',
   scope text not null check (scope in ('collective', 'individual')) default 'collective',
@@ -131,7 +144,11 @@ create table if not exists public.challenges (
   created_at timestamptz not null default now()
 );
 
+alter table public.challenges
+  add column if not exists exercise_id text references public.exercises(id) on delete set null;
+
 create index if not exists idx_challenges_session on public.challenges(session_id);
+create index if not exists idx_challenges_exercise on public.challenges(exercise_id);
 
 -- 6. PROGRESS LOGS (Journal temps réel + Undo + Stats horaires)
 create table if not exists public.progress_logs (
@@ -472,3 +489,161 @@ create policy "photos_delete_owner" on storage.objects
     bucket_id = 'challenge-photos'
     and (storage.foldername(name))[2] = auth.uid()::text
   );
+
+-- ============================================================================
+-- CATALOGUE CANONIQUE D'EXERCICES SPORT (RLS, DROITS & PRÉ-REMPLISSAGE)
+-- ============================================================================
+alter table public.exercises enable row level security;
+
+drop policy if exists "exercises_select_auth" on public.exercises;
+create policy "exercises_select_auth" on public.exercises
+  for select to authenticated
+  using (true);
+
+grant select on table public.exercises to authenticated;
+
+insert into public.exercises (id, name, default_unit, default_type, default_quick_steps, aliases, sort_order)
+values
+  (
+    'pushups',
+    'Pompes',
+    'pompes',
+    'counter',
+    '[5, 10, 20, 50]'::jsonb,
+    array['pompe', 'pompes', 'pushup', 'pushups', 'push-up', 'push-ups', 'push up', 'push ups', 'pompes classiques', 'pompes diamant', 'pompes inclinees'],
+    1
+  ),
+  (
+    'squats',
+    'Squats',
+    'squats',
+    'counter',
+    '[10, 20, 25, 50]'::jsonb,
+    array['squat', 'squats', 'air squat', 'air squats', 'squat saute', 'squats sautes', 'jump squat', 'jump squats', 'flexion', 'flexions'],
+    2
+  ),
+  (
+    'pullups',
+    'Tractions',
+    'tractions',
+    'counter',
+    '[1, 2, 5, 10]'::jsonb,
+    array['traction', 'tractions', 'pullup', 'pullups', 'pull-up', 'pull-ups', 'pull up', 'pull ups', 'chinup', 'chinups', 'chin-up', 'chin-ups', 'chin up', 'chin ups'],
+    3
+  ),
+  (
+    'plank',
+    'Gainage',
+    'min',
+    'timer',
+    '[30, 60, 120]'::jsonb,
+    array['gainage', 'planche', 'plank', 'planks', 'gainage ventral', 'gainage lateral', 'gainage abdo', 'gainage abdos'],
+    4
+  ),
+  (
+    'wall_sit',
+    'Chaise',
+    'min',
+    'timer',
+    '[30, 60, 120]'::jsonb,
+    array['chaise', 'chaise murale', 'la chaise', 'wall sit', 'wall sits', 'wallsit', 'wall-sit', 'wall-sits'],
+    5
+  ),
+  (
+    'crunches',
+    'Abdos',
+    'abdos',
+    'counter',
+    '[10, 20, 30, 50]'::jsonb,
+    array['abdo', 'abdos', 'abdominaux', 'abdominal', 'crunch', 'crunchs', 'crunches', 'abs'],
+    6
+  ),
+  (
+    'burpees',
+    'Burpees',
+    'burpees',
+    'counter',
+    '[5, 10, 15, 20]'::jsonb,
+    array['burpee', 'burpees', 'burpie', 'burpies'],
+    7
+  ),
+  (
+    'lunges',
+    'Fentes',
+    'fentes',
+    'counter',
+    '[10, 20, 40]'::jsonb,
+    array['fente', 'fentes', 'fentes alternees', 'fentes avant', 'fentes sautees', 'lunge', 'lunges'],
+    8
+  ),
+  (
+    'dips',
+    'Dips',
+    'dips',
+    'counter',
+    '[5, 10, 15, 25]'::jsonb,
+    array['dip', 'dips', 'dips triceps', 'triceps dips'],
+    9
+  ),
+  (
+    'jumping_jacks',
+    'Jumping Jacks',
+    'sauts',
+    'counter',
+    '[20, 50, 100]'::jsonb,
+    array['jumping jack', 'jumping jacks', 'jumping-jack', 'jumping-jacks', 'jumpingjack', 'jumpingjacks', 'sauts en etoile', 'saut en etoile'],
+    10
+  ),
+  (
+    'jump_rope',
+    'Corde à sauter',
+    'sauts',
+    'counter',
+    '[25, 50, 100, 200]'::jsonb,
+    array['corde a sauter', 'corde', 'sauts corde', 'saut corde', 'sauts a la corde', 'saut a la corde', 'jump rope', 'jumprope', 'jump-rope', 'skipping', 'skipping rope', 'double under', 'double unders'],
+    11
+  ),
+  (
+    'sit_ups',
+    'Sit-ups',
+    'sit-ups',
+    'counter',
+    '[10, 20, 30, 50]'::jsonb,
+    array['situp', 'situps', 'sit-up', 'sit-ups', 'sit up', 'sit ups', 'releve de buste', 'releves de buste'],
+    12
+  ),
+  (
+    'mountain_climbers',
+    'Mountain Climbers',
+    'reps',
+    'counter',
+    '[10, 20, 40, 50]'::jsonb,
+    array['mountain climber', 'mountain climbers', 'mountain-climber', 'mountain-climbers', 'mountainclimber', 'mountainclimbers', 'grimpeur', 'grimpeurs'],
+    13
+  ),
+  (
+    'high_knees',
+    'Montées de genoux',
+    'montées',
+    'counter',
+    '[20, 40, 60, 100]'::jsonb,
+    array['montee de genou', 'montee de genoux', 'montees de genoux', 'genoux hauts', 'high knee', 'high knees', 'high-knee', 'high-knees'],
+    14
+  ),
+  (
+    'running',
+    'Course à pied',
+    'km',
+    'counter',
+    '[1, 2, 3, 5]'::jsonb,
+    array['course', 'course a pied', 'courir', 'footing', 'jogging', 'running', 'run', 'runs', 'tapis de course', 'course en relais'],
+    15
+  )
+on conflict (id) do update set
+  name = excluded.name,
+  default_unit = excluded.default_unit,
+  default_type = excluded.default_type,
+  default_quick_steps = excluded.default_quick_steps,
+  aliases = excluded.aliases,
+  sort_order = excluded.sort_order;
+

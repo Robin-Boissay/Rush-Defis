@@ -13,6 +13,7 @@ export const CHALLENGE_LIBRARY: LibraryChallengeItem[] = [
     tagline: 'Grand classique du marathon, fractionnable en petites séries',
     draft: {
       title: '400 pompes',
+      exercise_id: 'pushups',
       category: 'sport',
       scope: 'individual',
       type: 'counter',
@@ -28,6 +29,7 @@ export const CHALLENGE_LIBRARY: LibraryChallengeItem[] = [
     tagline: 'Pour réveiller les jambes entre deux parties',
     draft: {
       title: '250 squats',
+      exercise_id: 'squats',
       category: 'sport',
       scope: 'individual',
       type: 'counter',
@@ -43,6 +45,7 @@ export const CHALLENGE_LIBRARY: LibraryChallengeItem[] = [
     tagline: 'Crunch ou relevés de jambes cumulés',
     draft: {
       title: '300 abdos',
+      exercise_id: 'crunches',
       category: 'sport',
       scope: 'individual',
       type: 'counter',
@@ -58,6 +61,7 @@ export const CHALLENGE_LIBRARY: LibraryChallengeItem[] = [
     tagline: 'Haut du corps — chaque répétition compte',
     draft: {
       title: '30 tractions',
+      exercise_id: 'pullups',
       category: 'sport',
       scope: 'individual',
       type: 'counter',
@@ -73,6 +77,7 @@ export const CHALLENGE_LIBRARY: LibraryChallengeItem[] = [
     tagline: 'Cardio explosif pour réveiller le groupe',
     draft: {
       title: '100 burpees',
+      exercise_id: 'burpees',
       category: 'sport',
       scope: 'individual',
       type: 'counter',
@@ -88,6 +93,7 @@ export const CHALLENGE_LIBRARY: LibraryChallengeItem[] = [
     tagline: 'Fentes alternées (100 par jambe)',
     draft: {
       title: '200 fentes',
+      exercise_id: 'lunges',
       category: 'sport',
       scope: 'individual',
       type: 'counter',
@@ -103,6 +109,7 @@ export const CHALLENGE_LIBRARY: LibraryChallengeItem[] = [
     tagline: 'Tenue au chrono intégré avec bips réguliers',
     draft: {
       title: '15 min gainage',
+      exercise_id: 'plank',
       category: 'sport',
       scope: 'individual',
       type: 'timer',
@@ -118,6 +125,7 @@ export const CHALLENGE_LIBRARY: LibraryChallengeItem[] = [
     tagline: 'Dos au mur, jambes à 90°, mental d’acier',
     draft: {
       title: '15 min chaise',
+      exercise_id: 'wall_sit',
       category: 'sport',
       scope: 'individual',
       type: 'timer',
@@ -133,6 +141,7 @@ export const CHALLENGE_LIBRARY: LibraryChallengeItem[] = [
     tagline: 'Sauts à la corde (ou jumping jacks)',
     draft: {
       title: '1 000 sauts corde / jumping jacks',
+      exercise_id: 'jump_rope',
       category: 'sport',
       scope: 'individual',
       type: 'counter',
@@ -148,6 +157,7 @@ export const CHALLENGE_LIBRARY: LibraryChallengeItem[] = [
     tagline: 'Sortie extérieure ou tapis en relais collectif',
     draft: {
       title: '10 km de course en relais',
+      exercise_id: 'running',
       category: 'sport',
       scope: 'collective',
       type: 'counter',

@@ -13,6 +13,7 @@ function makeChallenge(overrides: Partial<Challenge> = {}): Challenge {
   return {
     id: 'ch-1',
     session_id: 's-1',
+    exercise_id: 'pushups',
     title: '400 pompes',
     category: 'sport',
     scope: 'individual',
@@ -88,6 +89,7 @@ describe('templates helpers', () => {
     const draft = challengeToDraft(original);
 
     expect(draft).toEqual({
+      exercise_id: 'pushups',
       title: '400 pompes',
       category: 'sport',
       scope: 'individual',

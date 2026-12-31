@@ -3,6 +3,7 @@ import {
   canLogProgressForSession,
   computeChallengeRatioForViewer,
   computeChallengeTargetPace,
+  computeExerciseTotals,
   computeGlobalStats,
   computeHourlyActivity,
   computeSessionBadges,
@@ -64,6 +65,7 @@ function makeBundle(): SessionBundle {
       {
         id: 'c-pompes',
         session_id: 's1',
+        exercise_id: 'pushups',
         title: '400 pompes',
         category: 'sport',
         scope: 'individual',
@@ -79,6 +81,7 @@ function makeBundle(): SessionBundle {
       {
         id: 'c-gainage',
         session_id: 's1',
+        exercise_id: 'plank',
         title: '15 min gainage',
         category: 'sport',
         scope: 'individual',
@@ -94,6 +97,7 @@ function makeBundle(): SessionBundle {
       {
         id: 'c-photo',
         session_id: 's1',
+        exercise_id: null,
         title: '1 photo / heure',
         category: 'fun',
         scope: 'collective',
@@ -693,6 +697,146 @@ describe('RushDéfis stats engine', () => {
 
     // Non-photo challenge returns null
     expect(getNextPhotoSlotCountdown(bundle.session, bundle.challenges[0], bundle.logs, nowMs)).toBeNull();
+  });
+
+  it('aggregates canonical exercise totals without spelling duplicates and ignores soft-deleted logs', () => {
+    const base = makeBundle();
+    const s2: SessionBundle = {
+      ...base,
+      session: { ...base.session, id: 's2', title: 'Session Variantes' },
+      challenges: [
+        {
+          id: 'c-var-pompe',
+          session_id: 's2',
+          exercise_id: null,
+          title: '50 pompe',
+          category: 'sport',
+          scope: 'individual',
+          type: 'counter',
+          target_value: 50,
+          unit: 'pompe',
+          quick_steps: [10],
+          points: 100,
+          interval_minutes: null,
+          sort_order: 0,
+          created_at: base.session.created_at,
+        },
+        {
+          id: 'c-var-pushups',
+          session_id: 's2',
+          exercise_id: null,
+          title: '100 Push-Ups',
+          category: 'sport',
+          scope: 'individual',
+          type: 'counter',
+          target_value: 100,
+          unit: 'push-ups',
+          quick_steps: [10],
+          points: 100,
+          interval_minutes: null,
+          sort_order: 1,
+          created_at: base.session.created_at,
+        },
+        {
+          id: 'c-var-plank',
+          session_id: 's2',
+          exercise_id: null,
+          title: '5 min Plank',
+          category: 'sport',
+          scope: 'individual',
+          type: 'timer',
+          target_value: 300,
+          unit: 'min',
+          quick_steps: [60],
+          points: 100,
+          interval_minutes: null,
+          sort_order: 2,
+          created_at: base.session.created_at,
+        },
+      ],
+      logs: [
+        {
+          id: 'lv1',
+          session_id: 's2',
+          challenge_id: 'c-var-pompe',
+          user_id: 'u1',
+          delta_value: 30,
+          slot_index: null,
+          note: null,
+          photo_path: null,
+          created_at: '2026-12-30T10:00:00Z',
+          deleted_at: null,
+        },
+        {
+          id: 'lv2',
+          session_id: 's2',
+          challenge_id: 'c-var-pushups',
+          user_id: 'u1',
+          delta_value: 70,
+          slot_index: null,
+          note: null,
+          photo_path: null,
+          created_at: '2026-12-30T10:15:00Z',
+          deleted_at: null,
+        },
+        {
+          id: 'lv-deleted',
+          session_id: 's2',
+          challenge_id: 'c-var-pushups',
+          user_id: 'u1',
+          delta_value: 5000,
+          slot_index: null,
+          note: null,
+          photo_path: null,
+          created_at: '2026-12-30T10:20:00Z',
+          deleted_at: '2026-12-30T10:21:00Z',
+        },
+        {
+          id: 'lv3',
+          session_id: 's2',
+          challenge_id: 'c-var-plank',
+          user_id: 'u1',
+          delta_value: 120,
+          slot_index: null,
+          note: null,
+          photo_path: null,
+          created_at: '2026-12-30T10:30:00Z',
+          deleted_at: null,
+        },
+      ],
+    };
+
+    const totals = computeExerciseTotals('u1', [base, s2]);
+    const pushups = totals.find((t) => t.exerciseId === 'pushups');
+    const plank = totals.find((t) => t.exerciseId === 'plank');
+
+    // base has 200 pompes (plus 999 soft-deleted) + s2 has 30 pompe + 70 Push-Ups (plus 5000 soft-deleted) = 300
+    expect(totals).toHaveLength(2);
+    expect(pushups).toMatchObject({
+      key: 'pushups',
+      exerciseId: 'pushups',
+      label: 'Pompes',
+      kind: 'counter',
+      unit: 'pompes',
+      total: 300,
+      sessionsCount: 2,
+      logsCount: 3,
+    });
+    // base has 300s gainage + s2 has 120s Plank = 420s
+    expect(plank).toMatchObject({
+      key: 'plank',
+      exerciseId: 'plank',
+      label: 'Gainage',
+      kind: 'timer',
+      unit: 's',
+      total: 420,
+      sessionsCount: 2,
+      logsCount: 2,
+    });
+
+    // Global stats exposes the same deduplicated totalsByExercise
+    const global = computeGlobalStats('u1', [base, s2]);
+    expect(global.totalsByExercise).toEqual(totals);
   });
 });
 

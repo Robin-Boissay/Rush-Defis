@@ -63,6 +63,7 @@ export const SESSION_PRESETS: SessionPreset[] = [
       },
       {
         title: '400 pompes',
+        exercise_id: 'pushups',
         category: 'sport',
         scope: 'individual',
         type: 'counter',
@@ -74,6 +75,7 @@ export const SESSION_PRESETS: SessionPreset[] = [
       },
       {
         title: '250 squats',
+        exercise_id: 'squats',
         category: 'sport',
         scope: 'individual',
         type: 'counter',
@@ -85,6 +87,7 @@ export const SESSION_PRESETS: SessionPreset[] = [
       },
       {
         title: '20 tractions',
+        exercise_id: 'pullups',
         category: 'sport',
         scope: 'individual',
         type: 'counter',
@@ -96,6 +99,7 @@ export const SESSION_PRESETS: SessionPreset[] = [
       },
       {
         title: '15 min gainage',
+        exercise_id: 'plank',
         category: 'sport',
         scope: 'individual',
         type: 'timer',
@@ -107,6 +111,7 @@ export const SESSION_PRESETS: SessionPreset[] = [
       },
       {
         title: '15 min chaise',
+        exercise_id: 'wall_sit',
         category: 'sport',
         scope: 'individual',
         type: 'timer',
@@ -127,6 +132,7 @@ export const SESSION_PRESETS: SessionPreset[] = [
     challenges: [
       {
         title: '200 pompes',
+        exercise_id: 'pushups',
         category: 'sport',
         scope: 'individual',
         type: 'counter',
@@ -138,6 +144,7 @@ export const SESSION_PRESETS: SessionPreset[] = [
       },
       {
         title: '150 squats',
+        exercise_id: 'squats',
         category: 'sport',
         scope: 'individual',
         type: 'counter',
@@ -149,6 +156,7 @@ export const SESSION_PRESETS: SessionPreset[] = [
       },
       {
         title: '8 min gainage',
+        exercise_id: 'plank',
         category: 'sport',
         scope: 'individual',
         type: 'timer',
@@ -202,6 +210,7 @@ export const SESSION_PRESETS: SessionPreset[] = [
       },
       {
         title: '100 pompes (gage)',
+        exercise_id: 'pushups',
         category: 'sport',
         scope: 'individual',
         type: 'counter',

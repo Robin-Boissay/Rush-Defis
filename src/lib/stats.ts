@@ -1,5 +1,6 @@
 import type {
   Challenge,
+  ExerciseDefinition,
   Profile,
   ProgressLog,
   Session,
@@ -9,6 +10,11 @@ import type {
   SessionParticipant,
 } from '../types';
 import { formatHumanDuration } from './format';
+import {
+  CANONICAL_EXERCISES,
+  buildCustomExerciseKey,
+  resolveCanonicalExercise,
+} from './exercises';
 
 export function getActiveLogs(logs: ProgressLog[]): ProgressLog[] {
   return logs.filter((l) => !l.deleted_at);
@@ -483,6 +489,121 @@ export interface FriendStatsSummary {
   lastPlayedAt: string;
 }
 
+export interface ExerciseTotal {
+  key: string;
+  exerciseId: string | null;
+  label: string;
+  kind: 'counter' | 'timer';
+  unit: string;
+  total: number;
+  sessionsCount: number;
+  logsCount: number;
+}
+
+/**
+ * Agrège les cumuls d'un joueur par exercice canonique (compteurs + chronos),
+ * en dédoublonnant automatiquement les variantes orthographiques / langues
+ * (ex: "pompe", "Pompes", "push-ups" -> "Pompes") et en ignorant les logs soft-deleted.
+ */
+export function computeExerciseTotals(
+  userId: string,
+  bundles: SessionBundle[],
+  catalog: ExerciseDefinition[] = CANONICAL_EXERCISES,
+): ExerciseTotal[] {
+  const map = new Map<
+    string,
+    {
+      key: string;
+      exerciseId: string | null;
+      label: string;
+      kind: 'counter' | 'timer';
+      unit: string;
+      total: number;
+      sessionIds: Set<string>;
+      logsCount: number;
+    }
+  >();
+
+  for (const bundle of bundles) {
+    const challengeById = new Map(bundle.challenges.map((c) => [c.id, c]));
+    const myLogs = getActiveLogs(bundle.logs).filter((l) => l.user_id === userId);
+
+    for (const log of myLogs) {
+      const ch = challengeById.get(log.challenge_id);
+      if (!ch || (ch.type !== 'counter' && ch.type !== 'timer')) continue;
+
+      const val = Math.max(0, Number(log.delta_value));
+      if (!Number.isFinite(val) || val <= 0) continue;
+
+      const canonical = resolveCanonicalExercise(
+        {
+          exercise_id: ch.exercise_id,
+          title: ch.title,
+          unit: ch.unit,
+          category: ch.category,
+          type: ch.type,
+        },
+        catalog,
+      );
+
+      let key: string;
+      let exerciseId: string | null;
+      let label: string;
+      let unit: string;
+
+      if (canonical) {
+        key = ch.type === canonical.default_type ? canonical.id : `${canonical.id}:${ch.type}`;
+        exerciseId = canonical.id;
+        label = canonical.name;
+        unit = ch.type === 'timer' ? 's' : canonical.default_unit;
+      } else {
+        const rawLabel =
+          ch.type === 'timer' ? ch.title.trim() : (ch.unit || ch.title).trim();
+        key = buildCustomExerciseKey(ch.type, rawLabel);
+        exerciseId = null;
+        label = rawLabel || (ch.type === 'timer' ? 'Chrono' : 'Répétitions');
+        unit = ch.type === 'timer' ? 's' : (ch.unit || 'reps').trim();
+      }
+
+      const prev = map.get(key);
+      if (!prev) {
+        map.set(key, {
+          key,
+          exerciseId,
+          label,
+          kind: ch.type,
+          unit,
+          total: val,
+          sessionIds: new Set([bundle.session.id]),
+          logsCount: 1,
+        });
+      } else {
+        prev.total += val;
+        prev.sessionIds.add(bundle.session.id);
+        prev.logsCount += 1;
+      }
+    }
+  }
+
+  return Array.from(map.values())
+    .map((entry) => ({
+      key: entry.key,
+      exerciseId: entry.exerciseId,
+      label: entry.label,
+      kind: entry.kind,
+      unit: entry.unit,
+      total: Math.round(entry.total),
+      sessionsCount: entry.sessionIds.size,
+      logsCount: entry.logsCount,
+    }))
+    .sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === 'counter' ? -1 : 1;
+      if (b.total !== a.total) return b.total - a.total;
+      if (b.sessionsCount !== a.sessionsCount) return b.sessionsCount - a.sessionsCount;
+      return a.label.localeCompare(b.label, 'fr');
+    });
+}
+
 export interface GlobalUserStats {
   totalSessions: number;
   completedSessions: number;
@@ -492,6 +613,7 @@ export interface GlobalUserStats {
   totalPhotos: number;
   totalTimerSeconds: number;
   totalsByUnit: { unit: string; total: number }[];
+  totalsByExercise: ExerciseTotal[];
   bestCounterSet: { value: number; unit: string; challengeTitle: string; sessionTitle: string } | null;
   bestTimerHold: { seconds: number; challengeTitle: string; sessionTitle: string } | null;
   friendStats: FriendStatsSummary[];
@@ -599,6 +721,8 @@ export function computeGlobalStats(userId: string, bundles: SessionBundle[]): Gl
     .map(([unit, total]) => ({ unit, total: Math.round(total) }))
     .sort((a, b) => b.total - a.total);
 
+  const totalsByExercise = computeExerciseTotals(userId, myBundles);
+
   const friendStats: FriendStatsSummary[] = Array.from(friendMap.values())
     .map((f) => ({
       friend: f.friend,
@@ -621,6 +745,7 @@ export function computeGlobalStats(userId: string, bundles: SessionBundle[]): Gl
     totalPhotos,
     totalTimerSeconds,
     totalsByUnit,
+    totalsByExercise,
     bestCounterSet,
     bestTimerHold,
     friendStats,
@@ -836,7 +961,16 @@ export function detectPersonalRecord(params: {
   if (deltaValue <= 0) return null;
   if (challenge.type !== 'counter' && challenge.type !== 'timer') return null;
 
-  const targetCounterKey = (challenge.unit || challenge.title).toLowerCase().trim();
+  const targetCanonical = resolveCanonicalExercise({
+    exercise_id: challenge.exercise_id,
+    title: challenge.title,
+    unit: challenge.unit,
+    category: challenge.category,
+    type: challenge.type,
+  });
+  const targetCounterKey = targetCanonical
+    ? `canonical:${targetCanonical.id}`
+    : buildCustomExerciseKey('counter', challenge.unit || challenge.title);
   let previousBest = 0;
 
   for (const bundle of bundles) {
@@ -851,7 +985,16 @@ export function detectPersonalRecord(params: {
       if (!ch || ch.type !== challenge.type) continue;
 
       if (challenge.type === 'counter') {
-        const key = (ch.unit || ch.title).toLowerCase().trim();
+        const canonical = resolveCanonicalExercise({
+          exercise_id: ch.exercise_id,
+          title: ch.title,
+          unit: ch.unit,
+          category: ch.category,
+          type: ch.type,
+        });
+        const key = canonical
+          ? `canonical:${canonical.id}`
+          : buildCustomExerciseKey('counter', ch.unit || ch.title);
         if (key !== targetCounterKey) continue;
       }
 
