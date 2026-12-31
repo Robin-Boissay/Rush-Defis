@@ -35,6 +35,9 @@ export function getSessionElapsedSeconds(session: Session, nowMs = Date.now()): 
       );
       return Math.min(session.duration_seconds, session.elapsed_seconds_before_pause + running);
     }
+    if (session.ended_at) {
+      return Math.min(session.duration_seconds, Math.max(0, session.elapsed_seconds_before_pause));
+    }
     return Math.min(session.duration_seconds, session.elapsed_seconds_before_pause || session.duration_seconds);
   }
   if (session.status === 'paused') {
@@ -319,8 +322,32 @@ export function computeStandings(bundle: SessionBundle): {
         if (ratio >= 1) completedInstances += 1;
       }
     }
+  } else if (session.mode === 'competitive_teams' && teamNames.length > 0) {
+    // En mode équipes : chaque instance (défi, équipe) doit atteindre son objectif
+    for (const teamName of teamNames) {
+      const teamMembers = participants.filter((p) => p.team_name === teamName);
+      const memberIds = new Set(teamMembers.map((m) => m.user_id));
+      const teamSize = Math.max(1, teamMembers.length);
+
+      for (const c of collectiveChallenges) {
+        const val = getChallengePooledValue(c, activeLogs, memberIds);
+        const ratio = getCompletionRatio(val, c.target_value);
+        totalRatio += ratio;
+        totalInstances += 1;
+        if (ratio >= 1) completedInstances += 1;
+      }
+
+      for (const c of individualChallenges) {
+        const val = getChallengePooledValue(c, activeLogs, memberIds);
+        const target = c.target_value * teamSize;
+        const ratio = getCompletionRatio(val, target);
+        totalRatio += ratio;
+        totalInstances += 1;
+        if (ratio >= 1) completedInstances += 1;
+      }
+    }
   } else {
-    // En coop & équipes : chaque défi compte une fois avec objectif mutualisé (ex: 400 × nb joueurs)
+    // En coop : chaque défi compte une fois avec objectif mutualisé (ex: 400 × nb joueurs)
     for (const c of challenges) {
       const val = getChallengePooledValue(c, activeLogs);
       const target = getEffectiveChallengeTarget(c, session.mode, groupSize);
@@ -1229,4 +1256,84 @@ export function getNextPhotoSlotCountdown(
     allSlotsFilled: false,
   };
 }
+
+/**
+ * Retourne vrai uniquement si la session possède au moins un défi et que 100 % des
+ * instances de défis (coop, compétitif solo ou équipes) sont validées, en ignorant
+ * strictement les logs soft-deleted (`deleted_at !== null`).
+ */
+export function isSessionFullyCompleted(bundle: SessionBundle): boolean {
+  if (bundle.challenges.length === 0) return false;
+  const standings = computeStandings(bundle);
+  if (standings.totalChallengeInstances <= 0) return false;
+  return standings.completedChallengesCount >= standings.totalChallengeInstances;
+}
+
+export interface VictoryPodiumEntry {
+  rank: number;
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  points: number;
+  completionPct: number;
+  membersCount?: number;
+}
+
+export interface VictorySummary {
+  elapsedSeconds: number;
+  savedSeconds: number;
+  totalPoints: number;
+  completedInstances: number;
+  totalInstances: number;
+  podiumKind: 'teams' | 'participants';
+  podium: VictoryPodiumEntry[];
+}
+
+/**
+ * Calcule le résumé de victoire d'une session (temps réalisé, temps économisé,
+ * score global et top 3 podium selon le mode de jeu).
+ */
+export function computeVictorySummary(
+  bundle: SessionBundle,
+  nowMs = Date.now(),
+): VictorySummary {
+  const standings = computeStandings(bundle);
+  const elapsedSeconds = getSessionElapsedSeconds(bundle.session, nowMs);
+  const savedSeconds = Math.max(0, bundle.session.duration_seconds - elapsedSeconds);
+  const useTeams = bundle.session.mode === 'competitive_teams' && standings.teams.length > 0;
+
+  const totalPoints = useTeams
+    ? standings.teams.reduce((acc, team) => acc + team.points, 0)
+    : standings.participants.reduce((acc, p) => acc + p.points, 0);
+
+  const podium: VictoryPodiumEntry[] = useTeams
+    ? standings.teams.slice(0, 3).map((team, idx) => ({
+        rank: idx + 1,
+        id: team.teamName,
+        name: team.teamName,
+        avatarUrl: null,
+        points: team.points,
+        completionPct: team.completionPct,
+        membersCount: team.members.length,
+      }))
+    : standings.participants.slice(0, 3).map((p, idx) => ({
+        rank: idx + 1,
+        id: p.userId,
+        name: p.profile.display_name,
+        avatarUrl: p.profile.avatar_url,
+        points: p.points,
+        completionPct: p.completionPct,
+      }));
+
+  return {
+    elapsedSeconds,
+    savedSeconds,
+    totalPoints,
+    completedInstances: standings.completedChallengesCount,
+    totalInstances: standings.totalChallengeInstances,
+    podiumKind: useTeams ? 'teams' : 'participants',
+    podium,
+  };
+}
+
 

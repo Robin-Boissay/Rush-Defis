@@ -762,6 +762,96 @@ export const dataService = {
     if (error) throw error;
   },
 
+  async autoCompleteSession(
+    sessionId: string,
+  ): Promise<{ session: Session; transitioned: boolean }> {
+    if (!isSupabaseConfigured || !supabase) {
+      const db = loadDemoDb();
+      const target = db.sessions.find((s) => s.id === sessionId);
+      if (!target) {
+        throw new Error('Session introuvable.');
+      }
+      if (target.status !== 'active') {
+        return { session: { ...target }, transitioned: false };
+      }
+
+      const nowIso = new Date().toISOString();
+      target.elapsed_seconds_before_pause = getSessionElapsedSeconds(target);
+      target.status = 'completed';
+      target.ended_at = nowIso;
+      target.started_at = null;
+      target.paused_at = null;
+      saveDemoDb(db);
+      return { session: { ...target }, transitioned: true };
+    }
+
+    const { data, error } = await supabase.rpc('auto_complete_session', {
+      p_session_id: sessionId,
+    });
+
+    if (!error && data && typeof data === 'object' && 'session' in data) {
+      const payload = data as { session: Session; transitioned?: boolean };
+      return {
+        session: payload.session,
+        transitioned: Boolean(payload.transitioned),
+      };
+    }
+
+    // Fallback si la RPC n'est pas encore migrée sur une ancienne instance Supabase
+    const isMissingRpc =
+      error &&
+      (error.code === 'PGRST202' ||
+        error.code === '42883' ||
+        error.message?.toLowerCase().includes('auto_complete_session'));
+
+    if (isMissingRpc) {
+      const { data: currentData, error: fetchErr } = await supabase
+        .from('sessions')
+        .select('*')
+        .eq('id', sessionId)
+        .single();
+      if (fetchErr || !currentData) {
+        throw fetchErr || new Error('Session introuvable.');
+      }
+      const currentSession = currentData as Session;
+      if (currentSession.status !== 'active') {
+        return { session: currentSession, transitioned: false };
+      }
+
+      const nowIso = new Date().toISOString();
+      const patch = {
+        status: 'completed' as const,
+        ended_at: nowIso,
+        elapsed_seconds_before_pause: getSessionElapsedSeconds(currentSession),
+        started_at: null,
+        paused_at: null,
+      };
+      const { data: updatedData, error: updErr } = await supabase
+        .from('sessions')
+        .update(patch)
+        .eq('id', sessionId)
+        .eq('status', 'active')
+        .select('*')
+        .maybeSingle();
+
+      if (!updErr && updatedData) {
+        return { session: updatedData as Session, transitioned: true };
+      }
+
+      const { data: latestData } = await supabase
+        .from('sessions')
+        .select('*')
+        .eq('id', sessionId)
+        .single();
+      if (latestData) {
+        return { session: latestData as Session, transitioned: false };
+      }
+    }
+
+    if (error) throw error;
+    throw new Error('Réponse inattendue lors de la clôture automatique de la session.');
+  },
+
   async addChallengeToSession(sessionId: string, draft: CreateChallengeDraft, sortOrder: number): Promise<void> {
     const clean = sanitizeChallengeDraft(draft);
 
