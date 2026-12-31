@@ -691,7 +691,12 @@ begin
         case
           when ex.id is not null and c.type = ex.default_type then ex.id
           when ex.id is not null then ex.id || ':' || c.type
-          else 'custom:' || c.type || ':' || lower(trim(coalesce(nullif(c.unit, ''), c.title)))
+          else 'custom:' || c.type || ':' || lower(trim(
+            case
+              when c.type = 'timer' then coalesce(nullif(trim(c.title), ''), 'chrono')
+              else coalesce(nullif(trim(c.unit), ''), nullif(trim(c.title), ''), 'autre')
+            end
+          ))
         end,
         'custom:' || c.type
       ) as ex_key,
@@ -712,6 +717,7 @@ begin
       where e.id = c.exercise_id
          or (
            c.exercise_id is null
+           and c.category not in ('gaming', 'fun')
            and (
              lower(trim(coalesce(c.unit, ''))) = any(e.aliases)
              or lower(trim(coalesce(c.title, ''))) = any(e.aliases)

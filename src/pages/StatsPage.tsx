@@ -587,7 +587,7 @@ export function StatsPage() {
 
                   {/* Face-à-face points */}
                   <div className="space-y-1">
-                    <div className="flex justify-between text-[11px]">
+                    <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-[11px]">
                       <span className="text-emerald-400 font-mono-num">
                         Toi : {fs.myPointsTotal} pts ({fs.myRepsTotal} reps)
                       </span>
