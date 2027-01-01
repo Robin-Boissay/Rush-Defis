@@ -131,7 +131,7 @@ export function ShareCardButton({ bundle }: ShareCardButtonProps) {
           type="button"
           onClick={() => void handleShare()}
           disabled={busy !== null}
-          className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs sm:text-sm font-semibold text-zinc-950 shadow-lg shadow-emerald-500/20 hover:bg-emerald-400 active:scale-[0.99] transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+          className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-2 rounded-lg bg-ink px-4 py-2.5 font-display text-xs sm:text-sm font-bold text-canvas hover:bg-white active:scale-[0.99] transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
         >
           {busy === 'share' ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -145,7 +145,7 @@ export function ShareCardButton({ bundle }: ShareCardButtonProps) {
           type="button"
           onClick={() => void handleOpenPreview()}
           disabled={busy !== null}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-700/90 bg-zinc-900/90 px-3 py-2.5 text-xs font-semibold text-zinc-200 hover:border-zinc-600 hover:bg-zinc-800 transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-3 py-2.5 text-xs font-semibold text-ink hover:bg-surface-elevated transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           title="Prévisualiser la carte PNG avant partage"
         >
           {busy === 'preview' ? (
@@ -160,7 +160,7 @@ export function ShareCardButton({ bundle }: ShareCardButtonProps) {
           type="button"
           onClick={() => void handleDownload()}
           disabled={busy !== null}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-700/90 bg-zinc-900/90 px-3 py-2.5 text-xs font-semibold text-zinc-200 hover:border-zinc-600 hover:bg-zinc-800 transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-3 py-2.5 text-xs font-semibold text-ink hover:bg-surface-elevated transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           title="Télécharger directement l'image PNG"
         >
           {busy === 'download' ? (
@@ -175,7 +175,7 @@ export function ShareCardButton({ bundle }: ShareCardButtonProps) {
       {feedback && (
         <p
           role="status"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-sage"
         >
           <Check className="h-3.5 w-3.5 shrink-0" />
           <span>{feedback}</span>
@@ -185,7 +185,7 @@ export function ShareCardButton({ bundle }: ShareCardButtonProps) {
       {error && (
         <p
           role="alert"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-coral/35 bg-coral-soft px-3 py-2 text-xs text-coral"
         >
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           <span>{error}</span>
@@ -194,22 +194,22 @@ export function ShareCardButton({ bundle }: ShareCardButtonProps) {
 
       {previewUrl && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-3 sm:p-5 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-5 backdrop-blur-xs"
           onClick={closePreview}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Aperçu de la carte bilan PNG"
-            className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl"
+            className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-hairline-strong bg-surface shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
+            <div className="flex items-center justify-between gap-3 border-b border-hairline px-4 py-3">
               <div>
-                <h4 className="font-display text-sm font-bold text-zinc-100">
+                <h4 className="font-display text-sm font-bold text-ink">
                   Aperçu de la carte bilan
                 </h4>
-                <p className="text-[11px] text-zinc-400">
+                <p className="text-[11px] text-ink-secondary">
                   Format PNG haute définition prêt à partager
                 </p>
               </div>
@@ -217,26 +217,26 @@ export function ShareCardButton({ bundle }: ShareCardButtonProps) {
                 type="button"
                 onClick={closePreview}
                 aria-label="Fermer l'aperçu"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary hover:bg-surface-elevated hover:text-ink transition-colors cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto bg-zinc-950/90 p-3 sm:p-4">
+            <div className="flex-1 overflow-y-auto bg-canvas p-3 sm:p-4">
               <img
                 src={previewUrl}
                 alt={`Carte bilan PNG de ${bundle.session.title}`}
-                className="mx-auto w-full max-w-md rounded-xl border border-zinc-800 shadow-xl"
+                className="mx-auto w-full max-w-md rounded-lg border border-hairline shadow-xl"
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-800 bg-zinc-900/60 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-hairline bg-surface px-4 py-3">
               <button
                 type="button"
                 onClick={() => void handleDownload(previewBlob ?? undefined)}
                 disabled={busy !== null}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 disabled:opacity-60 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-elevated disabled:opacity-60 transition-colors cursor-pointer"
               >
                 {busy === 'download' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -251,7 +251,7 @@ export function ShareCardButton({ bundle }: ShareCardButtonProps) {
                   type="button"
                   onClick={() => void handleShare(previewBlob ?? undefined)}
                   disabled={busy !== null}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-60 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-4 py-2 font-display text-xs font-bold text-canvas hover:bg-white disabled:opacity-60 transition-colors cursor-pointer"
                 >
                   {busy === 'share' ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />

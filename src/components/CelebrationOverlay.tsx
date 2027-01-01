@@ -27,9 +27,9 @@ interface Particle {
 }
 
 const PALETTES: Record<CelebrationEvent['kind'], string[]> = {
-  challenge: ['#10b981', '#34d399', '#6366f1', '#f4f4f5', '#22d3ee'],
-  record: ['#f59e0b', '#fbbf24', '#f97316', '#fde68a', '#10b981'],
-  session: ['#10b981', '#fbbf24', '#6366f1', '#ec4899', '#22d3ee', '#f4f4f5'],
+  challenge: ['#6bbf8e', '#88a4c7', '#f3efe7', '#a19e97'],
+  record: ['#e09145', '#f3efe7', '#6bbf8e', '#88a4c7'],
+  session: ['#6bbf8e', '#e09145', '#88a4c7', '#f3efe7', '#e26d5c'],
 };
 
 export function CelebrationOverlay({ event, onDismiss }: CelebrationOverlayProps) {
@@ -137,17 +137,17 @@ export function CelebrationOverlay({ event, onDismiss }: CelebrationOverlayProps
 
   const badgeStyle =
     event.kind === 'session'
-      ? 'border-amber-400/60 bg-zinc-950/95 text-amber-200 shadow-amber-500/20'
+      ? 'border-copper/45 bg-surface-elevated text-ink'
       : event.kind === 'record'
-        ? 'border-orange-400/60 bg-zinc-950/95 text-orange-200 shadow-orange-500/20'
-        : 'border-emerald-400/60 bg-zinc-950/95 text-emerald-200 shadow-emerald-500/20';
+        ? 'border-copper/45 bg-surface-elevated text-ink'
+        : 'border-sage/35 bg-surface-elevated text-ink';
 
   const iconStyle =
     event.kind === 'session'
-      ? 'bg-amber-500/20 text-amber-300'
+      ? 'border border-copper/35 bg-copper-soft text-copper'
       : event.kind === 'record'
-        ? 'bg-orange-500/20 text-orange-300'
-        : 'bg-emerald-500/20 text-emerald-300';
+        ? 'border border-copper/35 bg-copper-soft text-copper'
+        : 'border border-sage/35 bg-sage-soft text-sage';
 
   return (
     <>
@@ -160,17 +160,17 @@ export function CelebrationOverlay({ event, onDismiss }: CelebrationOverlayProps
         <div
           role="status"
           aria-live="polite"
-          className={`flex items-center gap-3 rounded-2xl border px-4 py-3 shadow-2xl backdrop-blur-md transition-all ${badgeStyle}`}
+          className={`flex items-center gap-3 rounded-xl border px-4 py-3 shadow-2xl transition-all ${badgeStyle}`}
         >
-          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${iconStyle}`}>
+          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${iconStyle}`}>
             <Icon className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="font-display text-sm font-bold text-zinc-100 leading-tight">
+            <p className="font-display text-sm font-bold text-ink leading-tight">
               {event.title}
             </p>
             {event.subtitle && (
-              <p className="mt-0.5 text-xs text-zinc-300 truncate">{event.subtitle}</p>
+              <p className="mt-0.5 text-xs text-ink-secondary truncate">{event.subtitle}</p>
             )}
           </div>
         </div>

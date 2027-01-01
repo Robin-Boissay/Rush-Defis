@@ -43,30 +43,28 @@ interface ConfettiParticle {
 }
 
 const VICTORY_PALETTE = [
-  '#10b981', // emerald-500
-  '#34d399', // emerald-400
-  '#fbbf24', // amber-400
-  '#f59e0b', // amber-500
-  '#fde68a', // amber-200
-  '#6ee7b7', // emerald-300
-  '#f4f4f5', // zinc-100
+  '#6bbf8e', // sage
+  '#e09145', // copper
+  '#88a4c7', // steel
+  '#f3efe7', // ink
+  '#a19e97', // ink-secondary
 ];
 
 const RANK_STYLES: Record<number, { badge: string; border: string; iconColor: string }> = {
   1: {
-    badge: 'bg-amber-400/20 text-amber-300 border-amber-400/40',
-    border: 'border-amber-400/35 bg-amber-500/10',
-    iconColor: 'text-amber-300',
+    badge: 'bg-copper-soft text-copper border-copper/45',
+    border: 'border-copper/45 bg-canvas',
+    iconColor: 'text-copper',
   },
   2: {
-    badge: 'bg-zinc-300/15 text-zinc-200 border-zinc-400/35',
-    border: 'border-zinc-700/80 bg-zinc-900/75',
-    iconColor: 'text-zinc-300',
+    badge: 'bg-surface-elevated text-ink border-hairline-strong',
+    border: 'border-hairline-strong bg-canvas',
+    iconColor: 'text-ink',
   },
   3: {
-    badge: 'bg-orange-400/15 text-orange-300 border-orange-400/35',
-    border: 'border-zinc-800 bg-zinc-900/60',
-    iconColor: 'text-orange-300',
+    badge: 'bg-surface text-ink-secondary border-hairline',
+    border: 'border-hairline bg-canvas',
+    iconColor: 'text-ink-secondary',
   },
 };
 
@@ -256,7 +254,7 @@ export function VictoryCelebration({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/88 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="victory-celebration-title"
@@ -268,17 +266,8 @@ export function VictoryCelebration({
         aria-hidden="true"
       />
 
-      {/* Éclats lumineux émeraude & or en arrière-plan */}
       <div
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-        aria-hidden="true"
-      >
-        <div className="absolute left-1/2 top-1/4 h-72 w-72 -translate-x-1/2 rounded-full bg-emerald-500/20 blur-3xl" />
-        <div className="absolute left-1/2 top-1/3 h-56 w-56 -translate-x-1/3 rounded-full bg-amber-400/15 blur-3xl" />
-      </div>
-
-      <div
-        className="relative z-10 w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl border border-emerald-400/40 bg-zinc-950/95 p-5 sm:p-6 shadow-2xl shadow-emerald-500/20"
+        className="relative z-10 w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-xl border border-hairline-strong bg-surface p-5 sm:p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Bouton discret fermer */}
@@ -286,38 +275,38 @@ export function VictoryCelebration({
           type="button"
           onClick={onClose}
           aria-label="Fermer la célébration"
-          className="absolute right-4 top-4 rounded-xl border border-zinc-800 bg-zinc-900/80 p-2 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100 transition-colors cursor-pointer"
+          className="absolute right-4 top-4 rounded-lg border border-hairline bg-canvas p-2 text-ink-secondary hover:border-hairline-strong hover:text-ink transition-colors cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
 
         {/* En-tête festif */}
         <div className="flex flex-col items-center text-center pt-1">
-          <div className="relative mb-3 flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-400/25 via-emerald-500/20 to-zinc-900 shadow-lg shadow-amber-500/15">
-            <Trophy className="h-8 w-8 text-amber-300" />
-            <Sparkles className="absolute -right-1.5 -top-1.5 h-5 w-5 text-emerald-300" />
+          <div className="relative mb-3 flex h-14 w-14 items-center justify-center rounded-xl border border-copper/45 bg-copper-soft">
+            <Trophy className="h-7 w-7 text-copper" />
+            <Sparkles className="absolute -right-1.5 -top-1.5 h-4 w-4 text-sage" />
           </div>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-sage/35 bg-sage-soft px-3 py-1 font-mono-num text-[11px] font-bold uppercase tracking-[0.12em] text-sage">
             <CheckCircle2 className="h-3.5 w-3.5" />
             Session terminée · 100 %
           </span>
 
           <h2
             id="victory-celebration-title"
-            className="mt-3 font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-50"
+            className="mt-3 font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink"
           >
             Objectif 100 % atteint !
           </h2>
 
-          <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2 text-xs text-zinc-400">
-            <span className="font-semibold text-zinc-200">{session.title}</span>
+          <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2 text-xs text-ink-secondary">
+            <span className="font-semibold text-ink">{session.title}</span>
             <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-zinc-900 border border-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
+            <span className="inline-flex items-center gap-1 rounded-md bg-canvas border border-hairline px-2 py-0.5 text-[11px] text-ink-secondary">
               {session.mode === 'coop' ? (
-                <Users className="h-3 w-3 text-emerald-400" />
+                <Users className="h-3 w-3 text-sage" />
               ) : (
-                <Swords className="h-3 w-3 text-amber-300" />
+                <Swords className="h-3 w-3 text-copper" />
               )}
               {modeLabel}
             </span>
@@ -326,28 +315,28 @@ export function VictoryCelebration({
 
         {/* Temps réalisé & Temps économisé */}
         <div className="mt-5 grid grid-cols-2 gap-3">
-          <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
-              <Clock className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+          <div className="rounded-xl border border-hairline bg-canvas p-3.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-ink-secondary">
+              <Clock className="h-3.5 w-3.5 text-sage shrink-0" />
               <span>Temps réalisé</span>
             </div>
-            <p className="mt-1.5 font-mono-num text-xl sm:text-2xl font-bold text-zinc-100">
+            <p className="mt-1.5 font-mono-num text-xl sm:text-2xl font-bold text-ink">
               {formatClock(summary.elapsedSeconds)}
             </p>
-            <p className="mt-0.5 text-[11px] text-zinc-500">
+            <p className="mt-0.5 text-[11px] text-ink-muted">
               {formatHumanDuration(summary.elapsedSeconds)} sur {formatHumanDuration(session.duration_seconds)}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-300/90">
-              <Zap className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+          <div className="rounded-xl border border-sage/35 bg-sage-soft/50 p-3.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-sage">
+              <Zap className="h-3.5 w-3.5 text-copper shrink-0" />
               <span>Temps économisé</span>
             </div>
-            <p className="mt-1.5 font-mono-num text-xl sm:text-2xl font-bold text-emerald-300">
+            <p className="mt-1.5 font-mono-num text-xl sm:text-2xl font-bold text-sage">
               {summary.savedSeconds > 0 ? formatClock(summary.savedSeconds) : '00:00:00'}
             </p>
-            <p className="mt-0.5 text-[11px] text-emerald-200/75">
+            <p className="mt-0.5 text-[11px] text-ink-secondary">
               {summary.savedSeconds > 0
                 ? `${formatHumanDuration(summary.savedSeconds)} d’avance !`
                 : 'Bouclé au bout du chrono'}
@@ -356,19 +345,19 @@ export function VictoryCelebration({
         </div>
 
         {/* Résumé objectifs & score global */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 px-4 py-2.5 text-xs">
-          <span className="inline-flex items-center gap-1.5 text-zinc-300">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-            <strong className="font-mono-num text-zinc-100">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-canvas px-4 py-2.5 text-xs">
+          <span className="inline-flex items-center gap-1.5 text-ink-secondary">
+            <CheckCircle2 className="h-4 w-4 text-sage shrink-0" />
+            <strong className="font-mono-num text-ink">
               {summary.completedInstances}/{summary.totalInstances}
             </strong>{' '}
             objectif{summary.totalInstances > 1 ? 's' : ''} validé
             {summary.completedInstances > 1 ? 's' : ''}
           </span>
-          <span className="inline-flex items-center gap-1.5 font-semibold text-amber-300">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-copper">
             <Award className="h-4 w-4 shrink-0" />
             <span className="font-mono-num">{summary.totalPoints} pts</span>
-            <span className="text-[11px] font-normal text-zinc-400">
+            <span className="text-[11px] font-normal text-ink-secondary">
               {session.mode === 'coop' ? 'collectifs' : 'au total'}
             </span>
           </span>
@@ -378,11 +367,11 @@ export function VictoryCelebration({
         {summary.podium.length > 0 && (
           <div className="mt-5 space-y-2.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+              <h3 className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                 {podiumTitle}
               </h3>
               {session.mode === 'coop' && (
-                <span className="text-[11px] text-emerald-300 font-medium">Victoire d’équipe</span>
+                <span className="text-[11px] text-sage font-medium">Victoire d’équipe</span>
               )}
             </div>
 
@@ -392,11 +381,11 @@ export function VictoryCelebration({
                 return (
                   <div
                     key={entry.id}
-                    className={`flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 ${style.border}`}
+                    className={`flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 ${style.border}`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border font-mono-num text-xs font-bold ${style.badge}`}
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border font-mono-num text-xs font-bold ${style.badge}`}
                       >
                         {entry.rank === 1 ? (
                           <Crown className={`h-3.5 w-3.5 ${style.iconColor}`} />
@@ -408,14 +397,14 @@ export function VictoryCelebration({
                       {summary.podiumKind === 'participants' ? (
                         <Avatar name={entry.name} src={entry.avatarUrl} size="sm" />
                       ) : (
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-700/80 bg-zinc-900 text-amber-300">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-hairline-strong bg-canvas text-copper">
                           <Users className="h-4 w-4" />
                         </div>
                       )}
 
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-zinc-100">{entry.name}</p>
-                        <p className="text-[11px] text-zinc-400">
+                        <p className="truncate text-sm font-semibold text-ink">{entry.name}</p>
+                        <p className="text-[11px] text-ink-secondary">
                           {summary.podiumKind === 'teams' && typeof entry.membersCount === 'number'
                             ? `${entry.membersCount} joueur${entry.membersCount > 1 ? 's' : ''} · ${entry.completionPct}%`
                             : `${entry.completionPct}% de complétion`}
@@ -424,7 +413,7 @@ export function VictoryCelebration({
                     </div>
 
                     <div className="shrink-0 text-right">
-                      <p className="font-mono-num text-sm font-bold text-amber-300">
+                      <p className="font-mono-num text-sm font-bold text-copper">
                         {entry.points} pts
                       </p>
                     </div>
@@ -440,7 +429,7 @@ export function VictoryCelebration({
           <button
             type="button"
             onClick={onViewRecap}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-emerald-400 px-5 py-3.5 text-sm font-bold text-zinc-950 shadow-lg shadow-emerald-500/20 hover:from-emerald-400 hover:to-emerald-300 transition-all cursor-pointer"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-ink px-5 py-3.5 font-display text-sm font-bold text-canvas hover:bg-white transition-colors cursor-pointer"
           >
             <BarChart3 className="h-4 w-4" />
             Voir le bilan complet
@@ -449,7 +438,7 @@ export function VictoryCelebration({
           <button
             type="button"
             onClick={onClose}
-            className="w-full rounded-xl py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
+            className="w-full rounded-lg py-2 text-xs font-medium text-ink-secondary hover:text-ink transition-colors cursor-pointer"
           >
             Fermer
           </button>

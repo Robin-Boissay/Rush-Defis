@@ -65,7 +65,7 @@ export function SessionTemplateActions({
       <button
         type="button"
         onClick={handleRelaunch}
-        className={`inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 font-semibold text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer ${sizeClasses}`}
+        className={`inline-flex items-center gap-1.5 rounded-lg border border-sage/35 bg-sage-soft font-semibold text-sage hover:bg-sage/20 transition-colors cursor-pointer ${sizeClasses}`}
         title="Pré-remplir une nouvelle session avec ces défis et paramètres"
       >
         <RotateCcw className="h-3.5 w-3.5 shrink-0" />
@@ -78,10 +78,10 @@ export function SessionTemplateActions({
           disabled={saving}
           aria-pressed={isTemplate}
           onClick={(e) => void handleToggleTemplate(e)}
-          className={`inline-flex items-center gap-1.5 rounded-xl border font-semibold transition-colors cursor-pointer disabled:opacity-50 ${sizeClasses} ${
+          className={`inline-flex items-center gap-1.5 rounded-lg border font-semibold transition-colors cursor-pointer disabled:opacity-50 ${sizeClasses} ${
             isTemplate
-              ? 'border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
-              : 'border-zinc-800 bg-zinc-950/80 text-zinc-300 hover:border-amber-500/40 hover:text-amber-300'
+              ? 'border-copper/45 bg-copper-soft text-copper hover:bg-copper/20'
+              : 'border-hairline-strong bg-surface text-ink-secondary hover:border-copper/45 hover:text-copper'
           }`}
           title={
             isTemplate

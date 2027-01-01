@@ -78,25 +78,25 @@ export function LeaderboardTab({
             const share0 = Math.round((teams[0].points / totalTeamPts) * 100);
             const lead = teams[0].points - teams[1].points;
             return (
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/75 p-4 space-y-2.5">
+              <div className="rounded-xl border border-hairline bg-surface p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-emerald-300">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-sage">
                     <Swords className="h-3.5 w-3.5" />
                     {teams[0].teamName} ({teams[0].points} pts)
                   </span>
-                  <span className="font-mono-num text-[11px] text-amber-300 font-semibold">
+                  <span className="font-mono-num text-[11px] text-copper font-semibold">
                     {lead === 0 ? 'Égalité parfaite !' : `+${lead} pts`}
                   </span>
-                  <span className="font-bold text-indigo-300">
+                  <span className="font-bold text-steel">
                     {teams[1].teamName} ({teams[1].points} pts)
                   </span>
                 </div>
-                <div className="flex h-3 overflow-hidden rounded-full bg-zinc-800">
+                <div className="flex h-2.5 overflow-hidden rounded-full bg-surface-elevated">
                   <div
-                    className="bg-emerald-500 transition-all duration-500"
+                    className="bg-sage transition-all duration-500"
                     style={{ width: `${Math.max(5, Math.min(95, share0))}%` }}
                   />
-                  <div className="bg-indigo-500 flex-1 transition-all duration-500" />
+                  <div className="bg-steel flex-1 transition-all duration-500" />
                 </div>
               </div>
             );
@@ -106,33 +106,37 @@ export function LeaderboardTab({
             {teams.map((team, idx) => (
               <div
                 key={team.teamName}
-                className={`rounded-2xl border p-4 space-y-2.5 ${
+                className={`rounded-xl border p-4 space-y-2.5 ${
                   idx === 0
-                    ? 'border-amber-500/40 bg-amber-500/5'
-                    : 'border-zinc-800 bg-zinc-900/60'
+                    ? 'border-copper/45 bg-surface'
+                    : 'border-hairline bg-surface'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-mono-num text-lg font-bold text-amber-300">
+                    <span
+                      className={`font-mono-num text-lg font-bold ${
+                        idx === 0 ? 'text-copper' : 'text-ink-secondary'
+                      }`}
+                    >
                       #{idx + 1}
                     </span>
-                    <h3 className="truncate font-display text-lg font-bold text-zinc-100">
+                    <h3 className="truncate font-display text-lg font-bold text-ink">
                       {team.teamName}
                     </h3>
                   </div>
-                  <span className="font-mono-num text-xl font-bold text-emerald-400 shrink-0">
+                  <span className="font-mono-num text-xl font-bold text-sage shrink-0">
                     {team.points} pts
                   </span>
                 </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                <div className="h-1.5 overflow-hidden rounded-full bg-surface-elevated">
                   <div
-                    className={`h-full rounded-full ${idx === 0 ? 'bg-amber-400' : 'bg-indigo-400'}`}
+                    className={`h-full rounded-full ${idx === 0 ? 'bg-copper' : 'bg-steel'}`}
                     style={{ width: `${team.completionPct}%` }}
                   />
                 </div>
-                <p className="text-xs text-zinc-400">
-                  {team.completionPct}% complété ·{' '}
+                <p className="text-xs text-ink-secondary">
+                  <span className="font-mono-num">{team.completionPct}%</span> complété ·{' '}
                   {team.members.map((m) => m.profile.display_name).join(', ')}
                 </p>
               </div>
@@ -154,41 +158,41 @@ export function LeaderboardTab({
             return (
               <div
                 key={standing.userId}
-                className={`relative flex flex-col items-center rounded-2xl border p-3.5 text-center ${
+                className={`relative flex flex-col items-center rounded-xl border p-3.5 text-center ${
                   isFirst
-                    ? 'border-amber-400/50 bg-gradient-to-b from-amber-500/15 to-zinc-900/80 pb-5 pt-5'
+                    ? 'border-copper/45 bg-surface pb-5 pt-5'
                     : isSecond
-                      ? 'border-zinc-700 bg-zinc-900/70'
-                      : 'border-amber-900/50 bg-zinc-900/60'
+                      ? 'border-hairline-strong bg-surface'
+                      : 'border-hairline bg-surface'
                 }`}
               >
                 {isFirst && (
-                  <Crown className="mb-1.5 h-5 w-5 text-amber-400" />
+                  <Crown className="mb-1.5 h-5 w-5 text-copper" />
                 )}
                 <Avatar
                   name={standing.profile.display_name}
                   src={standing.profile.avatar_url}
                   size={isFirst ? 'md' : 'sm'}
-                  className={isFirst ? 'ring-2 ring-amber-400/70' : ''}
+                  className={isFirst ? 'ring-2 ring-copper/60' : ''}
                 />
                 <span
-                  className={`mt-2 rounded-full px-2 py-0.5 font-mono-num text-[10px] font-bold ${
+                  className={`mt-2 rounded-md px-2 py-0.5 font-mono-num text-[10px] font-bold ${
                     isFirst
-                      ? 'bg-amber-400 text-zinc-950'
+                      ? 'bg-copper text-canvas'
                       : isSecond
-                        ? 'bg-zinc-300 text-zinc-950'
-                        : 'bg-amber-700/70 text-amber-100'
+                        ? 'bg-ink text-canvas'
+                        : 'border border-hairline-strong bg-surface-elevated text-ink-secondary'
                   }`}
                 >
                   #{rank}
                 </span>
-                <p className="mt-1.5 w-full truncate text-xs sm:text-sm font-bold text-zinc-100">
+                <p className="mt-1.5 w-full truncate font-display text-xs sm:text-sm font-bold text-ink">
                   {standing.profile.display_name.split(' ')[0]}
                 </p>
-                <p className="font-mono-num text-sm sm:text-base font-bold text-emerald-400">
+                <p className="font-mono-num text-sm sm:text-base font-bold text-sage">
                   {standing.points} pts
                 </p>
-                <p className="font-mono-num text-[10px] text-zinc-500">
+                <p className="font-mono-num text-[10px] text-ink-muted">
                   {standing.completionPct}% perso
                 </p>
               </div>
@@ -215,26 +219,29 @@ export function LeaderboardTab({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <p
-                    className={`truncate font-semibold text-zinc-100 ${
-                      canViewProfile ? 'group-hover:text-emerald-300 transition-colors' : ''
+                    className={`truncate font-semibold text-ink ${
+                      canViewProfile ? 'group-hover:text-sage transition-colors' : ''
                     }`}
                   >
                     {p.profile.display_name}
                   </p>
                   {isMe && (
-                    <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                    <span className="rounded-md border border-sage/35 bg-sage-soft px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-sage">
                       Toi
                     </span>
                   )}
                   {p.teamName && (
-                    <span className="rounded-md bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
+                    <span className="rounded-md border border-steel/35 bg-steel-soft px-1.5 py-0.5 text-[10px] font-medium text-steel">
                       {p.teamName}
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-zinc-400">
-                  {p.completedIndividual}/{p.totalIndividual} défis perso · {p.actionsCount}{' '}
-                  action{p.actionsCount > 1 ? 's' : ''}
+                <p className="text-xs text-ink-secondary">
+                  <span className="font-mono-num">
+                    {p.completedIndividual}/{p.totalIndividual}
+                  </span>{' '}
+                  défis perso · <span className="font-mono-num">{p.actionsCount}</span> action
+                  {p.actionsCount > 1 ? 's' : ''}
                   {session.mode === 'coop' && sharePct > 0 ? ` · ${sharePct}% des pts` : ''}
                 </p>
               </div>
@@ -244,10 +251,10 @@ export function LeaderboardTab({
           return (
             <div
               key={p.userId}
-              className={`rounded-2xl border p-4 space-y-3 ${
+              className={`rounded-xl border p-4 space-y-3 ${
                 isMe
-                  ? 'border-emerald-500/40 bg-emerald-950/15'
-                  : 'border-zinc-800/90 bg-zinc-900/65'
+                  ? 'border-sage/35 bg-sage-soft/40'
+                  : 'border-hairline bg-surface'
               }`}
             >
               <div className="flex items-center justify-between gap-3">
@@ -255,12 +262,12 @@ export function LeaderboardTab({
                   <span
                     className={`font-mono-num text-base font-bold w-6 text-center shrink-0 ${
                       idx === 0
-                        ? 'text-amber-400'
+                        ? 'text-copper'
                         : idx === 1
-                          ? 'text-zinc-300'
+                          ? 'text-ink'
                           : idx === 2
-                            ? 'text-amber-600'
-                            : 'text-zinc-500'
+                            ? 'text-ink-secondary'
+                            : 'text-ink-muted'
                     }`}
                   >
                     #{idx + 1}
@@ -286,7 +293,7 @@ export function LeaderboardTab({
                       to={`/friends/${encodeURIComponent(p.userId)}`}
                       title={`Voir le profil de ${p.profile.display_name}`}
                       aria-label={`Voir le profil de ${p.profile.display_name}`}
-                      className="inline-flex items-center gap-0.5 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2 py-1 text-[11px] font-medium text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300 transition-colors"
+                      className="inline-flex items-center gap-0.5 rounded-lg border border-hairline bg-canvas px-2 py-1 text-[11px] font-medium text-ink-secondary hover:border-hairline-strong hover:text-ink transition-colors"
                     >
                       <span className="hidden sm:inline">Profil</span>
                       <ChevronRight className="h-3.5 w-3.5" />
@@ -298,16 +305,16 @@ export function LeaderboardTab({
                       onClick={() => void onAddFriend(p.userId)}
                       title="Ajouter en ami"
                       aria-label={`Ajouter ${p.profile.display_name} en ami`}
-                      className="rounded-lg border border-zinc-800 p-2 text-zinc-400 hover:border-emerald-500/40 hover:text-emerald-400 cursor-pointer"
+                      className="rounded-lg border border-hairline bg-canvas p-2 text-ink-secondary hover:border-sage/35 hover:text-sage transition-colors cursor-pointer"
                     >
                       <UserPlus className="h-3.5 w-3.5" />
                     </button>
                   )}
                   <div className="text-right">
-                    <p className="font-mono-num text-base font-bold text-emerald-400">
+                    <p className="font-mono-num text-base font-bold text-sage">
                       {session.mode === 'coop' ? `${p.completionPct}%` : `${p.points} pts`}
                     </p>
-                    <p className="font-mono-num text-[11px] text-zinc-500">
+                    <p className="font-mono-num text-[11px] text-ink-muted">
                       {session.mode === 'coop' ? `${p.points} pts` : `${p.completionPct}% perso`}
                     </p>
                   </div>
@@ -316,32 +323,32 @@ export function LeaderboardTab({
 
               {/* Barre comparative + métriques détaillées */}
               <div className="space-y-2 pl-9">
-                <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                <div className="h-1.5 overflow-hidden rounded-full bg-surface-elevated">
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${
-                      idx === 0 ? 'bg-amber-400' : isMe ? 'bg-emerald-400' : 'bg-indigo-400'
+                      idx === 0 ? 'bg-copper' : isMe ? 'bg-sage' : 'bg-steel'
                     }`}
                     style={{ width: `${barWidthPct}%` }}
                   />
                 </div>
 
                 {(p.repsTotal > 0 || p.timerSecondsTotal > 0 || p.photosCount > 0) && (
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-secondary">
                     {p.repsTotal > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-zinc-950/80 border border-zinc-800 px-2 py-0.5 font-mono-num">
-                        <Flame className="h-3 w-3 text-emerald-400" />
+                      <span className="inline-flex items-center gap-1 rounded-md bg-surface-elevated px-2 py-0.5 font-mono-num">
+                        <Flame className="h-3 w-3 text-sage" />
                         {Math.round(p.repsTotal)} reps
                       </span>
                     )}
                     {p.timerSecondsTotal > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-zinc-950/80 border border-zinc-800 px-2 py-0.5 font-mono-num">
-                        <Timer className="h-3 w-3 text-sky-400" />
+                      <span className="inline-flex items-center gap-1 rounded-md bg-surface-elevated px-2 py-0.5 font-mono-num">
+                        <Timer className="h-3 w-3 text-steel" />
                         {formatHumanDuration(p.timerSecondsTotal)}
                       </span>
                     )}
                     {p.photosCount > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-zinc-950/80 border border-zinc-800 px-2 py-0.5 font-mono-num">
-                        <Camera className="h-3 w-3 text-amber-300" />
+                      <span className="inline-flex items-center gap-1 rounded-md bg-surface-elevated px-2 py-0.5 font-mono-num">
+                        <Camera className="h-3 w-3 text-copper" />
                         {p.photosCount} photo{p.photosCount > 1 ? 's' : ''}
                       </span>
                     )}

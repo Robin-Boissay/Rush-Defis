@@ -49,12 +49,12 @@ export function PhotoGalleryTab({
             return (
               <div
                 key={ch.id}
-                className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3"
+                className="rounded-xl border border-hairline bg-surface p-4 space-y-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-display text-sm font-bold text-zinc-100">{ch.title}</h3>
-                    <p className="text-[11px] text-zinc-400">
+                    <h3 className="font-display text-sm font-bold text-ink">{ch.title}</h3>
+                    <p className="font-mono-num text-[11px] text-ink-secondary">
                       {filledCount}/{timeline.length} créneaux immortalisés
                     </p>
                   </div>
@@ -62,7 +62,7 @@ export function PhotoGalleryTab({
                     <button
                       type="button"
                       onClick={() => onGoToPhotoChallenge(ch.title)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-sage/35 bg-sage-soft px-3 py-1.5 text-xs font-semibold text-sage hover:bg-sage/20 transition-colors cursor-pointer"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Ajouter une photo
@@ -74,12 +74,12 @@ export function PhotoGalleryTab({
                   {timeline.map((entry) => {
                     const baseClass =
                       entry.status === 'filled'
-                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                        ? 'border-sage/35 bg-sage-soft text-sage hover:bg-sage/20'
                         : entry.status === 'current'
-                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-300 animate-pulse'
+                          ? 'border-copper/45 bg-copper-soft text-copper'
                           : entry.status === 'missed'
-                            ? 'border-rose-500/30 bg-rose-500/10 text-rose-300/80'
-                            : 'border-zinc-800 bg-zinc-950 text-zinc-500';
+                            ? 'border-coral/35 bg-coral-soft text-coral'
+                            : 'border-hairline bg-canvas text-ink-muted';
                     return (
                       <button
                         key={entry.slot}
@@ -91,7 +91,7 @@ export function PhotoGalleryTab({
                             onGoToPhotoChallenge(ch.title);
                           }
                         }}
-                        className={`rounded-lg border px-2.5 py-1 font-mono-num text-xs font-semibold transition-colors cursor-pointer ${baseClass}`}
+                        className={`rounded-md border px-2.5 py-1 font-mono-num text-xs font-semibold transition-colors cursor-pointer ${baseClass}`}
                         title={
                           entry.log
                             ? `Voir la photo H${entry.slot}`
@@ -113,19 +113,19 @@ export function PhotoGalleryTab({
 
       {/* Barre d'actions : Timelapse & filtre photographe */}
       {orderedPhotos.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface p-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-400 mr-1">
+            <span className="inline-flex items-center gap-1 font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted mr-1">
               <Filter className="h-3.5 w-3.5" />
               Photographe :
             </span>
             <button
               type="button"
               onClick={() => setAuthorFilter('all')}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer ${
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
                 authorFilter === 'all'
-                  ? 'bg-zinc-100 text-zinc-950 font-semibold'
-                  : 'border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-ink text-canvas font-semibold'
+                  : 'border border-hairline bg-canvas text-ink-secondary hover:text-ink'
               }`}
             >
               Tous ({orderedPhotos.length})
@@ -139,10 +139,10 @@ export function PhotoGalleryTab({
                   key={uid}
                   type="button"
                   onClick={() => setAuthorFilter(uid)}
-                  className={`rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
                     active
-                      ? 'bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 font-semibold'
-                      : 'border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                      ? 'border border-sage/35 bg-sage-soft text-sage font-semibold'
+                      : 'border border-hairline bg-canvas text-ink-secondary hover:text-ink'
                   }`}
                 >
                   {name} ({count})
@@ -155,7 +155,7 @@ export function PhotoGalleryTab({
             <button
               type="button"
               onClick={() => onOpenLightbox(filteredPhotos[0], true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-bold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3.5 py-1.5 font-display text-xs font-bold text-canvas hover:bg-white transition-colors cursor-pointer"
             >
               <Film className="h-3.5 w-3.5" />
               Lancer le Timelapse
@@ -166,10 +166,10 @@ export function PhotoGalleryTab({
 
       {/* Grille des photos */}
       {orderedPhotos.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-zinc-800 p-10 text-center">
-          <Camera className="mx-auto h-8 w-8 text-zinc-600" />
-          <p className="mt-2 text-sm text-zinc-300">Aucune photo souvenir pour le moment</p>
-          <p className="mt-1 text-xs text-zinc-500">
+        <div className="rounded-xl border border-dashed border-hairline-strong bg-surface/60 p-10 text-center">
+          <Camera className="mx-auto h-8 w-8 text-ink-muted" />
+          <p className="mt-2 text-sm text-ink-secondary">Aucune photo souvenir pour le moment</p>
+          <p className="mt-1 text-xs text-ink-muted">
             Ajoute des photos depuis la carte « 1 photo / heure » dans l’onglet Défis.
           </p>
         </div>
@@ -181,25 +181,25 @@ export function PhotoGalleryTab({
               <div
                 key={log.id}
                 onClick={() => onOpenLightbox(log, false)}
-                className="group overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 cursor-pointer hover:border-emerald-500/40 transition-all"
+                className="group overflow-hidden rounded-xl border border-hairline bg-surface cursor-pointer hover:border-hairline-strong transition-colors"
               >
-                <div className="relative aspect-[4/3] overflow-hidden bg-zinc-950">
+                <div className="relative aspect-[4/3] overflow-hidden bg-canvas">
                   <img
                     src={log.photo_url || log.photo_path || ''}
                     alt={log.note || 'Photo défi'}
                     className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   {log.slot_index && (
-                    <span className="absolute left-3 top-3 rounded-lg bg-zinc-950/80 px-2 py-1 font-mono-num text-xs font-bold text-emerald-400 backdrop-blur-sm">
+                    <span className="absolute left-3 top-3 rounded-md border border-hairline bg-canvas/85 px-2 py-1 font-mono-num text-xs font-bold text-sage backdrop-blur-xs">
                       Heure {log.slot_index}
                     </span>
                   )}
                 </div>
                 <div className="p-3.5">
-                  <p className="text-sm font-medium text-zinc-100 truncate">
+                  <p className="text-sm font-medium text-ink truncate">
                     {log.note || `Souvenir H${log.slot_index || ''}`}
                   </p>
-                  <p className="mt-0.5 text-xs text-zinc-500">
+                  <p className="mt-0.5 text-xs text-ink-muted">
                     Par {author} · {formatRelativeTime(log.created_at)}
                   </p>
                 </div>

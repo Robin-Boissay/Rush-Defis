@@ -58,7 +58,7 @@ export function ConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
       onClick={() => {
         if (!loading) onCancel();
       }}
@@ -68,16 +68,16 @@ export function ConfirmModal({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6 shadow-2xl"
+        className="w-full max-w-md rounded-xl border border-hairline-strong bg-surface p-5 sm:p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             <div
-              className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+              className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border ${
                 isDanger
-                  ? 'border-rose-500/30 bg-rose-500/15 text-rose-400'
-                  : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-400'
+                  ? 'border-coral/35 bg-coral-soft text-coral'
+                  : 'border-sage/35 bg-sage-soft text-sage'
               }`}
             >
               {isDanger ? (
@@ -89,11 +89,11 @@ export function ConfirmModal({
             <div className="min-w-0">
               <h2
                 id={titleId}
-                className="font-display text-base sm:text-lg font-bold text-zinc-100"
+                className="font-display text-base sm:text-lg font-bold tracking-tight text-ink"
               >
                 {title}
               </h2>
-              <p id={descriptionId} className="mt-1.5 text-sm leading-relaxed text-zinc-400">
+              <p id={descriptionId} className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
                 {description}
               </p>
             </div>
@@ -104,7 +104,7 @@ export function ConfirmModal({
             disabled={loading}
             onClick={onCancel}
             aria-label="Fermer"
-            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-40 cursor-pointer shrink-0"
+            className="rounded-lg p-1.5 text-ink-secondary hover:bg-surface-elevated hover:text-ink disabled:opacity-40 transition-colors cursor-pointer shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
@@ -116,7 +116,7 @@ export function ConfirmModal({
             type="button"
             disabled={loading}
             onClick={onCancel}
-            className="w-full sm:w-auto rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2.5 text-sm font-semibold text-zinc-200 hover:bg-zinc-800 disabled:opacity-50 transition-colors cursor-pointer"
+            className="w-full sm:w-auto rounded-lg border border-hairline-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink hover:bg-surface-elevated disabled:opacity-50 transition-colors cursor-pointer"
           >
             {cancelLabel}
           </button>
@@ -125,10 +125,10 @@ export function ConfirmModal({
             type="button"
             disabled={loading}
             onClick={() => void onConfirm()}
-            className={`inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-50 transition-colors cursor-pointer ${
+            className={`inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-display text-sm font-bold disabled:opacity-50 transition-colors cursor-pointer ${
               isDanger
-                ? 'bg-rose-500 text-white hover:bg-rose-400'
-                : 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400'
+                ? 'bg-coral text-canvas hover:opacity-90'
+                : 'bg-ink text-canvas hover:bg-white'
             }`}
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
