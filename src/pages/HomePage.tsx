@@ -182,12 +182,12 @@ export function HomePage() {
 
                 const statusLabel = isLive ? 'En cours' : isPaused ? 'En pause' : 'En attente';
                 const statusColor = isLive
-                  ? 'text-copper'
+                  ? 'text-ink-secondary'
                   : isPaused
-                    ? 'text-ink-secondary'
+                    ? 'text-ink-muted'
                     : 'text-steel';
                 const dotColor = isLive
-                  ? 'bg-copper'
+                  ? 'bg-sage'
                   : isPaused
                     ? 'bg-ink-muted'
                     : 'bg-steel';
@@ -197,7 +197,7 @@ export function HomePage() {
                     key={session.id}
                     type="button"
                     onClick={() => navigate(`/sessions/${session.id}`)}
-                    className="group w-full rounded-xl border border-hairline bg-surface p-5 text-left transition-colors hover:border-hairline-strong hover:bg-surface-elevated/60 active:scale-[0.995] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper/60"
+                    className="group w-full rounded-xl border border-hairline bg-surface p-5 text-left transition-colors hover:border-hairline-strong hover:bg-surface-elevated/60 active:scale-[0.995] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
                   >
                     {/* Ligne statut + participants */}
                     <div className="flex items-center justify-between gap-3">
@@ -273,8 +273,8 @@ export function HomePage() {
                       </div>
 
                       {pendingPhotoSlot !== null ? (
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-copper">
-                          <Camera className="h-3.5 w-3.5" />
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-surface-elevated px-2 py-1 text-xs font-medium text-ink">
+                          <Camera className="h-3.5 w-3.5 text-ink-secondary" />
                           Photo H{pendingPhotoSlot} attendue
                         </span>
                       ) : (

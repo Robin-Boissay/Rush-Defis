@@ -106,7 +106,7 @@ export function Layout() {
 
           {/* Right Action */}
           <div className="flex items-center gap-2.5">
-            {location.pathname !== '/' && location.pathname !== '/sessions/new' && (
+            {location.pathname !== '/' && !location.pathname.startsWith('/sessions/') && (
               <button
                 type="button"
                 onClick={() => navigate('/sessions/new')}
@@ -122,7 +122,7 @@ export function Layout() {
                 type="button"
                 onClick={() => navigate('/profile')}
                 className={`${
-                  location.pathname === '/' || location.pathname === '/sessions/new'
+                  location.pathname === '/' || location.pathname.startsWith('/sessions/')
                     ? 'flex'
                     : 'hidden sm:flex'
                 } items-center rounded-full ring-offset-canvas hover:ring-2 hover:ring-hairline-strong transition-all cursor-pointer`}

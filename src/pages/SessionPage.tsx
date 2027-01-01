@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Activity,
-  ArrowLeft,
   BarChart3,
   Bell,
   BellOff,
@@ -12,6 +11,7 @@ import {
   EyeOff,
   Flag,
   Lock,
+  MoreHorizontal,
   Pause,
   Play,
   Plus,
@@ -121,6 +121,7 @@ export function SessionPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [alertPrefs, setAlertPrefs] = useState<AlertPreferences>(() => loadAlertPreferences());
   const [alertsPanelOpen, setAlertsPanelOpen] = useState(false);
+  const [hostMenuOpen, setHostMenuOpen] = useState(false);
   const [notifPermission, setNotifPermission] = useState(() => getNotificationPermission());
   const [countdownDismissed, setCountdownDismissed] = useState(false);
   const [anyStopwatchRunning, setAnyStopwatchRunning] = useState(() =>
@@ -149,6 +150,7 @@ export function SessionPage() {
   const countdownAlertedRef = useRef(false);
   const celebrationIdRef = useRef(0);
   const recapSectionRef = useRef<HTMLDivElement | null>(null);
+  const hostMenuRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(true);
   const currentSessionIdRef = useRef<string | undefined>(id);
   const alertPrefsRef = useRef<AlertPreferences>(alertPrefs);
@@ -158,6 +160,26 @@ export function SessionPage() {
 
   // Maintenir l'écran allumé tant qu'un chrono tourne dans cette session (même en changeant d'onglet)
   useWakeLock(anyStopwatchRunning);
+
+  useEffect(() => {
+    if (!hostMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (hostMenuRef.current && !hostMenuRef.current.contains(event.target as Node)) {
+        setHostMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setHostMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [hostMenuOpen]);
 
   const loadBundle = useCallback(async (): Promise<SessionBundle | null> => {
     if (!id) return null;
@@ -725,8 +747,165 @@ export function SessionPage() {
     await loadBundle();
   };
 
+  const utilityControls = (
+    <div className="flex items-center gap-1.5 shrink-0">
+      {!isCompleted && !isWaiting && (
+        <button
+          type="button"
+          onClick={() => {
+            setHostMenuOpen(false);
+            setAlertsPanelOpen((v) => !v);
+          }}
+          aria-expanded={alertsPanelOpen}
+          aria-label="Réglages d’alertes (sons, vibrations, notifications)"
+          title="Réglages d’alertes"
+          className={`relative inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+            alertsPanelOpen
+              ? 'border-hairline-strong bg-surface-elevated text-ink'
+              : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
+          }`}
+        >
+          {alertPrefs.soundEnabled || alertPrefs.vibrationEnabled ? (
+            <Bell className="h-4 w-4" />
+          ) : (
+            <BellOff className="h-4 w-4" />
+          )}
+          {(alertPrefs.soundEnabled || alertPrefs.vibrationEnabled) && !alertsPanelOpen && (
+            <span
+              aria-hidden="true"
+              className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-sage"
+            />
+          )}
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setInviteOpen(true)}
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-2.5 sm:px-3 font-mono-num text-xs font-semibold text-ink transition-colors hover:bg-surface-elevated cursor-pointer"
+      >
+        <Share2 className="h-3.5 w-3.5 text-ink-secondary" />
+        <span>{parseInviteCode(session.invite_code) || session.invite_code}</span>
+      </button>
+
+      {isHost && !isWaiting && (
+        <SessionTemplateBookmarkButton
+          session={session}
+          onTemplateChange={() => void loadBundle()}
+          onNotify={showToast}
+        />
+      )}
+
+      {isHost && (
+        <div ref={hostMenuRef} className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setAlertsPanelOpen(false);
+              setHostMenuOpen((v) => !v);
+            }}
+            aria-expanded={hostMenuOpen}
+            aria-haspopup="menu"
+            aria-label="Actions de la session"
+            title="Actions de la session (pause, terminer, paramètres)"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+              hostMenuOpen
+                ? 'border-hairline-strong bg-surface-elevated text-ink'
+                : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
+            }`}
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
+
+          {hostMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Actions de l’hôte"
+              className="animate-home-enter absolute right-0 top-full z-30 mt-1.5 w-56 rounded-xl border border-hairline-strong bg-surface-elevated p-1.5 shadow-2xl"
+            >
+              {!isCompleted && !isWaiting && session.status === 'active' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setHostMenuOpen(false);
+                    void handleStatusChange('pause');
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                >
+                  <Pause className="h-3.5 w-3.5 text-ink-secondary" />
+                  Mettre en pause
+                </button>
+              )}
+
+              {!isCompleted && !isWaiting && session.status === 'paused' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setHostMenuOpen(false);
+                    void handleStatusChange('resume');
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                >
+                  <Play className="h-3.5 w-3.5 text-sage fill-current" />
+                  Reprendre le chrono
+                </button>
+              )}
+
+              {!isCompleted && !isWaiting && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setHostMenuOpen(false);
+                    void handleStatusChange('complete');
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                >
+                  <Flag className="h-3.5 w-3.5 text-ink-secondary" />
+                  Terminer la session
+                </button>
+              )}
+
+              {!isCompleted && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setHostMenuOpen(false);
+                    setSettingsOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                >
+                  <Settings className="h-3.5 w-3.5 text-ink-secondary" />
+                  Paramètres (titre, durée)
+                </button>
+              )}
+
+              <div className="my-1 h-px bg-hairline" />
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setHostMenuOpen(false);
+                  void handleDeleteSession();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-coral transition-colors hover:bg-coral-soft cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Supprimer la session
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CelebrationOverlay event={celebration} onDismiss={dismissCelebration} />
       {victorySummary && (
         <VictoryCelebration
@@ -738,214 +917,138 @@ export function SessionPage() {
         />
       )}
 
-      {/* Barre supérieure compacte & alignée */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2 -ml-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface hover:text-ink cursor-pointer"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Accueil
-          </button>
-
-          <div className="flex items-center gap-1.5">
-            {!isCompleted && !isWaiting && (
-              <button
-                type="button"
-                onClick={() => setAlertsPanelOpen((v) => !v)}
-                aria-expanded={alertsPanelOpen}
-                aria-label="Réglages d’alertes (sons, vibrations, notifications)"
-                title="Réglages d’alertes"
-                className={`relative inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
-                  alertsPanelOpen
-                    ? 'border-copper/50 bg-copper-soft text-copper'
-                    : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
-                }`}
-              >
-                {alertPrefs.soundEnabled || alertPrefs.vibrationEnabled ? (
-                  <Bell className="h-4 w-4" />
-                ) : (
-                  <BellOff className="h-4 w-4" />
-                )}
-                {(alertPrefs.soundEnabled || alertPrefs.vibrationEnabled) && !alertsPanelOpen && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-copper"
-                  />
-                )}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setInviteOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-3 font-mono-num text-xs font-semibold text-ink transition-colors hover:bg-surface-elevated cursor-pointer"
-            >
-              <Share2 className="h-3.5 w-3.5 text-copper" />
-              <span>{parseInviteCode(session.invite_code) || session.invite_code}</span>
-            </button>
-
-            {isHost && !isWaiting && (
-              <SessionTemplateBookmarkButton
-                session={session}
-                onTemplateChange={() => void loadBundle()}
-                onNotify={showToast}
-              />
-            )}
-
-            {isHost && !isCompleted && (
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink cursor-pointer"
-                title="Paramètres de la session (titre, durée)"
-                aria-label="Paramètres de la session"
-              >
-                <Settings className="h-4 w-4" />
-              </button>
-            )}
-
-            {isHost && (
-              <button
-                type="button"
-                onClick={() => void handleDeleteSession()}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-muted transition-colors hover:border-coral/40 hover:text-coral cursor-pointer"
-                title="Supprimer la session"
-                aria-label="Supprimer la session"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+      {/* Hero: Salle d'attente unifiée en statut waiting, sinon Hero Chrono Suisse ouvert */}
+      {isWaiting ? (
+        <div className="space-y-3">
+          <div className="flex items-center justify-end">{utilityControls}</div>
+          <SessionLobby
+            session={session}
+            participants={participants}
+            challengesCount={challenges.length}
+            currentUserId={profile.id}
+            isHost={isHost}
+            onRefresh={async () => {
+              await loadBundle();
+            }}
+            onStartSession={() => handleStatusChange('start')}
+            onNotify={(msg) => showToast(msg)}
+          />
         </div>
-
-        {/* Tiroir d'alertes repliable (hors du Hero) */}
-        {alertsPanelOpen && !isCompleted && !isWaiting && (
-          <div className="animate-home-enter flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-surface px-3.5 py-2.5">
-            <span className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
-              Alertes de session
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => updateAlertPrefs({ soundEnabled: !alertPrefs.soundEnabled })}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
-                  alertPrefs.soundEnabled
-                    ? 'border-copper/45 bg-copper-soft text-copper'
-                    : 'border-hairline bg-canvas text-ink-muted hover:text-ink'
+      ) : (
+        <section className="space-y-3.5 border-b border-hairline pb-4">
+          {/* Ligne compacte : statut à gauche, utilitaires discrets à droite */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em]">
+              <span
+                className={`inline-flex items-center gap-1.5 ${
+                  session.status === 'active'
+                    ? 'text-ink-secondary'
+                    : session.status === 'paused'
+                      ? 'text-ink-muted'
+                      : 'text-sage'
                 }`}
               >
-                {alertPrefs.soundEnabled ? (
-                  <Volume2 className="h-3.5 w-3.5" />
-                ) : (
-                  <VolumeX className="h-3.5 w-3.5" />
-                )}
-                Sons {alertPrefs.soundEnabled ? 'actifs' : 'coupés'}
-              </button>
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    session.status === 'active'
+                      ? 'bg-sage'
+                      : session.status === 'paused'
+                        ? 'bg-ink-muted'
+                        : 'bg-sage'
+                  }`}
+                />
+                {session.status === 'active'
+                  ? 'En direct'
+                  : session.status === 'paused'
+                    ? 'En pause'
+                    : 'Terminée'}
+              </span>
 
-              {isVibrationSupported() && (
+              <span className="text-ink-muted">·</span>
+
+              <span className="inline-flex items-center gap-1 text-ink-muted">
+                {session.mode === 'coop' ? (
+                  <Users className="h-3 w-3" />
+                ) : (
+                  <Swords className="h-3 w-3" />
+                )}
+                {session.mode === 'coop'
+                  ? 'Coopératif'
+                  : session.mode === 'competitive_teams'
+                    ? 'Équipes'
+                    : 'Solo'}
+              </span>
+            </div>
+
+            {utilityControls}
+          </div>
+
+          {/* Tiroir d'alertes repliable */}
+          {alertsPanelOpen && !isCompleted && (
+            <div className="animate-home-enter flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-surface px-3.5 py-2.5">
+              <span className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                Alertes de session
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() =>
-                    updateAlertPrefs({ vibrationEnabled: !alertPrefs.vibrationEnabled })
-                  }
+                  onClick={() => updateAlertPrefs({ soundEnabled: !alertPrefs.soundEnabled })}
                   className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
-                    alertPrefs.vibrationEnabled
-                      ? 'border-copper/45 bg-copper-soft text-copper'
+                    alertPrefs.soundEnabled
+                      ? 'border-sage/45 bg-sage-soft text-sage'
                       : 'border-hairline bg-canvas text-ink-muted hover:text-ink'
                   }`}
                 >
-                  <Smartphone className="h-3.5 w-3.5" />
-                  Vibrations
-                </button>
-              )}
-
-              {isNotificationSupported() && (
-                <button
-                  type="button"
-                  onClick={() => void handleToggleNotifications()}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
-                    alertPrefs.notificationsEnabled && notifPermission === 'granted'
-                      ? 'border-sage/45 bg-sage-soft text-sage'
-                      : 'border-hairline bg-canvas text-ink-secondary hover:text-ink'
-                  }`}
-                >
-                  {alertPrefs.notificationsEnabled && notifPermission === 'granted' ? (
-                    <Bell className="h-3.5 w-3.5" />
+                  {alertPrefs.soundEnabled ? (
+                    <Volume2 className="h-3.5 w-3.5" />
                   ) : (
-                    <BellOff className="h-3.5 w-3.5" />
+                    <VolumeX className="h-3.5 w-3.5" />
                   )}
-                  Notifications PWA
+                  Sons {alertPrefs.soundEnabled ? 'actifs' : 'coupés'}
                 </button>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
 
-      {/* Hero: Salle d'attente unifiée en statut waiting, sinon Hero Chrono Suisse ouvert */}
-      {isWaiting ? (
-        <SessionLobby
-          session={session}
-          participants={participants}
-          challengesCount={challenges.length}
-          currentUserId={profile.id}
-          isHost={isHost}
-          onRefresh={async () => {
-            await loadBundle();
-          }}
-          onStartSession={() => handleStatusChange('start')}
-          onNotify={(msg) => showToast(msg)}
-        />
-      ) : (
-        <section className="space-y-4 border-b border-hairline pb-5">
-          {/* Ligne statut + titre + contrôles hôte */}
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="min-w-0 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em]">
-                <span
-                  className={`inline-flex items-center gap-1.5 ${
-                    session.status === 'active'
-                      ? 'text-copper'
-                      : session.status === 'paused'
-                        ? 'text-ink-secondary'
-                        : 'text-sage'
-                  }`}
-                >
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      session.status === 'active'
-                        ? 'bg-copper'
-                        : session.status === 'paused'
-                          ? 'bg-ink-muted'
-                          : 'bg-sage'
+                {isVibrationSupported() && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAlertPrefs({ vibrationEnabled: !alertPrefs.vibrationEnabled })
+                    }
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                      alertPrefs.vibrationEnabled
+                        ? 'border-sage/45 bg-sage-soft text-sage'
+                        : 'border-hairline bg-canvas text-ink-muted hover:text-ink'
                     }`}
-                  />
-                  {session.status === 'active'
-                    ? 'En direct'
-                    : session.status === 'paused'
-                      ? 'En pause'
-                      : 'Terminée'}
-                </span>
+                  >
+                    <Smartphone className="h-3.5 w-3.5" />
+                    Vibrations
+                  </button>
+                )}
 
-                <span className="text-ink-muted">·</span>
-
-                <span className="inline-flex items-center gap-1 text-ink-secondary">
-                  {session.mode === 'coop' ? (
-                    <Users className="h-3 w-3" />
-                  ) : (
-                    <Swords className="h-3 w-3" />
-                  )}
-                  {session.mode === 'coop'
-                    ? 'Coopératif'
-                    : session.mode === 'competitive_teams'
-                      ? 'Équipes'
-                      : 'Solo'}
-                </span>
+                {isNotificationSupported() && (
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleNotifications()}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                      alertPrefs.notificationsEnabled && notifPermission === 'granted'
+                        ? 'border-sage/45 bg-sage-soft text-sage'
+                        : 'border-hairline bg-canvas text-ink-secondary hover:text-ink'
+                    }`}
+                  >
+                    {alertPrefs.notificationsEnabled && notifPermission === 'granted' ? (
+                      <Bell className="h-3.5 w-3.5" />
+                    ) : (
+                      <BellOff className="h-3.5 w-3.5" />
+                    )}
+                    Notifications PWA
+                  </button>
+                )}
               </div>
+            </div>
+          )}
 
+          {/* Titre + Chrono de précision */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0 space-y-1">
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
                 {session.title}
               </h1>
@@ -956,9 +1059,8 @@ export function SessionPage() {
               )}
             </div>
 
-            {/* Chrono de précision + Contrôles Hôte */}
-            <div className="flex flex-wrap items-end justify-between gap-4 lg:justify-end">
-              <div>
+            <div className="flex flex-wrap items-end justify-between gap-3 sm:justify-end shrink-0">
+              <div className="sm:text-right">
                 <p className="font-mono-num text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                   {isCompleted ? 'Durée finale' : isTimeUp ? 'Temps écoulé' : 'Temps restant'}
                 </p>
@@ -971,44 +1073,22 @@ export function SessionPage() {
                 </p>
               </div>
 
-              {isHost && !isCompleted && (
-                <div className="flex items-center gap-2 pb-0.5">
-                  {session.status === 'active' && (
-                    <button
-                      type="button"
-                      onClick={() => void handleStatusChange('pause')}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-3.5 font-display text-xs font-bold text-ink transition-colors hover:bg-surface-elevated cursor-pointer"
-                    >
-                      <Pause className="h-3.5 w-3.5 text-copper" />
-                      Pause
-                    </button>
-                  )}
-                  {session.status === 'paused' && (
-                    <button
-                      type="button"
-                      onClick={() => void handleStatusChange('resume')}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-ink px-3.5 font-display text-xs font-bold text-canvas transition-colors hover:bg-white cursor-pointer"
-                    >
-                      <Play className="h-3.5 w-3.5 fill-current" />
-                      Reprendre
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void handleStatusChange('complete')}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3.5 font-display text-xs font-bold text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink cursor-pointer"
-                    title="Terminer la session"
-                  >
-                    <Flag className="h-3.5 w-3.5" />
-                    Finir
-                  </button>
-                </div>
+              {/* Visible uniquement quand la session est en pause pour reprendre en 1 tap */}
+              {isHost && session.status === 'paused' && (
+                <button
+                  type="button"
+                  onClick={() => void handleStatusChange('resume')}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-ink px-3.5 font-display text-xs font-bold text-canvas transition-colors hover:bg-white cursor-pointer"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Reprendre
+                </button>
               )}
             </div>
           </div>
 
           {/* Jauge unifiée : Avancement global vs Repère de temps écoulé */}
-          <div className="space-y-2 pt-1">
+          <div className="space-y-2 pt-0.5">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <span className="font-mono-num font-bold text-sage">
@@ -1041,7 +1121,7 @@ export function SessionPage() {
                   photoCountdown.nextSlot !== null &&
                   photoCountdown.secondsUntilNextSlot !== null && (
                     <span className="inline-flex items-center gap-1 text-ink-secondary">
-                      <Camera className="h-3 w-3 text-copper" />
+                      <Camera className="h-3 w-3 text-ink-muted" />
                       H{photoCountdown.nextSlot} dans{' '}
                       {formatHumanDuration(Math.max(60, photoCountdown.secondsUntilNextSlot))}
                     </span>
