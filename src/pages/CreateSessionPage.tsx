@@ -9,6 +9,7 @@ import {
   BookOpen,
   Camera,
   CheckSquare,
+  ChevronDown,
   Clock,
   Hash,
   Pencil,
@@ -25,6 +26,7 @@ import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import { SESSION_PRESETS } from '../lib/presets';
 import { formatHumanDuration } from '../lib/format';
+import { getFrequentSessionDurations } from '../lib/stats';
 import { sessionBundleToDraft } from '../lib/templates';
 import { computeBuilderWorkloadSummary } from '../lib/challengeLibrary';
 import {
@@ -46,13 +48,14 @@ import { ChallengeFormModal } from '../components/ChallengeFormModal';
 import { ChallengeLibraryModal } from '../components/ChallengeLibraryModal';
 import { ExercisePicker } from '../components/ExercisePicker';
 
-const DURATION_CHIPS = [
-  { label: '3h', hours: 3 },
-  { label: '6h', hours: 6 },
-  { label: '10h', hours: 10 },
-  { label: '12h', hours: 12 },
-  { label: '24h', hours: 24 },
-];
+function formatDurationChip(totalSeconds: number): string {
+  const totalMinutes = Math.max(1, Math.round(totalSeconds / 60));
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  if (h === 0) return `${m} min`;
+  if (m === 0) return `${h}h`;
+  return `${h}h${String(m).padStart(2, '0')}`;
+}
 
 const MODE_LABELS: Record<SessionMode, string> = {
   coop: 'Coopératif',
@@ -74,15 +77,16 @@ export function CreateSessionPage() {
   const fromSessionId = searchParams.get('from');
   const inviteFriendId = searchParams.get('invite');
 
-  const [title, setTitle] = useState('Marathon 10h — Entre amis');
+  const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [mode, setMode] = useState<SessionMode>('coop');
-  const [hours, setHours] = useState(10);
+  const [hours, setHours] = useState(1);
   const [minutes, setMinutes] = useState(0);
-  const [challenges, setChallenges] = useState<CreateChallengeDraft[]>(
-    () => SESSION_PRESETS[0].challenges.map((c) => ({ ...c })),
-  );
+  const [challenges, setChallenges] = useState<CreateChallengeDraft[]>([]);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
+
+  // Panneau modèles repliable (fermé par défaut)
+  const [templatesOpen, setTemplatesOpen] = useState(false);
 
   // Modales bibliothèque & édition de défi
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -184,6 +188,11 @@ export function CreateSessionPage() {
     return getMostUsedExercises(profile.id, userSessions, exercises);
   }, [profile, userSessions, exercises]);
 
+  const suggestedDurations = useMemo(
+    () => getFrequentSessionDurations(userSessions),
+    [userSessions],
+  );
+
   const applyPreset = (presetId: string) => {
     const preset = SESSION_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
@@ -195,6 +204,8 @@ export function CreateSessionPage() {
     setChallenges(preset.challenges.map((c) => ({ ...c })));
     setActiveSourceLabel(null);
     setPrefillError(null);
+    setError(null);
+    setTemplatesOpen(false);
   };
 
   const applyCustomTemplate = (template: SessionBundle) => {
@@ -213,6 +224,8 @@ export function CreateSessionPage() {
     setTeamAssignments(draft.teamAssignments);
     setActiveSourceLabel(template.session.title);
     setPrefillError(null);
+    setError(null);
+    setTemplatesOpen(false);
   };
 
   const handleRemoveTemplate = async (e: React.MouseEvent, sessionId: string) => {
@@ -305,7 +318,10 @@ export function CreateSessionPage() {
               ? parsedSteps
               : [30, 60, 120]
             : [1],
-      points: Math.max(10, newPoints),
+      points:
+        newType === 'photo_periodic'
+          ? 0
+          : Math.max(10, Math.round(Number.isFinite(newPoints) ? newPoints : 10)),
       interval_minutes: newType === 'photo_periodic' ? 60 : null,
     };
 
@@ -375,30 +391,139 @@ export function CreateSessionPage() {
     new Set(['Équipe A', 'Équipe B', 'Équipe C', ...Object.values(teamAssignments).filter(Boolean)]),
   );
 
+  const isSportUnified = newCategory === 'sport' && (newType === 'counter' || newType === 'timer');
+
   return (
     <>
-    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-7 pb-10">
-      <header className="flex items-start gap-3.5">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          aria-label="Retour"
-          className="mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-hairline-strong bg-surface text-ink-secondary transition-colors hover:bg-surface-elevated hover:text-ink cursor-pointer"
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </button>
-        <div className="space-y-1">
-          <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
-            NOUVELLE SESSION
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6 pb-10">
+      <header className="flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            aria-label="Retour"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-hairline-strong bg-surface text-ink-secondary transition-colors hover:bg-surface-elevated hover:text-ink cursor-pointer"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <h1 className="truncate font-display text-xl sm:text-2xl font-extrabold tracking-tight text-ink">
             Créer une session
           </h1>
-          <p className="text-sm text-ink-secondary">
-            Choisis un modèle tout prêt ou construis ta liste sur mesure.
-          </p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setTemplatesOpen((prev) => !prev)}
+          aria-expanded={templatesOpen}
+          aria-controls="session-templates-panel"
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+            templatesOpen
+              ? 'border-sage/45 bg-sage-soft text-sage'
+              : 'border-hairline-strong bg-surface text-ink hover:bg-surface-elevated'
+          }`}
+        >
+          <Sparkles className={`h-3.5 w-3.5 ${templatesOpen ? 'text-sage' : 'text-copper'}`} />
+          <span>Modèles</span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 transition-transform duration-200 ${
+              templatesOpen ? 'rotate-180 text-sage' : 'text-ink-muted'
+            }`}
+          />
+        </button>
       </header>
+
+      {templatesOpen && (
+        <div
+          id="session-templates-panel"
+          className="rounded-xl border border-hairline-strong bg-surface p-4 space-y-5 animate-home-morph"
+        >
+          {/* Mes modèles personnalisés */}
+          <section className="space-y-3">
+            <p className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+              <Bookmark className="h-3.5 w-3.5 text-copper" />
+              Mes modèles personnalisés
+            </p>
+
+            {templatesLoading ? (
+              <div className="rounded-xl border border-hairline bg-canvas/60 px-4 py-3 text-xs text-ink-muted">
+                Chargement de tes modèles...
+              </div>
+            ) : customTemplates.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-hairline-strong bg-canvas/40 px-4 py-3.5 text-xs text-ink-muted">
+                Aucun modèle enregistré pour le moment. Coche « Sauvegarder comme modèle réutilisable » ci-dessous ou marque une session depuis l’historique.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {customTemplates.map((tpl) => {
+                  const isRemoving = removingTemplateId === tpl.session.id;
+                  return (
+                    <div
+                      key={tpl.session.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => applyCustomTemplate(tpl)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          applyCustomTemplate(tpl);
+                        }
+                      }}
+                      className="group relative rounded-xl border border-hairline bg-canvas/75 p-4 text-left transition-colors hover:border-copper/45 hover:bg-surface-elevated/70 cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-display text-sm font-bold text-ink line-clamp-1">
+                          {tpl.session.title}
+                        </p>
+                        <button
+                          type="button"
+                          disabled={isRemoving}
+                          onClick={(e) => void handleRemoveTemplate(e, tpl.session.id)}
+                          className="rounded-md p-1 text-ink-muted hover:bg-coral-soft hover:text-coral transition-colors cursor-pointer shrink-0 disabled:opacity-40"
+                          title="Retirer des modèles"
+                          aria-label={`Retirer « ${tpl.session.title} » des modèles`}
+                        >
+                          <BookmarkX className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <p className="mt-1 text-xs text-ink-secondary line-clamp-2">
+                        {tpl.session.description || MODE_LABELS[tpl.session.mode]}
+                      </p>
+                      <p className="mt-2.5 font-mono-num text-[11px] font-medium text-copper">
+                        {tpl.challenges.length} défis · {formatHumanDuration(tpl.session.duration_seconds)} ·{' '}
+                        {MODE_LABELS[tpl.session.mode]}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Modèles prêts à jouer */}
+          <section className="border-t border-hairline pt-4 space-y-3">
+            <p className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+              <Sparkles className="h-3.5 w-3.5 text-sage" />
+              Modèles prêts à jouer
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {SESSION_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyPreset(preset.id)}
+                  className="rounded-xl border border-hairline bg-canvas/75 p-4 text-left transition-colors hover:border-hairline-strong hover:bg-surface-elevated/70 cursor-pointer"
+                >
+                  <p className="font-display text-sm font-bold text-ink">{preset.name}</p>
+                  <p className="mt-1 text-xs text-ink-secondary line-clamp-2">{preset.subtitle}</p>
+                  <p className="mt-2.5 font-mono-num text-[11px] font-semibold text-sage">
+                    {preset.challenges.length} défis · {formatHumanDuration(preset.duration_seconds)}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
 
       {activeSourceLabel && (
         <div className="flex items-center gap-2.5 rounded-xl border border-sage/35 bg-sage-soft px-4 py-3 text-xs text-ink">
@@ -415,94 +540,8 @@ export function CreateSessionPage() {
         </div>
       )}
 
-      {/* Mes modèles personnalisés */}
-      <section className="space-y-3">
-        <p className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
-          <Bookmark className="h-3.5 w-3.5 text-copper" />
-          Mes modèles personnalisés
-        </p>
-
-        {templatesLoading ? (
-          <div className="rounded-xl border border-hairline bg-surface px-4 py-3 text-xs text-ink-muted">
-            Chargement de tes modèles...
-          </div>
-        ) : customTemplates.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-hairline-strong bg-surface/50 px-4 py-3.5 text-xs text-ink-muted">
-            Aucun modèle enregistré pour le moment. Coche « Sauvegarder comme modèle réutilisable » ci-dessous ou marque une session depuis l’historique.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {customTemplates.map((tpl) => {
-              const isRemoving = removingTemplateId === tpl.session.id;
-              return (
-                <div
-                  key={tpl.session.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => applyCustomTemplate(tpl)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      applyCustomTemplate(tpl);
-                    }
-                  }}
-                  className="group relative rounded-xl border border-hairline bg-surface p-4 text-left transition-colors hover:border-copper/45 hover:bg-surface-elevated/60 cursor-pointer"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-display text-sm font-bold text-ink line-clamp-1">
-                      {tpl.session.title}
-                    </p>
-                    <button
-                      type="button"
-                      disabled={isRemoving}
-                      onClick={(e) => void handleRemoveTemplate(e, tpl.session.id)}
-                      className="rounded-md p-1 text-ink-muted hover:bg-coral-soft hover:text-coral transition-colors cursor-pointer shrink-0 disabled:opacity-40"
-                      title="Retirer des modèles"
-                      aria-label={`Retirer « ${tpl.session.title} » des modèles`}
-                    >
-                      <BookmarkX className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <p className="mt-1 text-xs text-ink-secondary line-clamp-2">
-                    {tpl.session.description || MODE_LABELS[tpl.session.mode]}
-                  </p>
-                  <p className="mt-2.5 font-mono-num text-[11px] font-medium text-copper">
-                    {tpl.challenges.length} défis · {formatHumanDuration(tpl.session.duration_seconds)} ·{' '}
-                    {MODE_LABELS[tpl.session.mode]}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Modèles rapides */}
-      <section className="space-y-3">
-        <p className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
-          <Sparkles className="h-3.5 w-3.5 text-sage" />
-          Modèles prêts à jouer
-        </p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {SESSION_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => applyPreset(preset.id)}
-              className="rounded-xl border border-hairline bg-surface p-4 text-left transition-colors hover:border-hairline-strong hover:bg-surface-elevated/60 cursor-pointer"
-            >
-              <p className="font-display text-sm font-bold text-ink">{preset.name}</p>
-              <p className="mt-1 text-xs text-ink-secondary line-clamp-2">{preset.subtitle}</p>
-              <p className="mt-2.5 font-mono-num text-[11px] font-semibold text-sage">
-                {preset.challenges.length} défis · {Math.round(preset.duration_seconds / 3600)}h
-              </p>
-            </button>
-          ))}
-        </div>
-      </section>
-
       {/* Paramètres principaux */}
-      <section className="border-t border-hairline pt-6 space-y-5">
+      <section className="space-y-5">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
@@ -512,7 +551,7 @@ export function CreateSessionPage() {
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex : Marathon 10h — Samedi soir"
+              placeholder="Ex : Session 1h — Entre amis"
               className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
             />
           </div>
@@ -585,45 +624,68 @@ export function CreateSessionPage() {
           <label className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
             Durée du chronomètre
           </label>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {DURATION_CHIPS.map((chip) => (
-              <button
-                key={chip.hours}
-                type="button"
-                onClick={() => {
-                  setHours(chip.hours);
-                  setMinutes(0);
-                }}
-                className={`rounded-md px-3 py-1.5 text-xs font-mono-num font-semibold border transition-colors cursor-pointer ${
-                  hours === chip.hours && minutes === 0
-                    ? 'border-sage/45 bg-sage-soft text-sage'
-                    : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
-                }`}
-              >
-                {chip.label}
-              </button>
-            ))}
+          <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
+            {/* Saisie manuelle principale (pré-remplie à 1h 00) */}
+            <div className="inline-flex items-center gap-2.5 self-start rounded-xl border border-hairline-strong bg-surface px-3.5 py-2.5">
+              <Clock className="h-4 w-4 shrink-0 text-sage" />
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={72}
+                  aria-label="Heures"
+                  value={hours}
+                  onChange={(e) =>
+                    setHours(Math.max(0, Math.min(72, Number(e.target.value) || 0)))
+                  }
+                  className="w-16 rounded-lg border border-hairline-strong bg-canvas px-2.5 py-1.5 text-center font-mono-num text-base font-bold text-ink focus:border-copper/60 focus:outline-none"
+                />
+                <span className="font-mono-num text-xs font-semibold text-ink-secondary">h</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={59}
+                  aria-label="Minutes"
+                  value={minutes}
+                  onChange={(e) =>
+                    setMinutes(Math.max(0, Math.min(59, Number(e.target.value) || 0)))
+                  }
+                  className="w-16 rounded-lg border border-hairline-strong bg-canvas px-2.5 py-1.5 text-center font-mono-num text-base font-bold text-ink focus:border-copper/60 focus:outline-none"
+                />
+                <span className="font-mono-num text-xs font-semibold text-ink-secondary">min</span>
+              </div>
+            </div>
 
-            <div className="flex items-center gap-1.5 ml-auto">
-              <Clock className="h-4 w-4 text-ink-muted" />
-              <input
-                type="number"
-                min={0}
-                max={72}
-                value={hours}
-                onChange={(e) => setHours(Math.max(0, Number(e.target.value)))}
-                className="w-16 rounded-lg border border-hairline-strong bg-surface px-2.5 py-1.5 text-center font-mono-num text-sm text-ink focus:border-copper/60 focus:outline-none"
-              />
-              <span className="text-xs text-ink-secondary">h</span>
-              <input
-                type="number"
-                min={0}
-                max={59}
-                value={minutes}
-                onChange={(e) => setMinutes(Math.max(0, Math.min(59, Number(e.target.value))))}
-                className="w-16 rounded-lg border border-hairline-strong bg-surface px-2.5 py-1.5 text-center font-mono-num text-sm text-ink focus:border-copper/60 focus:outline-none"
-              />
-              <span className="text-xs text-ink-secondary">min</span>
+            {/* 3 suggestions issues des durées les plus fréquentes de l'utilisateur */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-medium text-ink-muted">Suggestions :</span>
+              {suggestedDurations.map((durationSec) => {
+                const totalMin = Math.max(1, Math.round(durationSec / 60));
+                const chipHours = Math.floor(totalMin / 60);
+                const chipMinutes = totalMin % 60;
+                const isSelected = hours === chipHours && minutes === chipMinutes;
+                return (
+                  <button
+                    key={durationSec}
+                    type="button"
+                    onClick={() => {
+                      setHours(chipHours);
+                      setMinutes(chipMinutes);
+                    }}
+                    className={`rounded-lg border px-3 py-2 font-mono-num text-xs font-semibold transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'border-sage/45 bg-sage-soft text-sage'
+                        : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
+                    }`}
+                  >
+                    {formatDurationChip(durationSec)}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -755,7 +817,7 @@ export function CreateSessionPage() {
                   <strong className="font-mono-num text-copper">{summary.totalPhotos}</strong> photos
                 </span>
               )}
-              {mode !== 'coop' && (
+              {summary.totalPoints > 0 && (
                 <span className="ml-auto font-mono-num text-copper font-semibold">
                   {summary.totalPoints} pts en jeu
                 </span>
@@ -795,7 +857,7 @@ export function CreateSessionPage() {
                               ? `${Math.round(c.target_value / 60)} min`
                               : `${c.target_value} ${c.unit}`.trim()}
                         </span>
-                        {mode !== 'coop' && (
+                        {c.type !== 'photo_periodic' && (
                           <>
                             <span className="text-ink-muted">•</span>
                             <span className="font-mono-num text-copper">{c.points} pts</span>
@@ -857,12 +919,16 @@ export function CreateSessionPage() {
             Ajouter un défi personnalisé
           </p>
 
-          {newCategory === 'sport' && (
+          {isSportUnified ? (
             <ExercisePicker
+              unified
               exercises={exercises}
               mostUsed={mostUsedExercises}
               selectedExerciseId={newExerciseId}
               value={newTitle}
+              maxLength={120}
+              placeholder="Rechercher un exercice (pompes, gainage, planche...)"
+              onValueChange={setNewTitle}
               onSelectExercise={handleSelectCatalogExercise}
               onClearExercise={() => setNewExerciseId(null)}
               onUseCustomText={(customTitle) => {
@@ -870,51 +936,27 @@ export function CreateSessionPage() {
                 setNewTitle(customTitle);
               }}
             />
-          )}
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          ) : (
             <input
               type="text"
+              maxLength={120}
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               placeholder={
-                newCategory === 'sport'
-                  ? 'Titre du défi (ex : 200 pompes, 15 min gainage...)'
-                  : 'Titre (ex : Top 1 Fortnite, 1 photo / heure...)'
+                newType === 'photo_periodic'
+                  ? 'Titre (ex : 1 photo / heure)'
+                  : newType === 'boolean'
+                    ? 'Titre (ex : Finir Minecraft, zéro téléphone...)'
+                    : 'Titre (ex : Top 1 Fortnite, 10 wins Bedwars...)'
               }
-              className="rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
+              className="w-full rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
             />
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={newScope}
-                onChange={(e) => setNewScope(e.target.value as ChallengeScope)}
-                className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 text-xs text-ink focus:border-copper/60 focus:outline-none"
-              >
-                <option value="individual">Par personne (× nb joueurs)</option>
-                <option value="collective">Collectif (objectif fixe)</option>
-              </select>
-              <select
-                value={newCategory}
-                onChange={(e) => {
-                  const next = e.target.value as 'sport' | 'gaming' | 'fun' | 'other';
-                  setNewCategory(next);
-                  if (next !== 'sport') {
-                    setNewExerciseId(null);
-                  }
-                }}
-                className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 text-xs text-ink focus:border-copper/60 focus:outline-none"
-              >
-                <option value="sport">Sport</option>
-                <option value="gaming">Gaming</option>
-                <option value="fun">Fun / Photo</option>
-                <option value="other">Autre</option>
-              </select>
-            </div>
-          </div>
+          )}
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             <select
               value={newType}
+              aria-label="Type de défi"
               onChange={(e) => {
                 const next = e.target.value as ChallengeType;
                 setNewType(next);
@@ -925,14 +967,14 @@ export function CreateSessionPage() {
                   setNewTarget(15);
                   setNewUnit('min');
                 } else if (next === 'photo_periodic') {
-                  setNewTarget(Math.max(1, hours));
+                  setNewTarget(Math.max(1, Math.round((hours * 60 + minutes) / 60)));
                   setNewUnit('photos');
                 } else if (next === 'counter') {
                   setNewTarget(100);
                   setNewUnit('reps');
                 }
               }}
-              className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 text-xs text-ink focus:border-copper/60 focus:outline-none"
+              className="col-span-2 sm:col-span-1 rounded-lg border border-hairline-strong bg-canvas px-3 py-2 text-xs text-ink focus:border-copper/60 focus:outline-none"
             >
               <option value="counter">Compteur (pompes, wins...)</option>
               <option value="timer">Chrono (minutes)</option>
@@ -940,13 +982,56 @@ export function CreateSessionPage() {
               <option value="photo_periodic">Photo périodique (1/h)</option>
             </select>
 
+            <select
+              value={newScope}
+              aria-label="Portée du défi"
+              onChange={(e) => setNewScope(e.target.value as ChallengeScope)}
+              className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 text-xs text-ink focus:border-copper/60 focus:outline-none"
+            >
+              <option value="individual">Par personne (× nb joueurs)</option>
+              <option value="collective">Collectif (objectif fixe)</option>
+            </select>
+
+            <select
+              value={newCategory}
+              aria-label="Catégorie du défi"
+              onChange={(e) => {
+                const next = e.target.value as 'sport' | 'gaming' | 'fun' | 'other';
+                setNewCategory(next);
+                if (next !== 'sport') {
+                  setNewExerciseId(null);
+                }
+              }}
+              className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 text-xs text-ink focus:border-copper/60 focus:outline-none"
+            >
+              <option value="sport">Sport</option>
+              <option value="gaming">Gaming</option>
+              <option value="fun">Fun / Photo</option>
+              <option value="other">Autre</option>
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {newType !== 'boolean' && (
               <input
                 type="number"
                 min={1}
                 value={newTarget}
+                aria-label={
+                  newType === 'timer'
+                    ? 'Objectif en minutes'
+                    : newType === 'photo_periodic'
+                      ? 'Nombre de photos'
+                      : 'Objectif'
+                }
                 onChange={(e) => setNewTarget(Number(e.target.value))}
-                placeholder={newType === 'timer' ? 'Minutes' : 'Objectif'}
+                placeholder={
+                  newType === 'timer'
+                    ? 'Minutes'
+                    : newType === 'photo_periodic'
+                      ? 'Nb photos'
+                      : 'Objectif'
+                }
                 className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 font-mono-num text-xs text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
               />
             )}
@@ -956,6 +1041,7 @@ export function CreateSessionPage() {
                 <input
                   type="text"
                   value={newUnit}
+                  aria-label="Unité"
                   onChange={(e) => setNewUnit(e.target.value)}
                   placeholder="Unité (pompes, wins...)"
                   className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
@@ -963,6 +1049,7 @@ export function CreateSessionPage() {
                 <input
                   type="text"
                   value={newQuickSteps}
+                  aria-label="Boutons rapides"
                   onChange={(e) => setNewQuickSteps(e.target.value)}
                   placeholder="Boutons (5, 10, 25)"
                   className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 font-mono-num text-xs text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
@@ -970,18 +1057,31 @@ export function CreateSessionPage() {
               </>
             )}
 
-            {mode !== 'coop' && (
-              <input
-                type="number"
-                min={10}
-                step={10}
-                value={newPoints}
-                onChange={(e) => setNewPoints(Number(e.target.value))}
-                placeholder="Points"
-                className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 font-mono-num text-xs text-copper placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
-              />
+            {newType !== 'photo_periodic' && (
+              <div className="relative">
+                <input
+                  type="number"
+                  min={10}
+                  max={10000}
+                  step={10}
+                  value={newPoints}
+                  aria-label="Points attribués"
+                  onChange={(e) => setNewPoints(Number(e.target.value))}
+                  placeholder="Points"
+                  className="w-full rounded-lg border border-hairline-strong bg-canvas py-2 pl-3 pr-10 font-mono-num text-xs text-copper placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono-num text-[11px] text-ink-muted">
+                  pts
+                </span>
+              </div>
             )}
           </div>
+
+          {newType === 'photo_periodic' && (
+            <p className="text-[11px] text-ink-muted">
+              Les défis photo/heure ne rapportent pas de points et ne bloquent pas la fin de session.
+            </p>
+          )}
 
           <button
             type="button"

@@ -182,8 +182,10 @@ export function computeStandings(bundle: SessionBundle): {
 } {
   const activeLogs = getActiveLogs(bundle.logs);
   const { challenges, participants, session } = bundle;
-  const collectiveChallenges = challenges.filter((c) => c.scope === 'collective');
-  const individualChallenges = challenges.filter((c) => c.scope === 'individual');
+  // Les défis photo/heure sont des créneaux souvenirs (0 pt, exclus du % global et du blocage de clôture)
+  const scoredChallenges = challenges.filter((c) => c.type !== 'photo_periodic');
+  const collectiveChallenges = scoredChallenges.filter((c) => c.scope === 'collective');
+  const individualChallenges = scoredChallenges.filter((c) => c.scope === 'individual');
   const groupSize = Math.max(1, participants.length);
 
   const participantStandings: ParticipantStanding[] = participants.map((p) => {
@@ -347,8 +349,8 @@ export function computeStandings(bundle: SessionBundle): {
       }
     }
   } else {
-    // En coop : chaque défi compte une fois avec objectif mutualisé (ex: 400 × nb joueurs)
-    for (const c of challenges) {
+    // En coop : chaque défi non-photo compte une fois avec objectif mutualisé (ex: 400 × nb joueurs)
+    for (const c of scoredChallenges) {
       const val = getChallengePooledValue(c, activeLogs);
       const target = getEffectiveChallengeTarget(c, session.mode, groupSize);
       const ratio = getCompletionRatio(val, target);
@@ -1349,4 +1351,118 @@ export function computeVictorySummary(
   };
 }
 
+export interface LastPhotoOpportunity {
+  challenge: Challenge;
+  nextSlot: number;
+  filledCount: number;
+  totalSlots: number;
+}
 
+/**
+ * Retourne le premier défi `photo_periodic` ayant encore un créneau libre une fois
+ * que tous les défis non-photo de la session sont validés, en ignorant les logs soft-deleted.
+ */
+export function getPendingLastPhotoOpportunity(
+  bundle: SessionBundle,
+  nowMs = Date.now(),
+): LastPhotoOpportunity | null {
+  if (!isSessionFullyCompleted(bundle)) return null;
+
+  const activeLogs = getActiveLogs(bundle.logs);
+  const photoChallenges = bundle.challenges.filter((c) => c.type === 'photo_periodic');
+
+  for (const challenge of photoChallenges) {
+    const totalSlots = Math.max(1, Math.round(challenge.target_value));
+    const filledSlots = new Set(
+      activeLogs
+        .filter((l) => l.challenge_id === challenge.id)
+        .map((l) => l.slot_index)
+        .filter(
+          (s): s is number =>
+            typeof s === 'number' && Number.isInteger(s) && s >= 1 && s <= totalSlots,
+        ),
+    );
+    const filledCount = filledSlots.size;
+    if (filledCount >= totalSlots) continue;
+
+    const currentSlot = getCurrentPhotoSlot(bundle.session, challenge, nowMs);
+    let nextSlot = currentSlot;
+    if (currentSlot < 1 || currentSlot > totalSlots || filledSlots.has(currentSlot)) {
+      for (let slot = 1; slot <= totalSlots; slot += 1) {
+        if (!filledSlots.has(slot)) {
+          nextSlot = slot;
+          break;
+        }
+      }
+    }
+
+    return {
+      challenge,
+      nextSlot,
+      filledCount,
+      totalSlots,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Compte la fréquence des durées de session de l'utilisateur (hors `excludeSeconds`, défaut 3600s),
+ * trie par fréquence décroissante puis date la plus récente en cas d'égalité, et complète
+ * sans doublon jusqu'à `limit` (défaut 3) avec `fallbacksSeconds` (défaut `[1800, 7200, 21600]`).
+ */
+export function getFrequentSessionDurations(
+  bundles: SessionBundle[],
+  options?: { excludeSeconds?: number; limit?: number; fallbacksSeconds?: number[] },
+): number[] {
+  const excludeSeconds = options?.excludeSeconds ?? 3600;
+  const limit = Math.max(0, Math.floor(options?.limit ?? 3));
+  if (limit === 0) return [];
+
+  const fallbacksSeconds = options?.fallbacksSeconds ?? [1800, 7200, 21600];
+
+  const statsByDuration = new Map<number, { duration: number; count: number; latestMs: number }>();
+
+  for (const bundle of bundles) {
+    const duration = Math.round(bundle.session.duration_seconds);
+    if (!Number.isFinite(duration) || duration <= 0 || duration === excludeSeconds) continue;
+
+    const rawDate = bundle.session.started_at || bundle.session.created_at;
+    const parsedMs = new Date(rawDate).getTime();
+    const sessionMs = Number.isFinite(parsedMs) ? parsedMs : 0;
+
+    const prev = statsByDuration.get(duration);
+    if (!prev) {
+      statsByDuration.set(duration, { duration, count: 1, latestMs: sessionMs });
+    } else {
+      prev.count += 1;
+      if (sessionMs > prev.latestMs) {
+        prev.latestMs = sessionMs;
+      }
+    }
+  }
+
+  const sorted = Array.from(statsByDuration.values()).sort(
+    (a, b) => b.count - a.count || b.latestMs - a.latestMs || a.duration - b.duration,
+  );
+
+  const result: number[] = [];
+  const seen = new Set<number>();
+
+  for (const entry of sorted) {
+    if (result.length >= limit) break;
+    seen.add(entry.duration);
+    result.push(entry.duration);
+  }
+
+  for (const rawFallback of fallbacksSeconds) {
+    if (result.length >= limit) break;
+    const fb = Math.round(rawFallback);
+    if (!Number.isFinite(fb) || fb <= 0 || fb === excludeSeconds || seen.has(fb)) continue;
+    seen.add(fb);
+    result.push(fb);
+  }
+
+  return result;
+}

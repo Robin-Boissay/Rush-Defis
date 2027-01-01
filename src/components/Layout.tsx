@@ -50,6 +50,8 @@ export function Layout() {
     };
   }, [refreshPendingFriends]);
 
+  const isHome = location.pathname === '/';
+
   return (
     <div className="min-h-dvh flex flex-col bg-canvas text-ink overflow-x-clip">
       {/* Header Desktop + Mobile */}
@@ -152,7 +154,13 @@ export function Layout() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 pt-4 sm:pt-5 pb-24 md:pb-10">
+      <main
+        className={
+          isHome
+            ? 'mx-auto flex w-full min-w-0 max-w-5xl flex-1 flex-col px-4 pt-0 pb-[calc(3.625rem+max(0.75rem,env(safe-area-inset-bottom)))] md:pt-5 md:pb-10'
+            : 'mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 pt-4 sm:pt-5 pb-24 md:pb-10'
+        }
+      >
         <Outlet />
       </main>
 

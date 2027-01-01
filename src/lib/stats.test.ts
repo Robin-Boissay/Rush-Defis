@@ -15,7 +15,9 @@ import {
   getChallengeValueForTarget,
   getCurrentPhotoSlot,
   getEffectiveChallengeTarget,
+  getFrequentSessionDurations,
   getNextPhotoSlotCountdown,
+  getPendingLastPhotoOpportunity,
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
   getUserContributionForChallenge,
@@ -198,11 +200,14 @@ describe('RushDéfis stats engine', () => {
     const standings = computeStandings(bundle);
     expect(standings.participants).toHaveLength(2);
     expect(standings.teams).toHaveLength(2);
-    // u2 completed 400/400 pompes (100 pts), u1 has 200/400 pompes (50) + 300/900 gainage (33) + 1/10 photo (10) = 93 pts
+    // u2 completed 400/400 pompes (100 pts), u1 has 200/400 pompes (50) + 300/900 gainage (33) + 1/10 photo (0 pt) = 83 pts
     expect(standings.participants[0].userId).toBe('u2');
     expect(standings.participants[0].points).toBe(100);
     expect(standings.participants[1].userId).toBe('u1');
-    expect(standings.participants[1].points).toBe(93);
+    expect(standings.participants[1].points).toBe(83);
+    // 2 équipes × 2 défis non-photo = 4 instances (photo_periodic exclu)
+    expect(standings.totalChallengeInstances).toBe(4);
+    expect(standings.completedChallengesCount).toBe(1);
   });
 
   it('buckets hourly activity and awards badges', () => {
@@ -286,7 +291,7 @@ describe('RushDéfis stats engine', () => {
     const globalU1Completed = computeGlobalStats('u1', [completedBundle]);
     const globalU2Completed = computeGlobalStats('u2', [completedBundle]);
     expect(globalU1Completed.completedSessions).toBe(1);
-    expect(globalU1Completed.mvpWins).toBe(0); // u2 mène 100 pts vs 93 pts
+    expect(globalU1Completed.mvpWins).toBe(0); // u2 mène 100 pts vs 83 pts
     expect(globalU2Completed.mvpWins).toBe(1);
     expect(computeGlobalStats('u2', [bundle]).mvpWins).toBe(0); // pas encore terminée
   });
@@ -1144,5 +1149,381 @@ describe('RushDéfis stats engine', () => {
     expect(coopSummary.podium.map((e) => e.rank)).toEqual([1, 2, 3]);
     expect(coopSummary.totalPoints).toBe(400);
   });
-});
 
+  it('awards strictly 0 points for photo_periodic in all modes while awarding proportional points for counter & timer (including coop)', () => {
+    const start = '2026-12-29T10:00:00Z';
+
+    for (const mode of ['coop', 'competitive_solo', 'competitive_teams'] as const) {
+      const bundle = makeBundle();
+      bundle.session.mode = mode;
+      // Legacy DB rows avec points > 0 sur photo_periodic (collectif et individuel)
+      const legacyCollectivePhoto = {
+        ...bundle.challenges[2],
+        id: 'c-photo-col',
+        scope: 'collective' as const,
+        points: 200,
+        target_value: 4,
+      };
+      const legacyIndividualPhoto = {
+        ...bundle.challenges[2],
+        id: 'c-photo-ind',
+        scope: 'individual' as const,
+        points: 150,
+        target_value: 4,
+      };
+      bundle.challenges = [
+        { ...bundle.challenges[0], points: 200 }, // 400 pompes (counter)
+        { ...bundle.challenges[1], points: 120 }, // 900s gainage (timer)
+        legacyCollectivePhoto,
+        legacyIndividualPhoto,
+      ];
+      bundle.logs = [
+        {
+          id: 'p-1',
+          session_id: 's1',
+          challenge_id: 'c-pompes',
+          user_id: 'u1',
+          delta_value: 200, // 50% de 400 -> 100 pts
+          slot_index: null,
+          note: null,
+          photo_path: null,
+          created_at: start,
+          deleted_at: null,
+        },
+        {
+          id: 't-1',
+          session_id: 's1',
+          challenge_id: 'c-gainage',
+          user_id: 'u1',
+          delta_value: 450, // 50% de 900 -> 60 pts
+          slot_index: null,
+          note: null,
+          photo_path: null,
+          created_at: start,
+          deleted_at: null,
+        },
+        {
+          id: 'ph-col',
+          session_id: 's1',
+          challenge_id: 'c-photo-col',
+          user_id: 'u1',
+          delta_value: 1,
+          slot_index: 1,
+          note: null,
+          photo_path: 's1/u1/col1.webp',
+          created_at: start,
+          deleted_at: null,
+        },
+        {
+          id: 'ph-ind',
+          session_id: 's1',
+          challenge_id: 'c-photo-ind',
+          user_id: 'u1',
+          delta_value: 1,
+          slot_index: 1,
+          note: null,
+          photo_path: 's1/u1/ind1.webp',
+          created_at: start,
+          deleted_at: null,
+        },
+      ];
+
+      const standings = computeStandings(bundle);
+      const u1 = standings.participants.find((p) => p.userId === 'u1')!;
+      // 100 pts (pompes) + 60 pts (gainage) + 0 pt (photo col) + 0 pt (photo ind) = 160 pts
+      expect(u1.points).toBe(160);
+      // Individual counts excluent photo_periodic (seulement pompes + gainage = 2)
+      expect(u1.totalIndividual).toBe(2);
+      expect(u1.completedIndividual).toBe(0);
+      expect(u1.completionPct).toBe(50);
+      // Les photos restent bien comptabilisées dans photosCount pour le badge Photographe
+      expect(u1.photosCount).toBe(2);
+
+      if (mode === 'competitive_teams') {
+        const alpha = standings.teams.find((t) => t.teamName === 'Alpha')!;
+        expect(alpha.points).toBe(160);
+        expect(alpha.completionPct).toBe(50);
+      }
+    }
+  });
+
+  it('excludes photo_periodic from overall %, X/Y count and auto-completion, and never auto-closes photo-only sessions', () => {
+    const start = '2026-12-29T10:00:00Z';
+
+    // 1. Session composée UNIQUEMENT de défis photo_periodic (même 100% remplis) -> jamais clôturée
+    for (const mode of ['coop', 'competitive_solo', 'competitive_teams'] as const) {
+      const photoOnly = makeBundle();
+      photoOnly.session.mode = mode;
+      photoOnly.challenges = [
+        { ...photoOnly.challenges[2], target_value: 2, points: 0 },
+      ];
+      photoOnly.logs = [
+        {
+          id: 'po-1',
+          session_id: 's1',
+          challenge_id: 'c-photo',
+          user_id: 'u1',
+          delta_value: 1,
+          slot_index: 1,
+          note: null,
+          photo_path: 's1/u1/1.webp',
+          created_at: start,
+          deleted_at: null,
+        },
+        {
+          id: 'po-2',
+          session_id: 's1',
+          challenge_id: 'c-photo',
+          user_id: 'u2',
+          delta_value: 1,
+          slot_index: 2,
+          note: null,
+          photo_path: 's1/u2/2.webp',
+          created_at: start,
+          deleted_at: null,
+        },
+      ];
+
+      const standings = computeStandings(photoOnly);
+      expect(standings.totalChallengeInstances).toBe(0);
+      expect(standings.completedChallengesCount).toBe(0);
+      expect(standings.overallCompletionPct).toBe(0);
+      expect(isSessionFullyCompleted(photoOnly)).toBe(false);
+    }
+
+    // 2. Tous les défis non-photo à 100 % mais photo_periodic à 0/10 -> 100 % et isSessionFullyCompleted = true
+    for (const mode of ['coop', 'competitive_solo', 'competitive_teams'] as const) {
+      const bundle = makeBundle();
+      bundle.session.mode = mode;
+      bundle.challenges = [
+        bundle.challenges[0], // 400 pompes
+        { ...bundle.challenges[2], target_value: 10, points: 0 }, // 0/10 photos
+      ];
+      bundle.logs = [
+        {
+          id: 'done-u1',
+          session_id: 's1',
+          challenge_id: 'c-pompes',
+          user_id: 'u1',
+          delta_value: 400,
+          slot_index: null,
+          note: null,
+          photo_path: null,
+          created_at: start,
+          deleted_at: null,
+        },
+        {
+          id: 'done-u2',
+          session_id: 's1',
+          challenge_id: 'c-pompes',
+          user_id: 'u2',
+          delta_value: 400,
+          slot_index: null,
+          note: null,
+          photo_path: null,
+          created_at: start,
+          deleted_at: null,
+        },
+      ];
+
+      const standings = computeStandings(bundle);
+      expect(standings.overallCompletionPct).toBe(100);
+      expect(standings.completedChallengesCount).toBe(standings.totalChallengeInstances);
+      expect(standings.totalChallengeInstances).toBe(mode === 'coop' ? 1 : 2);
+      expect(isSessionFullyCompleted(bundle)).toBe(true);
+    }
+  });
+
+  it('finds pending last photo opportunity only when non-photo challenges are done, respecting currentSlot, smallest free slot, and soft-delete', () => {
+    const start = '2026-12-29T10:00:00Z';
+    const at2h30 = new Date('2026-12-29T12:30:00Z').getTime(); // currentSlot = 3
+
+    // 1. Session non terminée -> null
+    const incomplete = makeBundle();
+    expect(getPendingLastPhotoOpportunity(incomplete, at2h30)).toBeNull();
+
+    // 2. Session terminée sans défi photo -> null
+    const noPhoto = makeBundle();
+    noPhoto.session.mode = 'coop';
+    noPhoto.challenges = [noPhoto.challenges[0]];
+    noPhoto.logs = [
+      {
+        id: 'np-1',
+        session_id: 's1',
+        challenge_id: 'c-pompes',
+        user_id: 'u1',
+        delta_value: 800,
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: start,
+        deleted_at: null,
+      },
+    ];
+    expect(getPendingLastPhotoOpportunity(noPhoto, at2h30)).toBeNull();
+
+    // 3. Session terminée avec créneau courant (slot 3) libre (un log slot 3 soft-deleted est ignoré)
+    const bundle = makeBundle();
+    bundle.session.mode = 'coop';
+    bundle.challenges = [
+      bundle.challenges[0], // 400 x 2 = 800 pompes
+      { ...bundle.challenges[2], target_value: 4, points: 0 }, // 4 slots photo
+    ];
+    bundle.logs = [
+      {
+        id: 'ok-pompes',
+        session_id: 's1',
+        challenge_id: 'c-pompes',
+        user_id: 'u1',
+        delta_value: 800,
+        slot_index: null,
+        note: null,
+        photo_path: null,
+        created_at: start,
+        deleted_at: null,
+      },
+      {
+        id: 'ph-1',
+        session_id: 's1',
+        challenge_id: 'c-photo',
+        user_id: 'u1',
+        delta_value: 1,
+        slot_index: 1,
+        note: null,
+        photo_path: 's1/u1/1.webp',
+        created_at: start,
+        deleted_at: null,
+      },
+      {
+        id: 'ph-3-deleted',
+        session_id: 's1',
+        challenge_id: 'c-photo',
+        user_id: 'u1',
+        delta_value: 1,
+        slot_index: 3,
+        note: null,
+        photo_path: 's1/u1/3-del.webp',
+        created_at: '2026-12-29T12:05:00Z',
+        deleted_at: '2026-12-29T12:06:00Z',
+      },
+    ];
+
+    const oppCurrent = getPendingLastPhotoOpportunity(bundle, at2h30);
+    expect(oppCurrent).not.toBeNull();
+    expect(oppCurrent?.challenge.id).toBe('c-photo');
+    expect(oppCurrent?.nextSlot).toBe(3); // slot courant libre
+    expect(oppCurrent?.filledCount).toBe(1);
+    expect(oppCurrent?.totalSlots).toBe(4);
+
+    // 4. Si le créneau courant (slot 3) est déjà rempli -> plus petit créneau libre dans 1..totalSlots (ici slot 2)
+    bundle.logs.push({
+      id: 'ph-3-active',
+      session_id: 's1',
+      challenge_id: 'c-photo',
+      user_id: 'u2',
+      delta_value: 1,
+      slot_index: 3,
+      note: null,
+      photo_path: 's1/u2/3.webp',
+      created_at: '2026-12-29T12:10:00Z',
+      deleted_at: null,
+    });
+    const oppSmallest = getPendingLastPhotoOpportunity(bundle, at2h30);
+    expect(oppSmallest?.nextSlot).toBe(2);
+    expect(oppSmallest?.filledCount).toBe(2);
+    expect(oppSmallest?.totalSlots).toBe(4);
+
+    // 5. Si tous les créneaux sont remplis -> null
+    bundle.logs.push(
+      {
+        id: 'ph-2-active',
+        session_id: 's1',
+        challenge_id: 'c-photo',
+        user_id: 'u1',
+        delta_value: 1,
+        slot_index: 2,
+        note: null,
+        photo_path: 's1/u1/2.webp',
+        created_at: '2026-12-29T11:10:00Z',
+        deleted_at: null,
+      },
+      {
+        id: 'ph-4-active',
+        session_id: 's1',
+        challenge_id: 'c-photo',
+        user_id: 'u2',
+        delta_value: 1,
+        slot_index: 4,
+        note: null,
+        photo_path: 's1/u2/4.webp',
+        created_at: '2026-12-29T13:10:00Z',
+        deleted_at: null,
+      },
+    );
+    expect(getPendingLastPhotoOpportunity(bundle, at2h30)).toBeNull();
+
+    // 6. Si le 1er défi photo est plein mais un 2e a encore un créneau libre -> retourne le 2e
+    bundle.challenges.push({
+      ...bundle.challenges[1],
+      id: 'c-photo-2',
+      title: 'Photo bonus',
+      target_value: 2,
+    });
+    const oppSecond = getPendingLastPhotoOpportunity(bundle, at2h30);
+    expect(oppSecond?.challenge.id).toBe('c-photo-2');
+    expect(oppSecond?.nextSlot).toBe(2); // getCurrentPhotoSlot clamped to totalSlots=2
+    expect(oppSecond?.filledCount).toBe(0);
+    expect(oppSecond?.totalSlots).toBe(2);
+  });
+
+  it('computes frequent session durations excluding default 1h, breaking ties by recency and padding with unique fallbacks', () => {
+    const makeSessionBundle = (id: string, durationSeconds: number, dateIso: string): SessionBundle => {
+      const b = makeBundle();
+      b.session = {
+        ...b.session,
+        id,
+        duration_seconds: durationSeconds,
+        started_at: dateIso,
+        created_at: dateIso,
+      };
+      return b;
+    };
+
+    // 1. Aucun historique -> fallbacks par défaut [30min, 2h, 6h]
+    expect(getFrequentSessionDurations([])).toEqual([1800, 7200, 21600]);
+
+    // 2. Exclut 3600s (1h) par défaut même si majoritaire, trie par fréquence puis date la plus récente, complète sans doublon
+    const history: SessionBundle[] = [
+      makeSessionBundle('h1', 3600, '2026-12-28T10:00:00Z'),
+      makeSessionBundle('h2', 3600, '2026-12-29T10:00:00Z'),
+      makeSessionBundle('h3', 3600, '2026-12-30T10:00:00Z'),
+      makeSessionBundle('h4', 10800, '2026-12-20T10:00:00Z'), // 3h (freq 1, ancien)
+      makeSessionBundle('h5', 7200, '2026-12-25T10:00:00Z'), // 2h (freq 1, plus récent que 3h)
+      makeSessionBundle('h6', 36000, '2026-12-10T10:00:00Z'), // 10h (freq 2)
+      makeSessionBundle('h7', 36000, '2026-12-15T10:00:00Z'),
+    ];
+    // Ordre attendu : 36000 (freq 2), puis égalité freq 1 -> 7200 (25 déc) avant 10800 (20 déc)
+    expect(getFrequentSessionDurations(history)).toEqual([36000, 7200, 10800]);
+
+    // 3. Complète jusqu'à limit avec fallbacks sans doublon (7200 déjà présent -> saute 7200 et prend 1800 et 21600)
+    const partialHistory = [makeSessionBundle('p1', 7200, '2026-12-25T10:00:00Z')];
+    expect(getFrequentSessionDurations(partialHistory)).toEqual([7200, 1800, 21600]);
+
+    // 4. Options personnalisées (excludeSeconds, limit, fallbacksSeconds)
+    expect(
+      getFrequentSessionDurations(history, {
+        excludeSeconds: 36000,
+        limit: 2,
+        fallbacksSeconds: [1800, 36000, 5400],
+      }),
+    ).toEqual([3600, 7200]);
+
+    expect(
+      getFrequentSessionDurations([], {
+        excludeSeconds: 1800,
+        limit: 3,
+        fallbacksSeconds: [1800, 7200, 7200, 21600, 36000],
+      }),
+    ).toEqual([7200, 21600, 36000]);
+  });
+});

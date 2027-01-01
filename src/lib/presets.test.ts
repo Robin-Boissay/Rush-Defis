@@ -17,10 +17,12 @@ describe('SESSION_PRESETS integrity', () => {
       for (const ch of preset.challenges) {
         expect(ch.title.trim().length).toBeGreaterThan(0);
         expect(ch.target_value).toBeGreaterThan(0);
-        expect(ch.points).toBeGreaterThanOrEqual(0);
         expect(ch.quick_steps.length).toBeGreaterThan(0);
         if (ch.type === 'photo_periodic') {
           expect(ch.interval_minutes).toBeGreaterThanOrEqual(5);
+          expect(ch.points).toBe(0);
+        } else {
+          expect(ch.points).toBeGreaterThan(0);
         }
       }
     }

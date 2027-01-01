@@ -273,7 +273,7 @@ export const CHALLENGE_LIBRARY: LibraryChallengeItem[] = [
       target_value: 10,
       unit: 'photos',
       quick_steps: [1],
-      points: 100,
+      points: 0,
       interval_minutes: 60,
     },
   },
@@ -353,6 +353,7 @@ export function scaleLibraryChallengeForDuration(
     const intervalMin = draft.interval_minutes || 60;
     const slots = Math.max(1, Math.min(48, Math.round(durationSeconds / (intervalMin * 60))));
     draft.target_value = slots;
+    draft.points = 0;
   }
   return draft;
 }
@@ -381,7 +382,9 @@ export function computeBuilderWorkloadSummary(params: {
   let totalPhotos = 0;
 
   for (const c of challenges) {
-    totalPoints += Math.max(0, Math.round(c.points));
+    if (c.type !== 'photo_periodic') {
+      totalPoints += Math.max(0, Math.round(c.points));
+    }
     if (c.type === 'counter') {
       // Un défi individuel = cible par personne; collectif = réparti entre les joueurs en coop/équipes
       const perPerson =

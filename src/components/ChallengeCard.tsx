@@ -438,7 +438,7 @@ export function ChallengeCard({
               )}
             </span>
 
-            {session.mode !== 'coop' && (
+            {challenge.type !== 'photo_periodic' && challenge.points > 0 && (
               <span className="text-copper">· {challenge.points} pts</span>
             )}
           </div>
@@ -852,13 +852,15 @@ export function ChallengeCard({
                 })}
               </div>
 
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="text"
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                <textarea
+                  rows={2}
+                  maxLength={160}
                   value={photoNote}
                   onChange={(e) => setPhotoNote(e.target.value)}
                   placeholder={`Légende pour H${selectedSlot} (optionnel)...`}
-                  className="h-10 flex-1 rounded-lg border border-hairline bg-canvas px-3 text-xs text-ink placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
+                  aria-label={`Légende pour H${selectedSlot} (optionnel)`}
+                  className="w-full min-h-[52px] resize-none rounded-lg border border-hairline bg-canvas px-3 py-2 text-sm sm:text-xs text-ink placeholder:text-ink-muted focus:border-ink/45 focus:outline-none sm:flex-1"
                 />
                 <input
                   ref={fileInputRef}
@@ -871,7 +873,7 @@ export function ChallengeCard({
                   type="button"
                   disabled={busy}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-ink px-4 font-display text-xs font-bold text-canvas hover:bg-white disabled:opacity-45 cursor-pointer"
+                  className="inline-flex h-11 sm:h-auto shrink-0 items-center justify-center gap-2 rounded-lg bg-ink px-4 font-display text-xs font-bold text-canvas hover:bg-white disabled:opacity-45 cursor-pointer"
                 >
                   {busy ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

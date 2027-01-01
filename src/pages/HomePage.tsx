@@ -1,17 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  ArrowRight,
-  Camera,
-  ChevronRight,
-  Hash,
-  Loader2,
-  Plus,
-  X,
-} from 'lucide-react';
+import { ArrowRight, Camera, ChevronRight, Hash, Loader2, Plus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
-import type { SessionBundle } from '../types';
+import type { SessionBundle, SessionStatus } from '../types';
 import {
   computeStandings,
   getActiveLogs,
@@ -24,13 +16,54 @@ import { parseInviteCode } from '../lib/inviteCode';
 import { Avatar } from '../components/Avatar';
 
 const MAX_HOME_HISTORY = 3;
+const MOBILE_BREAKPOINT_PX = 768;
+const SHORT_MOBILE_HEIGHT_PX = 700;
+const TALL_MOBILE_HEIGHT_PX = 860;
+const TINY_MOBILE_HEIGHT_PX = 600;
+
+const LIVE_STATUS_PRIORITY: Record<SessionStatus, number> = {
+  active: 0,
+  paused: 1,
+  waiting: 2,
+  completed: 3,
+};
+
+function readViewportSize() {
+  if (typeof window === 'undefined') {
+    return { width: 1024, height: 900 };
+  }
+  return {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  };
+}
+
+function useViewportSize() {
+  const [size, setSize] = useState(readViewportSize);
+
+  useEffect(() => {
+    const update = () => {
+      setSize(readViewportSize());
+    };
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+    };
+  }, []);
+
+  return size;
+}
 
 export function HomePage() {
   const { profile } = useAuth();
   const navigate = useNavigate();
+  const viewport = useViewportSize();
   const [bundles, setBundles] = useState<SessionBundle[]>([]);
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [activeLiveIndex, setActiveLiveIndex] = useState(0);
 
   const [joinMode, setJoinMode] = useState(false);
   const [joinCode, setJoinCode] = useState('');
@@ -77,10 +110,35 @@ export function HomePage() {
 
   if (!profile) return null;
 
+  const isMobile = viewport.width < MOBILE_BREAKPOINT_PX;
   const firstName = profile.display_name.split(' ')[0];
-  const liveSessions = bundles.filter((b) => b.session.status !== 'completed');
+  const liveSessions = bundles
+    .filter((b) => b.session.status !== 'completed')
+    .sort(
+      (a, b) => LIVE_STATUS_PRIORITY[a.session.status] - LIVE_STATUS_PRIORITY[b.session.status],
+    );
   const completedSessions = bundles.filter((b) => b.session.status === 'completed');
-  const recentPastSessions = completedSessions.slice(0, MAX_HOME_HISTORY);
+
+  const safeLiveIndex = liveSessions.length > 0 ? activeLiveIndex % liveSessions.length : 0;
+  const displayedLiveSessions = isMobile
+    ? liveSessions.length > 0
+      ? [liveSessions[safeLiveIndex]]
+      : []
+    : liveSessions;
+  const extraLiveCount = Math.max(0, liveSessions.length - 1);
+
+  const maxHistoryItems = !isMobile
+    ? MAX_HOME_HISTORY
+    : liveSessions.length > 0
+      ? viewport.height < SHORT_MOBILE_HEIGHT_PX
+        ? 0
+        : viewport.height < TALL_MOBILE_HEIGHT_PX
+          ? 1
+          : 2
+      : viewport.height < TINY_MOBILE_HEIGHT_PX
+        ? 2
+        : MAX_HOME_HISTORY;
+  const visiblePastSessions = completedSessions.slice(0, maxHistoryItems);
   const isFirstVisit = !loading && bundles.length === 0;
 
   const parsedJoinCode = parseInviteCode(joinCode);
@@ -124,9 +182,9 @@ export function HomePage() {
   };
 
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-xl flex-col gap-6 py-2 sm:py-6 md:min-h-[calc(100dvh-10rem)] md:justify-center">
+    <div className="mx-auto my-auto flex w-full min-w-0 max-w-xl flex-col gap-4 py-2 md:gap-6 md:py-4">
       {/* En-tête éditorial sobre */}
-      <header className="animate-home-enter space-y-1.5">
+      <header className="animate-home-enter space-y-1 md:space-y-1.5">
         <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
           {loading
             ? 'SYNCHRONISATION'
@@ -134,27 +192,31 @@ export function HomePage() {
               ? `EN DIRECT · ${liveSessions.length} SESSION${liveSessions.length > 1 ? 'S' : ''}`
               : 'PRÊT À LANCER'}
         </p>
-        <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-ink">
+        <h1 className="font-display text-[28px] leading-tight sm:text-4xl font-extrabold tracking-tight text-ink">
           Salut {firstName}
         </h1>
         {isFirstVisit && (
           <p className="max-w-md text-sm leading-relaxed text-ink-secondary">
-            Lance un défi chronométré avec tes amis ou entre un code pour rejoindre une partie en cours.
+            Lance un défi chronométré avec tes amis ou entre un code pour rejoindre une partie en
+            cours.
           </p>
         )}
       </header>
 
       {loading ? (
         <div aria-label="Chargement des sessions" className="space-y-3">
-          <div className="h-44 animate-pulse rounded-xl border border-hairline bg-surface" />
+          <div className="h-40 md:h-44 animate-pulse rounded-xl border border-hairline bg-surface" />
           <div className="h-12 animate-pulse rounded-lg border border-hairline bg-surface" />
         </div>
       ) : (
         <>
-          {/* Session(s) active(s) — point focal unique */}
-          {liveSessions.length > 0 && (
-            <section className="animate-home-enter space-y-3" style={{ animationDelay: '45ms' }}>
-              {liveSessions.map((bundle) => {
+          {/* Session(s) active(s) — point focal unique (1 carte compacte sur mobile, liste complète sur desktop) */}
+          {displayedLiveSessions.length > 0 && (
+            <section
+              className="animate-home-enter space-y-2 md:space-y-3"
+              style={{ animationDelay: '45ms' }}
+            >
+              {displayedLiveSessions.map((bundle) => {
                 const { session, participants, challenges, logs } = bundle;
                 const standings = computeStandings(bundle);
                 const remaining = getSessionRemainingSeconds(session, nowMs);
@@ -186,18 +248,14 @@ export function HomePage() {
                   : isPaused
                     ? 'text-ink-muted'
                     : 'text-steel';
-                const dotColor = isLive
-                  ? 'bg-sage'
-                  : isPaused
-                    ? 'bg-ink-muted'
-                    : 'bg-steel';
+                const dotColor = isLive ? 'bg-sage' : isPaused ? 'bg-ink-muted' : 'bg-steel';
 
                 return (
                   <button
                     key={session.id}
                     type="button"
                     onClick={() => navigate(`/sessions/${session.id}`)}
-                    className="group w-full rounded-xl border border-hairline bg-surface p-5 text-left transition-colors hover:border-hairline-strong hover:bg-surface-elevated/60 active:scale-[0.995] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
+                    className="group w-full rounded-xl border border-hairline bg-surface p-4 md:p-5 text-left transition-colors hover:border-hairline-strong hover:bg-surface-elevated/60 active:scale-[0.995] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
                   >
                     {/* Ligne statut + participants */}
                     <div className="flex items-center justify-between gap-3">
@@ -218,17 +276,17 @@ export function HomePage() {
                     </div>
 
                     {/* Titre + Chrono suisse en vedette */}
-                    <div className="mt-3 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-                      <h2 className="truncate font-display text-xl font-bold tracking-tight text-ink">
+                    <div className="mt-2.5 md:mt-3 flex items-baseline justify-between gap-3">
+                      <h2 className="min-w-0 truncate font-display text-lg sm:text-xl font-bold tracking-tight text-ink">
                         {session.title}
                       </h2>
-                      <p className="font-mono-num text-3xl sm:text-[32px] font-bold tracking-tight text-ink leading-none pt-1 sm:pt-0">
+                      <p className="shrink-0 font-mono-num text-2xl sm:text-[32px] font-bold tracking-tight text-ink leading-none">
                         {formatClock(remaining)}
                       </p>
                     </div>
 
                     {/* Jauge unifiée : avancement défis + repère temps écoulé */}
-                    <div className="mt-4 space-y-1.5">
+                    <div className="mt-3 md:mt-4 space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-ink-secondary">Avancement des défis</span>
                         <span className="font-mono-num font-bold text-sage">
@@ -252,8 +310,8 @@ export function HomePage() {
                     </div>
 
                     {/* Pied discret : avatars + rappel photo éventuel */}
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
-                      <div className="flex items-center gap-2">
+                    <div className="mt-3 md:mt-4 flex items-center justify-between gap-2 border-t border-hairline pt-2.5 md:pt-3">
+                      <div className="flex shrink-0 items-center gap-2">
                         <div className="flex shrink-0 -space-x-1.5">
                           {participants.slice(0, 4).map((p) => (
                             <Avatar
@@ -273,12 +331,12 @@ export function HomePage() {
                       </div>
 
                       {pendingPhotoSlot !== null ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-md bg-surface-elevated px-2 py-1 text-xs font-medium text-ink">
+                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-surface-elevated px-2 py-1 text-xs font-medium text-ink">
                           <Camera className="h-3.5 w-3.5 text-ink-secondary" />
                           Photo H{pendingPhotoSlot} attendue
                         </span>
                       ) : (
-                        <span className="font-mono-num text-[11px] text-ink-muted">
+                        <span className="truncate font-mono-num text-[11px] text-ink-muted">
                           {standings.completedChallengesCount}/{standings.totalChallengeInstances}{' '}
                           défis validés
                         </span>
@@ -287,6 +345,35 @@ export function HomePage() {
                   </button>
                 );
               })}
+
+              {/* Sélecteur discret sur mobile si 2+ sessions en cours */}
+              {isMobile && extraLiveCount > 0 && (
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/history')}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink cursor-pointer"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-copper" aria-hidden="true" />
+                    <span>
+                      +{extraLiveCount} autre{extraLiveCount > 1 ? 's' : ''} en cours
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-ink-muted" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveLiveIndex((prev) => (prev + 1) % liveSessions.length)}
+                    aria-label="Afficher la session en cours suivante"
+                    className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface px-2 py-1 font-mono-num text-[11px] font-medium text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink active:scale-95 cursor-pointer"
+                  >
+                    <span>
+                      {safeLiveIndex + 1}/{liveSessions.length}
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
             </section>
           )}
 
@@ -382,15 +469,26 @@ export function HomePage() {
             )}
           </section>
 
-          {/* Historique typographique sans boîte superflue (3 sessions max) */}
-          {recentPastSessions.length > 0 && (
+          {/* Historique typographique adaptatif (sans scroll vertical sur mobile, 3 sessions max sur desktop) */}
+          {completedSessions.length > 0 && (
             <section
-              className="animate-home-enter space-y-2 pt-1"
+              className={`animate-home-enter ${
+                visiblePastSessions.length > 0
+                  ? 'space-y-1.5 md:space-y-2 md:pt-1'
+                  : 'border-t border-hairline pt-3'
+              }`}
               style={{ animationDelay: liveSessions.length > 0 ? '135ms' : '90ms' }}
             >
-              <div className="flex items-center justify-between gap-2 pb-1">
+              <div
+                className={`flex items-center justify-between gap-2 ${
+                  visiblePastSessions.length > 0 ? 'pb-0.5 md:pb-1' : ''
+                }`}
+              >
                 <h2 className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                   Dernières sessions
+                  {visiblePastSessions.length === 0 && (
+                    <span className="ml-1.5 text-ink-secondary">· {completedSessions.length}</span>
+                  )}
                 </h2>
                 <button
                   type="button"
@@ -402,42 +500,46 @@ export function HomePage() {
                 </button>
               </div>
 
-              <div className="divide-y divide-hairline border-y border-hairline">
-                {recentPastSessions.map((bundle) => {
-                  const standings = computeStandings(bundle);
-                  return (
-                    <button
-                      key={bundle.session.id}
-                      type="button"
-                      onClick={() => navigate(`/sessions/${bundle.session.id}`)}
-                      className="group flex w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:bg-surface/60 px-2 rounded-md cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-white">
-                          {bundle.session.title}
-                        </p>
-                        <p className="mt-0.5 text-xs text-ink-muted">
-                          {formatShortDate(bundle.session.started_at || bundle.session.created_at)} ·{' '}
-                          {bundle.participants.length} joueur
-                          {bundle.participants.length > 1 ? 's' : ''}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2.5">
-                        <span
-                          className={`font-mono-num text-sm font-bold ${
-                            standings.overallCompletionPct >= 80
-                              ? 'text-sage'
-                              : 'text-ink-secondary'
-                          }`}
-                        >
-                          {standings.overallCompletionPct}%
-                        </span>
-                        <ChevronRight className="h-4 w-4 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              {visiblePastSessions.length > 0 && (
+                <div className="divide-y divide-hairline border-y border-hairline">
+                  {visiblePastSessions.map((bundle) => {
+                    const standings = computeStandings(bundle);
+                    return (
+                      <button
+                        key={bundle.session.id}
+                        type="button"
+                        onClick={() => navigate(`/sessions/${bundle.session.id}`)}
+                        className="group flex w-full items-center justify-between gap-3 py-2.5 md:py-3.5 text-left transition-colors hover:bg-surface/60 px-2 rounded-md cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-white">
+                            {bundle.session.title}
+                          </p>
+                          <p className="mt-0.5 text-xs text-ink-muted">
+                            {formatShortDate(
+                              bundle.session.started_at || bundle.session.created_at,
+                            )}{' '}
+                            · {bundle.participants.length} joueur
+                            {bundle.participants.length > 1 ? 's' : ''}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2.5">
+                          <span
+                            className={`font-mono-num text-sm font-bold ${
+                              standings.overallCompletionPct >= 80
+                                ? 'text-sage'
+                                : 'text-ink-secondary'
+                            }`}
+                          >
+                            {standings.overallCompletionPct}%
+                          </span>
+                          <ChevronRight className="h-4 w-4 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           )}
         </>

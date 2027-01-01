@@ -526,6 +526,7 @@ export function loadDemoDb(): DemoDatabase {
       parsed.challenges = parsed.challenges.map((ch) => ({
         ...ch,
         exercise_id: ch.exercise_id ?? null,
+        points: ch.type === 'photo_periodic' ? 0 : ch.points,
       }));
     }
     if (!Array.isArray(parsed.reactions)) {

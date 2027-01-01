@@ -479,21 +479,22 @@ begin
     end if;
     v_total_seconds_played := v_total_seconds_played + greatest(0, v_elapsed);
 
-    -- Complétion globale de la session (alignée sur computeStandings)
+    -- Complétion globale de la session (alignée sur computeStandings : photo_periodic exclu)
     if v_sess.mode = 'competitive_solo' then
       with collective_ratios as (
         select
           least(1, greatest(0,
             case
               when c.type = 'boolean' then case when coalesce(sum(l.delta_value), 0) > 0 then 1 else 0 end
-              when c.type = 'photo_periodic' then count(distinct coalesce('slot-' || l.slot_index::text, l.id::text))::numeric
               else greatest(0, coalesce(sum(l.delta_value), 0))
             end / nullif(c.target_value, 0)
           )) as ratio
         from public.challenges c
         left join public.progress_logs l
           on l.challenge_id = c.id and l.deleted_at is null
-        where c.session_id = v_sess.id and c.scope = 'collective'
+        where c.session_id = v_sess.id
+          and c.scope = 'collective'
+          and c.type <> 'photo_periodic'
         group by c.id, c.type, c.target_value
       ),
       individual_ratios as (
@@ -501,7 +502,6 @@ begin
           least(1, greatest(0,
             case
               when c.type = 'boolean' then case when coalesce(sum(l.delta_value), 0) > 0 then 1 else 0 end
-              when c.type = 'photo_periodic' then count(distinct coalesce('slot-' || l.slot_index::text, l.id::text))::numeric
               else greatest(0, coalesce(sum(l.delta_value), 0))
             end / nullif(c.target_value, 0)
           )) as ratio
@@ -509,7 +509,10 @@ begin
         cross join public.challenges c
         left join public.progress_logs l
           on l.challenge_id = c.id and l.user_id = sp.user_id and l.deleted_at is null
-        where sp.session_id = v_sess.id and c.session_id = v_sess.id and c.scope = 'individual'
+        where sp.session_id = v_sess.id
+          and c.session_id = v_sess.id
+          and c.scope = 'individual'
+          and c.type <> 'photo_periodic'
         group by sp.user_id, c.id, c.type, c.target_value
       ),
       all_ratios as (
@@ -534,7 +537,6 @@ begin
           least(1, greatest(0,
             case
               when c.type = 'boolean' then case when coalesce(sum(l.delta_value), 0) > 0 then 1 else 0 end
-              when c.type = 'photo_periodic' then count(distinct coalesce('slot-' || l.slot_index::text, l.id::text))::numeric
               else greatest(0, coalesce(sum(l.delta_value), 0))
             end / nullif(
               case
@@ -552,6 +554,7 @@ begin
         left join public.progress_logs l
           on l.challenge_id = c.id and l.user_id = sp.user_id and l.deleted_at is null
         where c.session_id = v_sess.id
+          and c.type <> 'photo_periodic'
         group by t.team_key, t.member_count, c.id, c.scope, c.type, c.target_value
       )
       select coalesce(sum(ratio), 0), count(*)::int
@@ -563,7 +566,6 @@ begin
           least(1, greatest(0,
             case
               when c.type = 'boolean' then case when coalesce(sum(l.delta_value), 0) > 0 then 1 else 0 end
-              when c.type = 'photo_periodic' then count(distinct coalesce('slot-' || l.slot_index::text, l.id::text))::numeric
               else greatest(0, coalesce(sum(l.delta_value), 0))
             end / nullif(
               case
@@ -577,6 +579,7 @@ begin
         left join public.progress_logs l
           on l.challenge_id = c.id and l.deleted_at is null
         where c.session_id = v_sess.id
+          and c.type <> 'photo_periodic'
         group by c.id, c.scope, c.type, c.target_value
       )
       select coalesce(sum(ratio), 0), count(*)::int
@@ -590,7 +593,7 @@ begin
       v_perfect_sessions_count := v_perfect_sessions_count + 1;
     end if;
 
-    -- Détection MVP sur sessions multijoueurs terminées (>= 2 participants)
+    -- Détection MVP sur sessions multijoueurs terminées (>= 2 participants ; photo_periodic = 0 pt)
     if v_sess.status = 'completed' and v_part_count >= 2 then
       with indiv_pts as (
         select
@@ -601,7 +604,6 @@ begin
                 least(1, greatest(0,
                   case
                     when c.type = 'boolean' then case when coalesce(u_sum.val, 0) > 0 then 1 else 0 end
-                    when c.type = 'photo_periodic' then coalesce(u_sum.slots, 0)
                     else greatest(0, coalesce(u_sum.val, 0))
                   end / nullif(c.target_value, 0)
                 ))
@@ -609,7 +611,6 @@ begin
                 greatest(0,
                   case
                     when c.type = 'boolean' then case when coalesce(u_sum.val, 0) > 0 then 1 else 0 end
-                    when c.type = 'photo_periodic' then coalesce(u_sum.slots, 0)
                     else greatest(0, coalesce(u_sum.val, 0))
                   end / nullif(c.target_value, 0)
                 )
@@ -617,11 +618,12 @@ begin
           )), 0) as pts
         from public.session_participants sp
         left join public.challenges c
-          on c.session_id = v_sess.id and c.scope = 'individual'
+          on c.session_id = v_sess.id
+         and c.scope = 'individual'
+         and c.type <> 'photo_periodic'
         left join lateral (
           select
-            coalesce(sum(l.delta_value), 0) as val,
-            count(distinct coalesce('slot-' || l.slot_index::text, l.id::text))::numeric as slots
+            coalesce(sum(l.delta_value), 0) as val
           from public.progress_logs l
           where l.challenge_id = c.id and l.user_id = sp.user_id and l.deleted_at is null
         ) u_sum on true
@@ -642,7 +644,9 @@ begin
           )), 0) as pts
         from public.session_participants sp
         left join public.challenges c
-          on c.session_id = v_sess.id and c.scope = 'collective'
+          on c.session_id = v_sess.id
+         and c.scope = 'collective'
+         and c.type <> 'photo_periodic'
         left join lateral (
           select coalesce(sum(l.delta_value), 0) as val
           from public.progress_logs l
@@ -1084,141 +1088,72 @@ grant select on table public.exercises to authenticated;
 
 insert into public.exercises (id, name, default_unit, default_type, default_quick_steps, aliases, sort_order)
 values
-  (
-    'pushups',
-    'Pompes',
-    'pompes',
-    'counter',
-    '[5, 10, 20, 50]'::jsonb,
-    array['pompe', 'pompes', 'pushup', 'pushups', 'push-up', 'push-ups', 'push up', 'push ups', 'pompes classiques', 'pompes diamant', 'pompes inclinees'],
-    1
-  ),
-  (
-    'squats',
-    'Squats',
-    'squats',
-    'counter',
-    '[10, 20, 25, 50]'::jsonb,
-    array['squat', 'squats', 'air squat', 'air squats', 'squat saute', 'squats sautes', 'jump squat', 'jump squats', 'flexion', 'flexions'],
-    2
-  ),
-  (
-    'pullups',
-    'Tractions',
-    'tractions',
-    'counter',
-    '[1, 2, 5, 10]'::jsonb,
-    array['traction', 'tractions', 'pullup', 'pullups', 'pull-up', 'pull-ups', 'pull up', 'pull ups', 'chinup', 'chinups', 'chin-up', 'chin-ups', 'chin up', 'chin ups'],
-    3
-  ),
-  (
-    'plank',
-    'Gainage',
-    'min',
-    'timer',
-    '[30, 60, 120]'::jsonb,
-    array['gainage', 'planche', 'plank', 'planks', 'gainage ventral', 'gainage lateral', 'gainage abdo', 'gainage abdos'],
-    4
-  ),
-  (
-    'wall_sit',
-    'Chaise',
-    'min',
-    'timer',
-    '[30, 60, 120]'::jsonb,
-    array['chaise', 'chaise murale', 'la chaise', 'wall sit', 'wall sits', 'wallsit', 'wall-sit', 'wall-sits'],
-    5
-  ),
-  (
-    'crunches',
-    'Abdos',
-    'abdos',
-    'counter',
-    '[10, 20, 30, 50]'::jsonb,
-    array['abdo', 'abdos', 'abdominaux', 'abdominal', 'crunch', 'crunchs', 'crunches', 'abs'],
-    6
-  ),
-  (
-    'burpees',
-    'Burpees',
-    'burpees',
-    'counter',
-    '[5, 10, 15, 20]'::jsonb,
-    array['burpee', 'burpees', 'burpie', 'burpies'],
-    7
-  ),
-  (
-    'lunges',
-    'Fentes',
-    'fentes',
-    'counter',
-    '[10, 20, 40]'::jsonb,
-    array['fente', 'fentes', 'fentes alternees', 'fentes avant', 'fentes sautees', 'lunge', 'lunges'],
-    8
-  ),
-  (
-    'dips',
-    'Dips',
-    'dips',
-    'counter',
-    '[5, 10, 15, 25]'::jsonb,
-    array['dip', 'dips', 'dips triceps', 'triceps dips'],
-    9
-  ),
-  (
-    'jumping_jacks',
-    'Jumping Jacks',
-    'sauts',
-    'counter',
-    '[20, 50, 100]'::jsonb,
-    array['jumping jack', 'jumping jacks', 'jumping-jack', 'jumping-jacks', 'jumpingjack', 'jumpingjacks', 'sauts en etoile', 'saut en etoile'],
-    10
-  ),
-  (
-    'jump_rope',
-    'Corde à sauter',
-    'sauts',
-    'counter',
-    '[25, 50, 100, 200]'::jsonb,
-    array['corde a sauter', 'corde', 'sauts corde', 'saut corde', 'sauts a la corde', 'saut a la corde', 'jump rope', 'jumprope', 'jump-rope', 'skipping', 'skipping rope', 'double under', 'double unders'],
-    11
-  ),
-  (
-    'sit_ups',
-    'Sit-ups',
-    'sit-ups',
-    'counter',
-    '[10, 20, 30, 50]'::jsonb,
-    array['situp', 'situps', 'sit-up', 'sit-ups', 'sit up', 'sit ups', 'releve de buste', 'releves de buste'],
-    12
-  ),
-  (
-    'mountain_climbers',
-    'Mountain Climbers',
-    'reps',
-    'counter',
-    '[10, 20, 40, 50]'::jsonb,
-    array['mountain climber', 'mountain climbers', 'mountain-climber', 'mountain-climbers', 'mountainclimber', 'mountainclimbers', 'grimpeur', 'grimpeurs'],
-    13
-  ),
-  (
-    'high_knees',
-    'Montées de genoux',
-    'montées',
-    'counter',
-    '[20, 40, 60, 100]'::jsonb,
-    array['montee de genou', 'montee de genoux', 'montees de genoux', 'genoux hauts', 'high knee', 'high knees', 'high-knee', 'high-knees'],
-    14
-  ),
-  (
-    'running',
-    'Course à pied',
-    'km',
-    'counter',
-    '[1, 2, 3, 5]'::jsonb,
-    array['course', 'course a pied', 'courir', 'footing', 'jogging', 'running', 'run', 'runs', 'tapis de course', 'course en relais'],
-    15
-  )
+  -- 1..15 : Classiques historiques (IDs conservés pour rétrocompatibilité)
+  ('pushups', 'Pompes', 'pompes', 'counter', '[5, 10, 20, 50]'::jsonb, array['push up'], 1),
+  ('squats', 'Squats', 'squats', 'counter', '[10, 20, 25, 50]'::jsonb, array['air squat', 'flexion'], 2),
+  ('pullups', 'Tractions', 'tractions', 'counter', '[1, 2, 5, 10]'::jsonb, array['pull up', 'chin up'], 3),
+  ('plank', 'Gainage', 'min', 'timer', '[30, 60, 120]'::jsonb, array['planche', 'plank'], 4),
+  ('wall_sit', 'Chaise', 'min', 'timer', '[30, 60, 120]'::jsonb, array['wall sit', 'chaise murale'], 5),
+  ('crunches', 'Abdos', 'abdos', 'counter', '[10, 20, 30, 50]'::jsonb, array['crunch', 'abdominaux', 'abs'], 6),
+  ('burpees', 'Burpees', 'burpees', 'counter', '[5, 10, 15, 20]'::jsonb, array['burpie'], 7),
+  ('lunges', 'Fentes', 'fentes', 'counter', '[10, 20, 40]'::jsonb, array['lunge'], 8),
+  ('dips', 'Dips', 'dips', 'counter', '[5, 10, 15, 25]'::jsonb, array['dips triceps'], 9),
+  ('jumping_jacks', 'Jumping Jacks', 'sauts', 'counter', '[20, 50, 100]'::jsonb, array['saut en étoile'], 10),
+  ('jump_rope', 'Corde à sauter', 'sauts', 'counter', '[25, 50, 100, 200]'::jsonb, array['jump rope', 'skipping', 'saut à la corde', 'double under'], 11),
+  ('sit_ups', 'Sit-ups', 'sit-ups', 'counter', '[10, 20, 30, 50]'::jsonb, array['relevé de buste'], 12),
+  ('mountain_climbers', 'Mountain Climbers', 'reps', 'counter', '[10, 20, 40, 50]'::jsonb, array['grimpeur'], 13),
+  ('high_knees', 'Montées de genoux', 'montées', 'counter', '[20, 40, 60, 100]'::jsonb, array['high knee', 'genoux hauts'], 14),
+  ('running', 'Course à pied', 'km', 'counter', '[1, 2, 3, 5]'::jsonb, array['course', 'footing', 'jogging', 'running', 'run'], 15),
+
+  -- 16..23 : Poids du corps & Haut du corps
+  ('diamond_pushups', 'Pompes diamant', 'pompes', 'counter', '[5, 10, 15, 25]'::jsonb, array['diamond push up', 'pompes serrées'], 16),
+  ('incline_pushups', 'Pompes inclinées', 'pompes', 'counter', '[5, 10, 20, 30]'::jsonb, array['incline push up'], 17),
+  ('decline_pushups', 'Pompes déclinées', 'pompes', 'counter', '[5, 10, 15, 25]'::jsonb, array['decline push up'], 18),
+  ('pike_pushups', 'Pompes pike', 'pompes', 'counter', '[5, 10, 15, 20]'::jsonb, array['pike push up', 'pompes épaules'], 19),
+  ('australian_pullups', 'Tractions australiennes', 'reps', 'counter', '[5, 10, 15, 25]'::jsonb, array['rowing inversé', 'inverted row'], 20),
+  ('muscle_ups', 'Muscle-ups', 'muscle-ups', 'counter', '[1, 2, 5, 10]'::jsonb, array['bar muscle up'], 21),
+  ('handstand_hold', 'Équilibre sur les mains', 'min', 'timer', '[15, 30, 60]'::jsonb, array['handstand', 'poirier'], 22),
+  ('dead_hang', 'Suspension barre fixe', 'min', 'timer', '[15, 30, 60]'::jsonb, array['dead hang', 'suspension'], 23),
+
+  -- 24..31 : Abdos & Gainage
+  ('side_plank', 'Gainage latéral', 'min', 'timer', '[30, 60, 90]'::jsonb, array['side plank', 'planche latérale'], 24),
+  ('hollow_hold', 'Hollow hold', 'min', 'timer', '[20, 30, 60]'::jsonb, array['gainage creux', 'banane'], 25),
+  ('superman_hold', 'Superman', 'min', 'timer', '[20, 30, 60]'::jsonb, array['gainage dorsal', 'extension lombaire'], 26),
+  ('leg_raises', 'Relevés de jambes', 'reps', 'counter', '[10, 15, 25, 40]'::jsonb, array['leg raise', 'toes to bar'], 27),
+  ('russian_twists', 'Russian twists', 'reps', 'counter', '[10, 20, 40, 60]'::jsonb, array['rotation russe', 'abdos obliques'], 28),
+  ('bicycle_crunches', 'Abdos vélo', 'reps', 'counter', '[10, 20, 40, 60]'::jsonb, array['bicycle crunch', 'crunch vélo'], 29),
+  ('flutter_kicks', 'Battements de jambes', 'reps', 'counter', '[20, 40, 60, 100]'::jsonb, array['flutter kick', 'ciseaux abdos'], 30),
+  ('v_ups', 'V-ups', 'reps', 'counter', '[5, 10, 15, 25]'::jsonb, array['jackknife', 'abdos en V'], 31),
+
+  -- 32..40 : Jambes & Fessiers
+  ('jump_squats', 'Squats sautés', 'squats', 'counter', '[5, 10, 15, 25]'::jsonb, array['jump squat', 'squat jump'], 32),
+  ('bulgarian_split_squats', 'Squats bulgares', 'reps', 'counter', '[6, 10, 15, 20]'::jsonb, array['bulgarian split squat', 'fentes bulgares'], 33),
+  ('sumo_squats', 'Squats sumo', 'squats', 'counter', '[10, 15, 25, 40]'::jsonb, array['sumo squat'], 34),
+  ('pistol_squats', 'Pistol squats', 'reps', 'counter', '[2, 5, 10, 15]'::jsonb, array['squat une jambe'], 35),
+  ('glute_bridges', 'Pont fessier', 'reps', 'counter', '[10, 20, 30, 50]'::jsonb, array['glute bridge', 'relevé de bassin'], 36),
+  ('hip_thrusts', 'Hip thrust', 'reps', 'counter', '[8, 12, 20, 30]'::jsonb, array['relevé de hanches'], 37),
+  ('calf_raises', 'Extensions mollets', 'reps', 'counter', '[15, 25, 40, 60]'::jsonb, array['calf raise'], 38),
+  ('step_ups', 'Step-ups', 'reps', 'counter', '[10, 20, 30, 50]'::jsonb, array['montées sur banc'], 39),
+  ('box_jumps', 'Box jumps', 'sauts', 'counter', '[5, 10, 15, 25]'::jsonb, array['saut sur boîte'], 40),
+
+  -- 41..49 : Musculation
+  ('bench_press', 'Développé couché', 'reps', 'counter', '[5, 8, 12, 20]'::jsonb, array['bench press', 'bench'], 41),
+  ('overhead_press', 'Développé militaire', 'reps', 'counter', '[5, 8, 12, 20]'::jsonb, array['overhead press', 'développé épaules'], 42),
+  ('deadlift', 'Soulevé de terre', 'reps', 'counter', '[3, 5, 8, 12]'::jsonb, array['deadlift', 'sdt'], 43),
+  ('barbell_row', 'Rowing dos', 'reps', 'counter', '[6, 10, 15, 20]'::jsonb, array['rowing barre', 'rowing haltères', 'tirage horizontal'], 44),
+  ('bicep_curls', 'Curl biceps', 'reps', 'counter', '[8, 12, 20, 30]'::jsonb, array['bicep curl', 'flexion biceps'], 45),
+  ('tricep_extensions', 'Extensions triceps', 'reps', 'counter', '[8, 12, 20, 30]'::jsonb, array['barre au front', 'skull crusher'], 46),
+  ('lateral_raises', 'Élévations latérales', 'reps', 'counter', '[10, 15, 20, 30]'::jsonb, array['lateral raise'], 47),
+  ('kettlebell_swings', 'Kettlebell swings', 'reps', 'counter', '[10, 15, 25, 40]'::jsonb, array['kb swing'], 48),
+  ('thrusters', 'Thrusters', 'reps', 'counter', '[5, 10, 15, 20]'::jsonb, array['squat développé'], 49),
+
+  -- 50..55 : Cardio & Endurance
+  ('rowing_machine', 'Rameur', 'm', 'counter', '[250, 500, 1000, 2000]'::jsonb, array['ergo', 'concept2', 'aviron indoor'], 50),
+  ('cycling', 'Vélo', 'km', 'counter', '[2, 5, 10, 20]'::jsonb, array['cyclisme', 'spinning', 'bike'], 51),
+  ('swimming', 'Natation', 'm', 'counter', '[100, 250, 500, 1000]'::jsonb, array['nage', 'piscine', 'crawl'], 52),
+  ('stair_climbing', 'Montées d’escaliers', 'étages', 'counter', '[5, 10, 20, 50]'::jsonb, array['escaliers', 'stepper'], 53),
+  ('butt_kicks', 'Talons-fesses', 'reps', 'counter', '[20, 40, 60, 100]'::jsonb, array['butt kick'], 54),
+  ('sprints', 'Sprints', 'sprints', 'counter', '[2, 5, 10, 20]'::jsonb, array['fractionné'], 55)
 on conflict (id) do update set
   name = excluded.name,
   default_unit = excluded.default_unit,
@@ -1226,4 +1161,5 @@ on conflict (id) do update set
   default_quick_steps = excluded.default_quick_steps,
   aliases = excluded.aliases,
   sort_order = excluded.sort_order;
+
 

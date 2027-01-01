@@ -147,8 +147,8 @@ export function validateChallengeForm(values: ChallengeFormValues): ChallengeVal
     quickSteps = [30, 60, 120];
   }
 
-  let points = values.fallbackPoints ?? 100;
-  if (values.mode !== 'coop') {
+  let points = 0;
+  if (values.type !== 'photo_periodic') {
     const parsedPoints = parsePositiveInteger(values.pointsInput);
     if (parsedPoints === null || parsedPoints < MIN_POINTS || parsedPoints > MAX_POINTS) {
       return {
