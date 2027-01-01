@@ -150,18 +150,34 @@ function sanitizeChallengeDraft(draft: CreateChallengeDraft) {
   };
 }
 
+const SIGNED_PHOTO_TTL_SECONDS = 86400; // 24 heures (marathons longue durée)
+
+function isStoragePhotoPath(photoPath: string | null | undefined): photoPath is string {
+  if (!photoPath) return false;
+  const trimmed = photoPath.trim();
+  if (!trimmed) return false;
+  return (
+    !trimmed.startsWith('data:') &&
+    !trimmed.startsWith('http://') &&
+    !trimmed.startsWith('https://') &&
+    !trimmed.startsWith('blob:')
+  );
+}
+
 async function resolvePhotoUrls(logs: ProgressLog[]): Promise<ProgressLog[]> {
   if (!isSupabaseConfigured || !supabase) {
     return logs.map((l) => ({ ...l, photo_url: l.photo_path || null }));
   }
 
-  const withPhotos = logs.filter((l) => l.photo_path && !l.photo_path.startsWith('data:') && !l.photo_path.startsWith('http'));
+  const withPhotos = logs.filter((l) => isStoragePhotoPath(l.photo_path));
   if (withPhotos.length === 0) {
     return logs.map((l) => ({ ...l, photo_url: l.photo_path || null }));
   }
 
   const paths = Array.from(new Set(withPhotos.map((l) => l.photo_path!)));
-  const { data } = await supabase.storage.from('challenge-photos').createSignedUrls(paths, 3600);
+  const { data } = await supabase.storage
+    .from('challenge-photos')
+    .createSignedUrls(paths, SIGNED_PHOTO_TTL_SECONDS);
   const urlMap = new Map<string, string>();
   if (data) {
     for (const item of data) {
@@ -179,6 +195,29 @@ async function resolvePhotoUrls(logs: ProgressLog[]): Promise<ProgressLog[]> {
 
 export const dataService = {
   isDemoMode: !isSupabaseConfigured,
+
+  async refreshSignedPhotoUrl(photoPath: string): Promise<string | null> {
+    const trimmed = photoPath.trim();
+    if (!trimmed) return null;
+
+    if (!isSupabaseConfigured || !supabase) {
+      return photoPath;
+    }
+
+    if (!isStoragePhotoPath(trimmed)) {
+      return null;
+    }
+
+    const { data, error } = await supabase.storage
+      .from('challenge-photos')
+      .createSignedUrl(trimmed, SIGNED_PHOTO_TTL_SECONDS);
+
+    if (error || !data?.signedUrl) {
+      return null;
+    }
+
+    return data.signedUrl;
+  },
 
   // ======================== AUTH & PROFILE ========================
   async getCurrentProfile(): Promise<Profile | null> {

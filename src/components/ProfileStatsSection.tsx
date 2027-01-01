@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Award,
@@ -25,7 +25,10 @@ import {
 } from '../lib/achievements';
 import { formatHumanDuration, formatShortDate } from '../lib/format';
 import { Avatar } from './Avatar';
-import { SessionComparator } from './SessionComparator';
+
+const SessionComparator = lazy(() =>
+  import('./SessionComparator').then((m) => ({ default: m.SessionComparator })),
+);
 
 interface ProfileStatsSectionProps {
   userId: string;
@@ -643,7 +646,17 @@ export function ProfileStatsSection({
           </section>
 
           {/* Comparateur de sessions côte à côte */}
-          <SessionComparator bundles={scopedBundles} />
+          {scopedBundles.length >= 2 && (
+            <Suspense
+              fallback={
+                <div className="rounded-xl border border-hairline bg-surface p-6 text-center text-xs text-ink-secondary">
+                  Chargement du comparateur de sessions…
+                </div>
+              }
+            >
+              <SessionComparator bundles={scopedBundles} />
+            </Suspense>
+          )}
         </>
       )}
     </div>

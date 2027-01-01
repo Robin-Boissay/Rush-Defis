@@ -1,9 +1,22 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Camera, Film, Filter, Plus } from 'lucide-react';
 import type { Challenge, ProgressLog, Session, SessionParticipant } from '../types';
 import { buildPhotoSlotTimeline, sortPhotosChronologically } from '../lib/photoTimeline';
 import { getParticipantName } from '../lib/stats';
 import { formatRelativeTime } from '../lib/format';
+import { dataService } from '../services/dataService';
+
+function isStoragePhotoPath(path: string | null | undefined): path is string {
+  if (!path) return false;
+  const trimmed = path.trim();
+  if (!trimmed) return false;
+  return (
+    !trimmed.startsWith('data:') &&
+    !trimmed.startsWith('http://') &&
+    !trimmed.startsWith('https://') &&
+    !trimmed.startsWith('blob:')
+  );
+}
 
 interface PhotoGalleryTabProps {
   session: Session;
@@ -27,6 +40,24 @@ export function PhotoGalleryTab({
   onGoToPhotoChallenge,
 }: PhotoGalleryTabProps) {
   const [authorFilter, setAuthorFilter] = useState<string>('all');
+  const [refreshedUrls, setRefreshedUrls] = useState<Record<string, string>>({});
+  const attemptedRefreshRef = useRef<Set<string>>(new Set());
+
+  const handleImageError = (photoPath: string | null | undefined) => {
+    if (!isStoragePhotoPath(photoPath)) return;
+    if (attemptedRefreshRef.current.has(photoPath)) return;
+    attemptedRefreshRef.current.add(photoPath);
+
+    void dataService
+      .refreshSignedPhotoUrl(photoPath)
+      .then((freshUrl) => {
+        if (!freshUrl) return;
+        setRefreshedUrls((prev) => ({ ...prev, [photoPath]: freshUrl }));
+      })
+      .catch(() => {
+        // Échec silencieux sans boucle infinie
+      });
+  };
 
   const orderedPhotos = sortPhotosChronologically(photoLogs);
   const filteredPhotos =
@@ -177,6 +208,11 @@ export function PhotoGalleryTab({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filteredPhotos.map((log) => {
             const author = getParticipantName(participants, log.user_id);
+            const displaySrc =
+              (log.photo_path ? refreshedUrls[log.photo_path] : undefined) ||
+              log.photo_url ||
+              log.photo_path ||
+              '';
             return (
               <div
                 key={log.id}
@@ -185,8 +221,9 @@ export function PhotoGalleryTab({
               >
                 <div className="relative aspect-[4/3] overflow-hidden bg-canvas">
                   <img
-                    src={log.photo_url || log.photo_path || ''}
+                    src={displaySrc}
                     alt={log.note || 'Photo défi'}
+                    onError={() => handleImageError(log.photo_path)}
                     className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   {log.slot_index && (

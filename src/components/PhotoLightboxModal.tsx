@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -11,7 +11,20 @@ import {
 import type { ProgressLog, SessionParticipant } from '../types';
 import { getParticipantName } from '../lib/stats';
 import { formatRelativeTime } from '../lib/format';
+import { dataService } from '../services/dataService';
 import { ConfirmModal } from './ConfirmModal';
+
+function isStoragePhotoPath(path: string | null | undefined): path is string {
+  if (!path) return false;
+  const trimmed = path.trim();
+  if (!trimmed) return false;
+  return (
+    !trimmed.startsWith('data:') &&
+    !trimmed.startsWith('http://') &&
+    !trimmed.startsWith('https://') &&
+    !trimmed.startsWith('blob:')
+  );
+}
 
 interface PhotoLightboxModalProps {
   photos: ProgressLog[];
@@ -48,6 +61,30 @@ export function PhotoLightboxModal({
   const [speedMs, setSpeedMs] = useState<number>(3000);
   const [deleteTarget, setDeleteTarget] = useState<ProgressLog | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [refreshedUrls, setRefreshedUrls] = useState<Record<string, string>>({});
+  const attemptedRefreshRef = useRef<Set<string>>(new Set());
+
+  const resolvePhotoSrc = (log: ProgressLog) =>
+    (log.photo_path ? refreshedUrls[log.photo_path] : undefined) ||
+    log.photo_url ||
+    log.photo_path ||
+    '';
+
+  const handleImageError = (photoPath: string | null | undefined) => {
+    if (!isStoragePhotoPath(photoPath)) return;
+    if (attemptedRefreshRef.current.has(photoPath)) return;
+    attemptedRefreshRef.current.add(photoPath);
+
+    void dataService
+      .refreshSignedPhotoUrl(photoPath)
+      .then((freshUrl) => {
+        if (!freshUrl) return;
+        setRefreshedUrls((prev) => ({ ...prev, [photoPath]: freshUrl }));
+      })
+      .catch(() => {
+        // Échec silencieux sans boucle infinie
+      });
+  };
 
   const isOpen = currentPhotoId !== null;
   const currentIndex = currentPhotoId
@@ -182,8 +219,9 @@ export function PhotoLightboxModal({
         {/* Main Image + Prev/Next */}
         <div className="relative bg-canvas flex items-center justify-center">
           <img
-            src={activeLog.photo_url || activeLog.photo_path || ''}
+            src={resolvePhotoSrc(activeLog)}
             alt={activeLog.note || 'Photo souvenir'}
+            onError={() => handleImageError(activeLog.photo_path)}
             className="max-h-[62vh] w-full object-contain select-none"
           />
 
@@ -222,7 +260,7 @@ export function PhotoLightboxModal({
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <a
-              href={activeLog.photo_url || activeLog.photo_path || '#'}
+              href={resolvePhotoSrc(activeLog) || '#'}
               download={`rushdefis-h${activeLog.slot_index || 'photo'}.webp`}
               className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface-elevated px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-hover transition-colors"
             >
@@ -266,8 +304,9 @@ export function PhotoLightboxModal({
                   }`}
                 >
                   <img
-                    src={photo.photo_url || photo.photo_path || ''}
+                    src={resolvePhotoSrc(photo)}
                     alt={photo.note || 'Miniature'}
+                    onError={() => handleImageError(photo.photo_path)}
                     className="h-full w-full object-cover"
                   />
                   {photo.slot_index && (

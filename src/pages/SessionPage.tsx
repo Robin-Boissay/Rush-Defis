@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Activity,
@@ -89,10 +89,15 @@ import { LeaderboardTab } from '../components/LeaderboardTab';
 import { PhotoGalleryTab } from '../components/PhotoGalleryTab';
 import { PhotoLightboxModal } from '../components/PhotoLightboxModal';
 import { SessionLobby } from '../components/SessionLobby';
-import { SessionRecapCharts } from '../components/SessionRecapCharts';
 import { SessionSettingsModal } from '../components/SessionSettingsModal';
 import { SessionTemplateBookmarkButton } from '../components/SessionTemplateActions';
 import { VictoryCelebration } from '../components/VictoryCelebration';
+
+const SessionRecapCharts = lazy(() =>
+  import('../components/SessionRecapCharts').then((m) => ({
+    default: m.SessionRecapCharts,
+  })),
+);
 
 type TabKey = 'challenges' | 'leaderboard' | 'feed' | 'photos' | 'recap';
 type CategoryFilter = 'all' | 'sport' | 'gaming' | 'fun' | 'other';
@@ -1734,7 +1739,15 @@ export function SessionPage() {
       {/* TAB 5: RECAP & CHARTS */}
       {!isWaiting && activeTab === 'recap' && (
         <div ref={recapSectionRef} className="scroll-mt-20">
-          <SessionRecapCharts bundle={bundle} />
+          <Suspense
+            fallback={
+              <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-xs text-ink-secondary">
+                Chargement des graphiques du bilan…
+              </div>
+            }
+          >
+            <SessionRecapCharts bundle={bundle} />
+          </Suspense>
         </div>
       )}
 
