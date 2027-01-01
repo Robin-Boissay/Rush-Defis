@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Flame, History, Plus, User, Users, WifiOff, Zap } from 'lucide-react';
+import { Flame, History, Plus, User, Users, WifiOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePwa } from '../context/pwaContextStore';
 import { dataService } from '../services/dataService';
@@ -51,32 +51,32 @@ export function Layout() {
   }, [refreshPendingFriends]);
 
   return (
-    <div className="min-h-dvh flex flex-col bg-zinc-950 text-zinc-100">
+    <div className="min-h-dvh flex flex-col bg-canvas text-ink">
       {/* Header Desktop + Mobile */}
-      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">
+      <header className="sticky top-0 z-30 border-b border-hairline bg-canvas/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 sm:h-16 max-w-5xl items-center justify-between px-4">
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="flex items-center gap-2.5 text-left group cursor-pointer"
+            className="flex items-center gap-2.5 text-left group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper/60 rounded-lg"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 group-hover:bg-emerald-500/20 transition-colors">
-              <Zap className="h-5 w-5 fill-emerald-400/20" />
-            </div>
-            <div>
-              <span className="font-display text-lg font-bold tracking-tight text-zinc-100">
-                Rush<span className="text-emerald-400">Défis</span>
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-ink font-display text-xs font-extrabold tracking-tighter text-canvas transition-transform group-hover:scale-[1.03]">
+              R
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="font-display text-base sm:text-lg font-extrabold tracking-tight text-ink">
+                RushDéfis<span className="text-copper">.</span>
               </span>
               {isDemoMode && (
-                <span className="ml-2 inline-flex items-center rounded-md bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-amber-300">
-                  Démo locale
+                <span className="inline-flex items-center rounded border border-hairline bg-surface px-1.5 py-0.5 font-mono-num text-[10px] font-medium uppercase tracking-wider text-ink-secondary">
+                  Démo
                 </span>
               )}
             </div>
           </button>
 
           {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden md:flex items-center gap-1" aria-label="Navigation principale">
             {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => {
               const badge = to === '/friends' ? pendingFriendsCount : 0;
               return (
@@ -87,15 +87,15 @@ export function Layout() {
                   className={({ isActive }) =>
                     `relative flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                       isActive
-                        ? 'bg-zinc-800/90 text-zinc-100'
-                        : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                        ? 'bg-surface-elevated text-ink'
+                        : 'text-ink-secondary hover:bg-surface hover:text-ink'
                     }`
                   }
                 >
                   <Icon className="h-4 w-4" />
                   {label}
                   {badge > 0 && (
-                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 font-mono-num text-[10px] font-bold text-zinc-950">
+                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-copper px-1 font-mono-num text-[10px] font-bold text-canvas">
                       {badge}
                     </span>
                   )}
@@ -110,7 +110,7 @@ export function Layout() {
               <button
                 type="button"
                 onClick={() => navigate('/sessions/new')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 active:scale-[0.98] transition-all cursor-pointer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-xs sm:text-sm font-display font-bold text-canvas hover:bg-white active:scale-[0.98] transition-all cursor-pointer"
               >
                 <Plus className="h-4 w-4 stroke-[2.5]" />
                 <span className="hidden sm:inline">Nouvelle session</span>
@@ -125,7 +125,7 @@ export function Layout() {
                   location.pathname === '/' || location.pathname === '/sessions/new'
                     ? 'flex'
                     : 'hidden sm:flex'
-                } items-center rounded-full ring-offset-zinc-950 hover:ring-2 hover:ring-zinc-700 transition-all cursor-pointer`}
+                } items-center rounded-full ring-offset-canvas hover:ring-2 hover:ring-hairline-strong transition-all cursor-pointer`}
                 title={profile.display_name}
                 aria-label="Mon profil"
               >
@@ -139,10 +139,10 @@ export function Layout() {
           <div
             role="status"
             aria-live="polite"
-            className="border-t border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-center text-xs font-medium text-amber-200"
+            className="border-t border-copper/25 bg-copper-soft px-4 py-1.5 text-center text-xs font-medium text-ink"
           >
             <span className="inline-flex items-center justify-center gap-1.5">
-              <WifiOff className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+              <WifiOff className="h-3.5 w-3.5 text-copper shrink-0" />
               {isDemoMode
                 ? 'Hors ligne — Mode Démo local toujours opérationnel.'
                 : 'Connexion perdue — reconnexion en cours dès le retour du réseau.'}
@@ -157,8 +157,11 @@ export function Layout() {
       </main>
 
       {/* Mobile Bottom Nav */}
-      <nav className="fixed bottom-0 inset-x-0 z-30 border-t border-zinc-800/90 bg-zinc-950/95 backdrop-blur-md md:hidden safe-pb">
-        <div className="grid grid-cols-4 px-2 pt-1.5">
+      <nav
+        aria-label="Navigation mobile"
+        className="fixed bottom-0 inset-x-0 z-30 border-t border-hairline bg-canvas/95 backdrop-blur-sm md:hidden safe-pb"
+      >
+        <div className="grid grid-cols-4 px-2 pt-1">
           {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => {
             const badge = to === '/friends' ? pendingFriendsCount : 0;
             return (
@@ -167,20 +170,30 @@ export function Layout() {
                 to={to}
                 end={end}
                 className={({ isActive }) =>
-                  `relative flex flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-medium transition-colors ${
-                    isActive ? 'text-emerald-400' : 'text-zinc-500 hover:text-zinc-300'
+                  `relative flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-medium transition-colors ${
+                    isActive ? 'text-ink font-semibold' : 'text-ink-muted hover:text-ink-secondary'
                   }`
                 }
               >
-                <div className="relative">
-                  <Icon className="h-5 w-5" />
-                  {badge > 0 && (
-                    <span className="absolute -right-2 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 font-mono-num text-[9px] font-bold text-zinc-950 ring-2 ring-zinc-950">
-                      {badge}
-                    </span>
-                  )}
-                </div>
-                <span>{label}</span>
+                {({ isActive }) => (
+                  <>
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0 h-0.5 w-6 rounded-full bg-copper"
+                      />
+                    )}
+                    <div className="relative">
+                      <Icon className="h-5 w-5" />
+                      {badge > 0 && (
+                        <span className="absolute -right-2 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-copper px-1 font-mono-num text-[9px] font-bold text-canvas ring-2 ring-canvas">
+                          {badge}
+                        </span>
+                      )}
+                    </div>
+                    <span>{label}</span>
+                  </>
+                )}
               </NavLink>
             );
           })}
