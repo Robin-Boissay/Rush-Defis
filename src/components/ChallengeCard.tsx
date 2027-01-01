@@ -601,8 +601,9 @@ export function ChallengeCard({
                   min={1}
                   value={customVal}
                   onChange={(e) => setCustomVal(e.target.value)}
-                  placeholder="Autre quantité..."
-                  className="h-9 w-full rounded-lg border border-hairline bg-canvas px-3 font-mono-num text-xs text-ink placeholder:font-sans placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
+                  placeholder="Quantité..."
+                  aria-label="Quantité personnalisée"
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-hairline bg-canvas px-3 font-mono-num text-xs text-ink placeholder:font-sans placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
                 />
                 <button
                   type="button"

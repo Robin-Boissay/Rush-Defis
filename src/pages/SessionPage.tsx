@@ -1153,7 +1153,7 @@ export function SessionPage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveTab(key)}
-                className={`relative inline-flex items-center gap-1.5 pb-3 pt-1 font-display text-xs sm:text-sm font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`relative inline-flex items-center gap-1.5 pb-3 pt-1 px-0.5 font-display text-xs sm:text-sm font-bold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper/60 focus-visible:rounded-sm ${
                   active ? 'text-ink' : 'text-ink-secondary hover:text-ink'
                 }`}
               >
