@@ -87,7 +87,11 @@ export function ChallengeFormModal({
   const [targetInput, setTargetInput] = useState(() => getInitialTargetInput(initialChallenge));
   const [unit, setUnit] = useState(() => initialChallenge?.unit ?? 'pompes');
   const [quickSteps, setQuickSteps] = useState(() => getInitialQuickStepsInput(initialChallenge));
-  const [pointsInput, setPointsInput] = useState(() => String(initialChallenge?.points ?? 100));
+  const [pointsInput, setPointsInput] = useState(() => {
+    if (!initialChallenge) return '100';
+    if (initialChallenge.type === 'photo_periodic') return '0';
+    return String(initialChallenge.points > 0 ? initialChallenge.points : 100);
+  });
   const [intervalInput, setIntervalInput] = useState(() =>
     String(initialChallenge?.interval_minutes ?? 60),
   );
@@ -151,6 +155,8 @@ export function ChallengeFormModal({
   const isTypeChangedWithLogs =
     isEditing && existingLogsCount > 0 && initialChallenge && type !== initialChallenge.type;
 
+  const isSportUnified = category === 'sport' && (type === 'counter' || type === 'timer');
+
   const handleClose = () => {
     if (submitting) return;
     onClose();
@@ -168,6 +174,9 @@ export function ChallengeFormModal({
       if (type !== 'timer') setTargetInput('15');
     } else if (type !== 'counter') {
       setTargetInput('100');
+    }
+    if (pointsInput.trim() === '' || pointsInput.trim() === '0' || Number(pointsInput) <= 0) {
+      setPointsInput('100');
     }
   };
 
@@ -187,7 +196,19 @@ export function ChallengeFormModal({
       setQuickSteps(getInitialQuickStepsInput(initialChallenge));
       setIntervalInput(String(initialChallenge.interval_minutes ?? 60));
       setExerciseId(initialChallenge.exercise_id ?? null);
+      setPointsInput(
+        initialChallenge.type === 'photo_periodic'
+          ? '0'
+          : String(initialChallenge.points > 0 ? initialChallenge.points : 100),
+      );
       return;
+    }
+
+    if (next !== 'photo_periodic') {
+      const parsedPts = Number(pointsInput.trim());
+      if (!pointsInput.trim() || pointsInput.trim() === '0' || !Number.isFinite(parsedPts) || parsedPts <= 0) {
+        setPointsInput('100');
+      }
     }
 
     if (next === 'timer') {
@@ -342,56 +363,65 @@ export function ChallengeFormModal({
               </div>
             )}
 
-            {/* Catalogue d'exercices sport */}
-            {category === 'sport' && (type === 'counter' || type === 'timer') && (
-              <div className="rounded-lg border border-hairline bg-canvas/60 p-3">
-                <ExercisePicker
-                  compact
-                  exercises={catalogExercises}
-                  mostUsed={mostUsedExercises}
-                  selectedExerciseId={exerciseId}
-                  value={title}
-                  disabled={submitting}
-                  onSelectExercise={handleSelectExercise}
-                  onClearExercise={() => setExerciseId(null)}
-                  onUseCustomText={(customTitle) => {
-                    setExerciseId(null);
-                    setTitle(customTitle);
-                  }}
-                />
-              </div>
-            )}
-
-            {/* Titre */}
+            {/* Exercice sport unifié ou Titre classique */}
             <div>
               <label
                 htmlFor="challenge-title-input"
                 className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
               >
-                Titre
+                {isSportUnified ? 'Exercice / Titre' : 'Titre'}
               </label>
-              <input
-                id="challenge-title-input"
-                type="text"
-                maxLength={120}
-                value={title}
-                disabled={submitting}
-                onChange={(e) => {
-                  setTitle(e.target.value);
-                  if (error) setError(null);
-                }}
-                placeholder={
-                  type === 'timer'
-                    ? 'Ex : 15 min gainage'
-                    : type === 'photo_periodic'
-                      ? 'Ex : 1 photo / heure'
-                      : type === 'boolean'
-                        ? 'Ex : Finir Minecraft'
-                        : 'Ex : 300 abdos, 10 wins Bedwars...'
-                }
-                autoFocus={!isEditing}
-                className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-60"
-              />
+              <div className="mt-1.5">
+                {isSportUnified ? (
+                  <ExercisePicker
+                    compact
+                    unified
+                    inputId="challenge-title-input"
+                    autoFocus={!isEditing}
+                    maxLength={120}
+                    placeholder="Rechercher un exercice (pompes, gainage, planche...)"
+                    exercises={catalogExercises}
+                    mostUsed={mostUsedExercises}
+                    selectedExerciseId={exerciseId}
+                    value={title}
+                    disabled={submitting}
+                    onValueChange={(val) => {
+                      setTitle(val);
+                      if (error) setError(null);
+                    }}
+                    onSelectExercise={handleSelectExercise}
+                    onClearExercise={() => setExerciseId(null)}
+                    onUseCustomText={(customTitle) => {
+                      setExerciseId(null);
+                      setTitle(customTitle);
+                      if (error) setError(null);
+                    }}
+                  />
+                ) : (
+                  <input
+                    id="challenge-title-input"
+                    type="text"
+                    maxLength={120}
+                    value={title}
+                    disabled={submitting}
+                    onChange={(e) => {
+                      setTitle(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder={
+                      type === 'timer'
+                        ? 'Ex : 15 min gainage'
+                        : type === 'photo_periodic'
+                          ? 'Ex : 1 photo / heure'
+                          : type === 'boolean'
+                            ? 'Ex : Finir Minecraft'
+                            : 'Ex : 300 abdos, 10 wins Bedwars...'
+                    }
+                    autoFocus={!isEditing}
+                    className="w-full rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-60"
+                  />
+                )}
+              </div>
             </div>
 
             {/* Scope + Category */}
@@ -545,7 +575,7 @@ export function ChallengeFormModal({
               </div>
             )}
 
-            {mode !== 'coop' && (
+            {type !== 'photo_periodic' ? (
               <div>
                 <label
                   htmlFor="challenge-points-input"
@@ -566,6 +596,13 @@ export function ChallengeFormModal({
                   placeholder="100"
                   className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2 font-mono-num text-sm text-copper placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-60"
                 />
+              </div>
+            ) : (
+              <div className="flex items-start gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 text-[11px] text-ink-secondary">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-muted" />
+                <span>
+                  Les défis photo/heure ne rapportent pas de points et ne bloquent pas la fin de session.
+                </span>
               </div>
             )}
 

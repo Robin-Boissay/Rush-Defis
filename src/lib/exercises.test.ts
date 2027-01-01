@@ -1,12 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import {
   CANONICAL_EXERCISES,
+  findMatchedExerciseAlias,
+  getCanonicalExerciseById,
   getMostUsedExercises,
   normalizeExerciseText,
   resolveCanonicalExercise,
   searchExercises,
 } from './exercises';
 import type { SessionBundle } from '../types';
+
+const LEGACY_EXERCISE_IDS = [
+  'pushups',
+  'squats',
+  'pullups',
+  'plank',
+  'wall_sit',
+  'crunches',
+  'burpees',
+  'lunges',
+  'dips',
+  'jumping_jacks',
+  'jump_rope',
+  'sit_ups',
+  'mountain_climbers',
+  'high_knees',
+  'running',
+] as const;
 
 function makeMinimalBundle(params: {
   sessionId: string;
@@ -47,6 +67,35 @@ function makeMinimalBundle(params: {
 }
 
 describe('exercises catalog & canonical resolution', () => {
+  it('exposes a rich, valid catalog (>= 45 exercises) with unique IDs, sequential sort_order, and all 15 legacy IDs', () => {
+    expect(CANONICAL_EXERCISES.length).toBeGreaterThanOrEqual(45);
+    expect(CANONICAL_EXERCISES.length).toBeLessThanOrEqual(60);
+
+    const ids = CANONICAL_EXERCISES.map((ex) => ex.id);
+    expect(new Set(ids).size).toBe(CANONICAL_EXERCISES.length);
+
+    const sortOrders = CANONICAL_EXERCISES.map((ex) => ex.sort_order);
+    expect(sortOrders).toEqual(CANONICAL_EXERCISES.map((_, index) => index + 1));
+
+    for (const legacyId of LEGACY_EXERCISE_IDS) {
+      const found = getCanonicalExerciseById(legacyId);
+      expect(found, `missing legacy exercise ${legacyId}`).not.toBeNull();
+    }
+
+    // Aliases propres : pas de chaînes vides ni de doublon exact du nom principal
+    for (const ex of CANONICAL_EXERCISES) {
+      const normName = normalizeExerciseText(ex.name);
+      const seenAliases = new Set<string>();
+      for (const alias of ex.aliases) {
+        const normAlias = normalizeExerciseText(alias);
+        expect(normAlias.length, `empty alias on ${ex.id}`).toBeGreaterThan(0);
+        expect(normAlias, `redundant alias "${alias}" on ${ex.id}`).not.toBe(normName);
+        expect(seenAliases.has(normAlias), `duplicate alias "${alias}" on ${ex.id}`).toBe(false);
+        seenAliases.add(normAlias);
+      }
+    }
+  });
+
   it('normalizes accents, casing, hyphens, punctuation, and extra spaces', () => {
     expect(normalizeExerciseText('  Montées de-genoux ! ')).toBe('montees de genoux');
     expect(normalizeExerciseText('Push-Ups / POMPES')).toBe('push ups pompes');
@@ -69,31 +118,49 @@ describe('exercises catalog & canonical resolution', () => {
       );
     }
 
-    // Timer & accented variants
+    // Legacy backward compatibility across all 15 historic exercises without exercise_id
+    const legacyResolutions: { title: string; unit: string; type: 'counter' | 'timer'; expected: string }[] = [
+      { title: '200 pompes classiques', unit: 'pompes', type: 'counter', expected: 'pushups' },
+      { title: '150 squats', unit: 'squats', type: 'counter', expected: 'squats' },
+      { title: '50 pull-ups', unit: 'reps', type: 'counter', expected: 'pullups' },
+      { title: '15 min de gainage', unit: 'min', type: 'timer', expected: 'plank' },
+      { title: 'Plank challenge', unit: 'min', type: 'timer', expected: 'plank' },
+      { title: 'Chaise murale 10 min', unit: 'min', type: 'timer', expected: 'wall_sit' },
+      { title: 'Wall-sit', unit: 'min', type: 'timer', expected: 'wall_sit' },
+      { title: '300 crunches', unit: 'reps', type: 'counter', expected: 'crunches' },
+      { title: '100 burpees', unit: 'burpees', type: 'counter', expected: 'burpees' },
+      { title: '80 fentes alternées', unit: 'fentes', type: 'counter', expected: 'lunges' },
+      { title: '60 dips triceps', unit: 'dips', type: 'counter', expected: 'dips' },
+      { title: '200 jumping-jacks', unit: 'sauts', type: 'counter', expected: 'jumping_jacks' },
+      { title: '500 sauts à la corde', unit: 'sauts', type: 'counter', expected: 'jump_rope' },
+      { title: '200 Relevés de buste', unit: 'reps', type: 'counter', expected: 'sit_ups' },
+      { title: '100 sit-up challenge', unit: 'reps', type: 'counter', expected: 'sit_ups' },
+      { title: '120 mountain climbers', unit: 'reps', type: 'counter', expected: 'mountain_climbers' },
+      { title: '100 montées de genoux', unit: 'reps', type: 'counter', expected: 'high_knees' },
+      { title: '10 km footing', unit: 'km', type: 'counter', expected: 'running' },
+    ];
+    for (const item of legacyResolutions) {
+      expect(
+        resolveCanonicalExercise({
+          title: item.title,
+          unit: item.unit,
+          type: item.type,
+          category: 'sport',
+        })?.id,
+        `failed legacy resolution for "${item.title}"`,
+      ).toBe(item.expected);
+    }
+
+    // New catalog exercises also resolve cleanly
     expect(
-      resolveCanonicalExercise({ title: '15 min de gainage', unit: 'min', type: 'timer' })?.id,
-    ).toBe('plank');
+      resolveCanonicalExercise({ title: '50 bench press', unit: 'reps', type: 'counter' })?.id,
+    ).toBe('bench_press');
     expect(
-      resolveCanonicalExercise({ title: 'Plank challenge', unit: 'min', type: 'timer' })?.id,
-    ).toBe('plank');
+      resolveCanonicalExercise({ title: '2000m rameur', unit: 'm', type: 'counter' })?.id,
+    ).toBe('rowing_machine');
     expect(
-      resolveCanonicalExercise({ title: 'Chaise murale 10 min', unit: 'min', type: 'timer' })?.id,
-    ).toBe('wall_sit');
-    expect(
-      resolveCanonicalExercise({ title: 'Wall-sit', unit: 'min', type: 'timer' })?.id,
-    ).toBe('wall_sit');
-    expect(
-      resolveCanonicalExercise({ title: '200 Relevés de buste', unit: 'reps', type: 'counter' })
-        ?.id,
-    ).toBe('sit_ups');
-    expect(
-      resolveCanonicalExercise({ title: '100 montées de genoux', unit: 'reps', type: 'counter' })
-        ?.id,
-    ).toBe('high_knees');
-    expect(
-      resolveCanonicalExercise({ title: '500 sauts à la corde', unit: 'sauts', type: 'counter' })
-        ?.id,
-    ).toBe('jump_rope');
+      resolveCanonicalExercise({ title: '5 min gainage latéral', unit: 'min', type: 'timer' })?.id,
+    ).toBe('side_plank');
 
     // Non-sport gaming/fun/boolean or unknown custom exercises return null
     expect(
@@ -114,6 +181,71 @@ describe('exercises catalog & canonical resolution', () => {
     expect(searchExercises('corde')[0]?.id).toBe('jump_rope');
     expect(searchExercises('montees')[0]?.id).toBe('high_knees');
     expect(searchExercises('xyz-inexistant')).toEqual([]);
+  });
+
+  it('supports real-time letter-by-letter filtering ("p" -> "pl" -> "plan") and surfaces matched alias', () => {
+    const plank = getCanonicalExerciseById('plank')!;
+    const pushups = getCanonicalExerciseById('pushups')!;
+    const wallSit = getCanonicalExerciseById('wall_sit')!;
+
+    // 1re lettre : "p" -> Pompes (préfixe nom, sort_order 1) en premier, Gainage inclus via alias "planche"
+    const resP = searchExercises('p');
+    expect(resP[0]?.id).toBe('pushups');
+    expect(resP.some((ex) => ex.id === 'plank')).toBe(true);
+    expect(findMatchedExerciseAlias(pushups, 'p')).toBeNull();
+    expect(findMatchedExerciseAlias(plank, 'p')).toBe('planche');
+
+    // 2e lettre : "pl" -> Gainage passe #1 via préfixe d'alias "planche"
+    const resPl = searchExercises('pl');
+    expect(resPl[0]?.id).toBe('plank');
+    expect(findMatchedExerciseAlias(plank, 'pl')).toBe('planche');
+
+    // 4e lettre : "plan" -> Gainage #1, alias affiché "planche"
+    const resPlan = searchExercises('plan');
+    expect(resPlan[0]?.id).toBe('plank');
+    expect(findMatchedExerciseAlias(plank, 'plan')).toBe('planche');
+
+    // Requête anglaise exacte "plank" -> alias affiché "plank"
+    expect(searchExercises('plank')[0]?.id).toBe('plank');
+    expect(findMatchedExerciseAlias(plank, 'plank')).toBe('plank');
+
+    // Requête sur le nom principal "gain" -> pas d'alias affiché
+    expect(searchExercises('gain')[0]?.id).toBe('plank');
+    expect(findMatchedExerciseAlias(plank, 'gain')).toBeNull();
+
+    // Alias "chaise murale" vs nom principal "Chaise"
+    expect(findMatchedExerciseAlias(wallSit, 'chaise')).toBeNull();
+    expect(findMatchedExerciseAlias(wallSit, 'chaise mur')).toBe('chaise murale');
+    expect(findMatchedExerciseAlias(wallSit, 'wall')).toBe('wall sit');
+  });
+
+  it('ranks exact name > name prefix > exact alias > alias prefix > name substring > alias substring > multi-word', () => {
+    // Match exact nom ("Abdos") > préfixe du nom ("Abdos vélo") > préfixe d'alias ("Russian twists" via "abdos obliques")
+    const abdosResults = searchExercises('abdos');
+    expect(abdosResults[0]?.id).toBe('crunches');
+    expect(abdosResults[1]?.id).toBe('bicycle_crunches');
+    const russianIdx = abdosResults.findIndex((ex) => ex.id === 'russian_twists');
+    expect(russianIdx).toBeGreaterThan(1);
+
+    // Match exact nom ("Pompes") > préfixe du nom ("Pompes diamant")
+    const pompesResults = searchExercises('pompes');
+    expect(pompesResults[0]?.id).toBe('pushups');
+    expect(pompesResults[1]?.id).toBe('diamond_pushups');
+
+    // Préfixe du nom ("Squats") vs préfixe d'alias ("Squats bulgares" via "fentes bulgares" quand on cherche "fent")
+    const fentesResults = searchExercises('fent');
+    expect(fentesResults[0]?.id).toBe('lunges');
+    expect(fentesResults.some((ex) => ex.id === 'bulgarian_split_squats')).toBe(true);
+
+    // Préfixe d'alias ("push" -> Pompes via "push up") > sous-chaîne dans un alias ("diamond push up")
+    const pushResults = searchExercises('push');
+    expect(pushResults[0]?.id).toBe('pushups');
+    const diamondIdx = pushResults.findIndex((ex) => ex.id === 'diamond_pushups');
+    expect(diamondIdx).toBeGreaterThan(0);
+
+    // Correspondance multi-mots dans le désordre ("genoux montees" -> Montées de genoux)
+    const multiResults = searchExercises('genoux montees');
+    expect(multiResults[0]?.id).toBe('high_knees');
   });
 
   it('ranks most-used exercises from user history while merging variants and ignoring soft-deleted logs', () => {

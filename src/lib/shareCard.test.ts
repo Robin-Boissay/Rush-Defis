@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { SessionBundle } from '../types';
+import type { ProgressLog, SessionBundle } from '../types';
 import {
   MAX_SHARE_CARD_BADGES,
   MAX_SHARE_CARD_PHOTOS,
   MAX_SHARE_CARD_PODIUM,
   buildShareCardData,
   buildShareCardFileName,
+  computeMosaicLayout,
+  getAvailableMosaicTemplates,
+  getDefaultMosaicTemplate,
   getSessionModeLabel,
+  getSessionShareCardPhotos,
   slugifySessionTitle,
 } from './shareCard';
 
@@ -412,5 +416,121 @@ describe('shareCard helpers', () => {
     expect(unslottedData.photos).toHaveLength(1);
     expect(unslottedData.photos[0].slotLabel).toBe('H3');
     expect(unslottedData.photos[0].caption).toBe('Bonus hors créneau');
+  });
+
+  it('computes available and default mosaic templates according to photo count', () => {
+    expect(getAvailableMosaicTemplates(0)).toEqual([]);
+    expect(getAvailableMosaicTemplates(1)).toEqual([]);
+    expect(getAvailableMosaicTemplates(2)).toEqual([]);
+    expect(getAvailableMosaicTemplates(3)).toEqual([3]);
+    expect(getAvailableMosaicTemplates(5)).toEqual([3, 4]);
+    expect(getAvailableMosaicTemplates(6)).toEqual([3, 4, 6]);
+    expect(getAvailableMosaicTemplates(9)).toEqual([3, 4, 6, 9]);
+    expect(getAvailableMosaicTemplates(12)).toEqual([3, 4, 6, 9, 12]);
+    expect(getAvailableMosaicTemplates(18)).toEqual([3, 4, 6, 9, 12]);
+    expect(getAvailableMosaicTemplates(-3)).toEqual([]);
+
+    expect(getDefaultMosaicTemplate(0)).toBeNull();
+    expect(getDefaultMosaicTemplate(1)).toBeNull();
+    expect(getDefaultMosaicTemplate(2)).toBeNull();
+    expect(getDefaultMosaicTemplate(3)).toBe(3);
+    expect(getDefaultMosaicTemplate(5)).toBe(4);
+    expect(getDefaultMosaicTemplate(6)).toBe(6);
+    expect(getDefaultMosaicTemplate(9)).toBe(6);
+    expect(getDefaultMosaicTemplate(12)).toBe(6);
+  });
+
+  it('respects selectedPhotoIds order, truncates to templateCount, and auto-completes missing or deleted IDs', () => {
+    const bundle = makeShareBundle();
+    // 7 active photos: ph-1, ph-3, ph-4, ph-5, ph-6, ph-7, ph-8
+    expect(getSessionShareCardPhotos(bundle).map((p) => p.id)).toEqual([
+      'ph-1',
+      'ph-3',
+      'ph-4',
+      'ph-5',
+      'ph-6',
+      'ph-7',
+      'ph-8',
+    ]);
+
+    // Exact custom order + deduplication + truncation to templateCount
+    const ordered4 = buildShareCardData(bundle, {
+      templateCount: 4,
+      selectedPhotoIds: ['ph-8', 'ph-4', 'ph-8', 'ph-1', 'ph-6', 'ph-3'],
+    });
+    expect(ordered4.photos.map((p) => p.id)).toEqual(['ph-8', 'ph-4', 'ph-1', 'ph-6']);
+
+    // Fewer valid IDs than templateCount (plus soft-deleted and nonexistent IDs) -> auto-completed
+    const padded4 = buildShareCardData(bundle, {
+      templateCount: 4,
+      selectedPhotoIds: ['ph-7', 'ph-2-deleted', 'ghost-id', 'ph-5'],
+    });
+    expect(padded4.photos.map((p) => p.id)).toEqual(['ph-7', 'ph-5', 'ph-1', 'ph-3']);
+
+    // All invalid IDs with templateCount -> falls back to default chronological order of length templateCount
+    const fallback3 = buildShareCardData(bundle, {
+      templateCount: 3,
+      selectedPhotoIds: ['ghost-1', 'ph-2-deleted'],
+    });
+    expect(fallback3.photos.map((p) => p.id)).toEqual(['ph-1', 'ph-3', 'ph-4']);
+
+    // selectedPhotoIds without templateCount -> preserves exact order
+    const customOnly = buildShareCardData(bundle, {
+      selectedPhotoIds: ['ph-8', 'ph-3', 'ph-1'],
+    });
+    expect(customOnly.photos.map((p) => p.id)).toEqual(['ph-8', 'ph-3', 'ph-1']);
+
+    // selectedPhotoIds without templateCount when all IDs are invalid -> falls back to default 6 photos
+    const invalidOnly = buildShareCardData(bundle, {
+      selectedPhotoIds: ['ghost-a', 'ph-2-deleted'],
+    });
+    expect(invalidOnly.photos.map((p) => p.id)).toEqual([
+      'ph-1',
+      'ph-3',
+      'ph-4',
+      'ph-5',
+      'ph-6',
+      'ph-7',
+    ]);
+
+    // Requested templateCount larger than available active photos (9 > 7) -> clamps cleanly to 6
+    const clamped = buildShareCardData(bundle, { templateCount: 9 });
+    expect(clamped.photos).toHaveLength(6);
+  });
+
+  it('supports 9 and 12 photo templates and computes valid mosaic layouts without overflow', () => {
+    const photoLogs: ProgressLog[] = Array.from({ length: 12 }, (_, idx) => ({
+      id: `p-${idx + 1}`,
+      session_id: 's-share',
+      challenge_id: 'c-photo',
+      user_id: 'u1',
+      delta_value: 1,
+      slot_index: idx + 1,
+      note: `Photo ${idx + 1}`,
+      photo_path: `s/p-${idx + 1}.webp`,
+      created_at: `2026-10-18T${String(9 + Math.floor(idx / 2)).padStart(2, '0')}:${idx % 2 === 0 ? '05' : '35'}:00Z`,
+      deleted_at: null,
+    }));
+
+    const bundle12 = makeShareBundle({ logs: photoLogs });
+
+    const data9 = buildShareCardData(bundle12, {
+      templateCount: 9,
+      selectedPhotoIds: ['p-12', 'p-11', 'p-10'],
+    });
+    expect(data9.photos).toHaveLength(9);
+    expect(data9.photos.slice(0, 3).map((p) => p.id)).toEqual(['p-12', 'p-11', 'p-10']);
+
+    const data12 = buildShareCardData(bundle12, { templateCount: 12 });
+    expect(data12.photos).toHaveLength(12);
+
+    // Layout checks for 1, 2, 3, 4, 6, 9, 12 photos
+    expect(computeMosaicLayout(1)).toMatchObject({ cols: 1, rows: 1, totalHeight: 300 });
+    expect(computeMosaicLayout(2)).toMatchObject({ cols: 2, rows: 1, totalHeight: 260 });
+    expect(computeMosaicLayout(3)).toMatchObject({ cols: 3, rows: 1, totalHeight: 230 });
+    expect(computeMosaicLayout(4)).toMatchObject({ cols: 2, rows: 2, totalHeight: 396 });
+    expect(computeMosaicLayout(6)).toMatchObject({ cols: 3, rows: 2, totalHeight: 386 });
+    expect(computeMosaicLayout(9)).toMatchObject({ cols: 3, rows: 3, totalHeight: 583 });
+    expect(computeMosaicLayout(12)).toMatchObject({ cols: 3, rows: 4, totalHeight: 742 });
   });
 });

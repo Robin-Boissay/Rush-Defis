@@ -8,7 +8,6 @@ import {
   BellRing,
   Camera,
   CheckCircle2,
-  EyeOff,
   Flag,
   Lock,
   MoreHorizontal,
@@ -49,6 +48,7 @@ import {
   getActiveLogs,
   getCurrentPhotoSlot,
   getNextPhotoSlotCountdown,
+  getPendingLastPhotoOpportunity,
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
   isSessionFullyCompleted,
@@ -84,6 +84,7 @@ import { ChallengeFormModal } from '../components/ChallengeFormModal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { CelebrationOverlay, type CelebrationEvent } from '../components/CelebrationOverlay';
 import { InviteModal } from '../components/InviteModal';
+import { LastPhotoPromptModal } from '../components/LastPhotoPromptModal';
 import { LeaderboardTab } from '../components/LeaderboardTab';
 import { PhotoGalleryTab } from '../components/PhotoGalleryTab';
 import { PhotoLightboxModal } from '../components/PhotoLightboxModal';
@@ -109,7 +110,8 @@ export function SessionPage() {
   // Filtres & recherche défis
   const [filterScope, setFilterScope] = useState<'all' | 'collective' | 'individual'>('all');
   const [filterCategory, setFilterCategory] = useState<CategoryFilter>('all');
-  const [hideCompleted, setHideCompleted] = useState(false);
+  const [showCompleted, setShowCompleted] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Gestion des défis (création/modification/réorganisation)
@@ -343,7 +345,42 @@ export function SessionPage() {
   useEffect(() => {
     currentSessionIdRef.current = id;
     setVictoryModalOpen(false);
+    setFiltersOpen(false);
+    setShowCompleted(false);
   }, [id]);
+
+  const finalizeAutoCompleteSession = useCallback(
+    async (sessionId: string) => {
+      if (autoCompletingSessionIdsRef.current.has(sessionId)) return;
+      autoCompletingSessionIdsRef.current.add(sessionId);
+
+      try {
+        const { session: completedSession } = await dataService.autoCompleteSession(sessionId);
+        if (!mountedRef.current || currentSessionIdRef.current !== sessionId) return;
+
+        clearSessionStopwatches(sessionId);
+        setManageMode(false);
+        setToast(null);
+        setCelebration(null);
+        setBundle((prev) =>
+          prev && prev.session.id === sessionId ? { ...prev, session: completedSession } : prev,
+        );
+        setActiveTab('recap');
+
+        if (!celebratedSessionIdsRef.current.has(sessionId)) {
+          celebratedSessionIdsRef.current.add(sessionId);
+          setVictoryModalOpen(true);
+          playCelebrationAlert(true, alertPrefsRef.current);
+        }
+
+        await loadBundle();
+      } catch (err) {
+        autoCompletingSessionIdsRef.current.delete(sessionId);
+        throw err;
+      }
+    },
+    [loadBundle],
+  );
 
   // Clôture automatique à 100 % et célébration de victoire (synchro Realtime + anti double-déclenchement)
   useEffect(() => {
@@ -357,36 +394,14 @@ export function SessionPage() {
       observedActiveSessionIdsRef.current.add(sessionId);
     }
 
-    // 1. Session active atteignant 100 % -> clôture automatique idempotente + modale de victoire
+    // 1. Session active atteignant 100 % :
+    //    - Si un créneau photo périodique reste libre, proposer d'abord la dernière photo via LastPhotoPromptModal
+    //    - Sinon, clôture automatique immédiate + modale de victoire
     if (status === 'active' && fullyCompleted) {
-      if (autoCompletingSessionIdsRef.current.has(sessionId)) return;
-      autoCompletingSessionIdsRef.current.add(sessionId);
+      const pendingLastPhoto = getPendingLastPhotoOpportunity(bundle, Date.now());
+      if (pendingLastPhoto) return;
 
-      void (async () => {
-        try {
-          const { session: completedSession } = await dataService.autoCompleteSession(sessionId);
-          if (!mountedRef.current || currentSessionIdRef.current !== sessionId) return;
-
-          clearSessionStopwatches(sessionId);
-          setManageMode(false);
-          setToast(null);
-          setCelebration(null);
-          setBundle((prev) =>
-            prev && prev.session.id === sessionId ? { ...prev, session: completedSession } : prev,
-          );
-          setActiveTab('recap');
-
-          if (!celebratedSessionIdsRef.current.has(sessionId)) {
-            celebratedSessionIdsRef.current.add(sessionId);
-            setVictoryModalOpen(true);
-            playCelebrationAlert(true, alertPrefsRef.current);
-          }
-
-          void loadBundle();
-        } catch {
-          autoCompletingSessionIdsRef.current.delete(sessionId);
-        }
-      })();
+      void finalizeAutoCompleteSession(sessionId).catch(() => {});
       return;
     }
 
@@ -406,7 +421,53 @@ export function SessionPage() {
       setVictoryModalOpen(true);
       playCelebrationAlert(true, alertPrefsRef.current);
     }
-  }, [bundle, loadBundle]);
+  }, [bundle, finalizeAutoCompleteSession]);
+
+  const isActiveAndFullyCompleted = useMemo(
+    () => Boolean(bundle && bundle.session.status === 'active' && isSessionFullyCompleted(bundle)),
+    [bundle],
+  );
+
+  const lastPhotoOpportunity = useMemo(() => {
+    if (!bundle || !isActiveAndFullyCompleted) return null;
+    return getPendingLastPhotoOpportunity(bundle, nowMs);
+  }, [bundle, isActiveAndFullyCompleted, nowMs]);
+
+  const handleTakeLastPhotoAndComplete = useCallback(
+    async (params: { compressedPhoto: CompressedImage; note: string }) => {
+      if (!bundle || !profile || !lastPhotoOpportunity) return;
+      const sessionId = bundle.session.id;
+      const trimmedNote = params.note.trim();
+
+      try {
+        await dataService.addProgressLog({
+          sessionId,
+          challengeId: lastPhotoOpportunity.challenge.id,
+          userId: profile.id,
+          deltaValue: 1,
+          slotIndex: lastPhotoOpportunity.nextSlot,
+          note:
+            trimmedNote ||
+            `Dernière photo avant clôture (H${lastPhotoOpportunity.nextSlot})`,
+          compressedPhoto: params.compressedPhoto,
+        });
+      } catch (err) {
+        const latest = await loadBundle();
+        if (latest?.session.status === 'completed') {
+          return;
+        }
+        throw err;
+      }
+
+      await finalizeAutoCompleteSession(sessionId);
+    },
+    [bundle, profile, lastPhotoOpportunity, loadBundle, finalizeAutoCompleteSession],
+  );
+
+  const handleCompleteNowFromPhotoPrompt = useCallback(async () => {
+    if (!bundle) return;
+    await finalizeAutoCompleteSession(bundle.session.id);
+  }, [bundle, finalizeAutoCompleteSession]);
 
   const victorySummary = useMemo(() => {
     if (!bundle || !victoryModalOpen) return null;
@@ -686,6 +747,7 @@ export function SessionPage() {
 
   const completedCount = challenges.filter((c) => challengeCompletionMap.get(c.id)).length;
   const normalizedQuery = searchQuery.trim().toLowerCase();
+  const hideCompletedByDefault = !isCompleted && !showCompleted;
 
   const categoryCounts: Record<'sport' | 'gaming' | 'fun' | 'other', number> = {
     sport: 0,
@@ -712,7 +774,7 @@ export function SessionPage() {
     : challenges.filter((c) => {
         if (filterScope !== 'all' && c.scope !== filterScope) return false;
         if (filterCategory !== 'all' && c.category !== filterCategory) return false;
-        if (hideCompleted && challengeCompletionMap.get(c.id)) return false;
+        if (hideCompletedByDefault && challengeCompletionMap.get(c.id)) return false;
         if (normalizedQuery) {
           const hay = `${c.title} ${c.unit} ${c.category}`.toLowerCase();
           if (!hay.includes(normalizedQuery)) return false;
@@ -727,13 +789,29 @@ export function SessionPage() {
   const hasActiveFilters =
     filterScope !== 'all' ||
     filterCategory !== 'all' ||
-    hideCompleted ||
+    (!isCompleted && showCompleted) ||
     normalizedQuery.length > 0;
+
+  const hiddenOnlyBecauseCompleted =
+    !manageMode &&
+    hideCompletedByDefault &&
+    challenges.length > 0 &&
+    filteredChallenges.length === 0 &&
+    completedCount > 0 &&
+    challenges.some((c) => {
+      if (filterScope !== 'all' && c.scope !== filterScope) return false;
+      if (filterCategory !== 'all' && c.category !== filterCategory) return false;
+      if (normalizedQuery) {
+        const hay = `${c.title} ${c.unit} ${c.category}`.toLowerCase();
+        if (!hay.includes(normalizedQuery)) return false;
+      }
+      return Boolean(challengeCompletionMap.get(c.id));
+    });
 
   const resetFilters = () => {
     setFilterScope('all');
     setFilterCategory('all');
-    setHideCompleted(false);
+    setShowCompleted(false);
     setSearchQuery('');
   };
 
@@ -807,9 +885,9 @@ export function SessionPage() {
             aria-expanded={hostMenuOpen}
             aria-haspopup="menu"
             aria-label="Actions de la session"
-            title="Actions de la session (pause, terminer, paramètres)"
+            title="Actions de la session (gérer, pause, terminer, paramètres)"
             className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
-              hostMenuOpen
+              hostMenuOpen || manageMode
                 ? 'border-hairline-strong bg-surface-elevated text-ink'
                 : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
             }`}
@@ -823,6 +901,31 @@ export function SessionPage() {
               aria-label="Actions de l’hôte"
               className="animate-home-enter absolute right-0 top-full z-30 mt-1.5 w-56 rounded-xl border border-hairline-strong bg-surface-elevated p-1.5 shadow-2xl"
             >
+              {!isCompleted && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setHostMenuOpen(false);
+                    setManageMode((prev) => {
+                      const next = !prev;
+                      if (next && !isWaiting) {
+                        setActiveTab('challenges');
+                      }
+                      return next;
+                    });
+                  }}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors hover:bg-surface-hover cursor-pointer ${
+                    manageMode ? 'text-steel' : 'text-ink'
+                  }`}
+                >
+                  <SlidersHorizontal
+                    className={`h-3.5 w-3.5 ${manageMode ? 'text-steel' : 'text-ink-secondary'}`}
+                  />
+                  {manageMode ? 'Quitter le mode gestion' : 'Gérer les défis'}
+                </button>
+              )}
+
               {!isCompleted && !isWaiting && session.status === 'active' && (
                 <button
                   type="button"
@@ -907,6 +1010,15 @@ export function SessionPage() {
   return (
     <div className="space-y-4">
       <CelebrationOverlay event={celebration} onDismiss={dismissCelebration} />
+      {lastPhotoOpportunity && !victoryModalOpen && (
+        <LastPhotoPromptModal
+          key={lastPhotoOpportunity.challenge.id}
+          open
+          opportunity={lastPhotoOpportunity}
+          onTakeLastPhoto={handleTakeLastPhotoAndComplete}
+          onCompleteNow={handleCompleteNowFromPhotoPrompt}
+        />
+      )}
       {victorySummary && (
         <VictoryCelebration
           open={victoryModalOpen}
@@ -1203,7 +1315,9 @@ export function SessionPage() {
               setActiveTab('challenges');
               setFilterScope('all');
               setFilterCategory('all');
-              setHideCompleted(false);
+              if (challengeCompletionMap.get(missingPhotoReminder.challenge.id)) {
+                setShowCompleted(true);
+              }
               setSearchQuery(missingPhotoReminder.challenge.title);
             }}
             className="h-9 rounded-lg bg-ink px-3.5 font-display text-xs font-bold text-canvas hover:bg-white cursor-pointer shrink-0"
@@ -1279,7 +1393,7 @@ export function SessionPage() {
         <div className="space-y-4">
           {/* Barre sticky de recherche & filtres */}
           <div className="sticky top-14 sm:top-16 z-20 py-2.5 bg-canvas/95 backdrop-blur-sm border-b border-hairline space-y-2.5">
-            {/* Ligne 1 : Recherche + actions hôte */}
+            {/* Ligne 1 : Recherche + Filtre + Nouveau défi (hôte) */}
             <div className="flex items-center gap-2">
               <div className="relative flex-1 min-w-0">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
@@ -1303,20 +1417,31 @@ export function SessionPage() {
                 )}
               </div>
 
-              {isHost && !isCompleted && (
-                <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
+                {!manageMode && (
                   <button
                     type="button"
-                    onClick={() => setManageMode((v) => !v)}
-                    className={`inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors cursor-pointer ${
-                      manageMode
-                        ? 'border-steel/50 bg-steel-soft text-steel'
+                    onClick={() => setFiltersOpen((v) => !v)}
+                    aria-expanded={filtersOpen}
+                    aria-controls="challenges-filters-panel"
+                    className={`relative inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                      filtersOpen || hasActiveFilters
+                        ? 'border-copper/50 bg-copper-soft text-copper'
                         : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
                     }`}
                   >
                     <SlidersHorizontal className="h-3.5 w-3.5" />
-                    <span>{manageMode ? 'OK' : 'Gérer'}</span>
+                    <span>Filtre</span>
+                    {hasActiveFilters && (
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 rounded-full bg-copper"
+                      />
+                    )}
                   </button>
+                )}
+
+                {isHost && !isCompleted && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1329,13 +1454,16 @@ export function SessionPage() {
                     <span className="hidden sm:inline">Nouveau défi</span>
                     <span className="sm:hidden">Défi</span>
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
-            {/* Ligne 2 : Filtres horizontaux tendus (zéro reflow vertical) */}
-            {!manageMode && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {/* Ligne 2 : Panneau de filtres dépliable (replié par défaut) */}
+            {!manageMode && filtersOpen && (
+              <div
+                id="challenges-filters-panel"
+                className="animate-home-enter flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+              >
                 {visibleCategoryChips.map((cat) => {
                   const active = filterCategory === cat.key;
                   return (
@@ -1386,23 +1514,22 @@ export function SessionPage() {
                   );
                 })}
 
-                {!isWaiting && (
+                {!isWaiting && !isCompleted && (
                   <button
                     type="button"
-                    onClick={() => setHideCompleted((v) => !v)}
-                    className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2.5 text-xs whitespace-nowrap transition-colors cursor-pointer ${
-                      hideCompleted
-                        ? 'border border-copper/50 bg-copper-soft text-copper font-semibold'
+                    onClick={() => setShowCompleted((v) => !v)}
+                    aria-pressed={showCompleted}
+                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs whitespace-nowrap transition-colors cursor-pointer ${
+                      showCompleted
+                        ? 'border border-sage/50 bg-sage-soft text-sage font-semibold'
                         : 'border border-hairline bg-surface text-ink-secondary hover:text-ink'
                     }`}
                   >
-                    <EyeOff className="h-3 w-3" />
-                    <span>À faire</span>
-                    {completedCount > 0 && (
-                      <span className="font-mono-num text-[10px] opacity-75">
-                        ({challenges.length - completedCount})
-                      </span>
-                    )}
+                    <CheckCircle2 className="h-3 w-3" />
+                    <span>Terminés</span>
+                    <span className="font-mono-num text-[10px] opacity-80">
+                      ({completedCount})
+                    </span>
                   </button>
                 )}
 
@@ -1449,16 +1576,34 @@ export function SessionPage() {
                 <p className="text-sm text-ink-secondary">
                   {challenges.length === 0
                     ? 'Aucun défi dans cette session pour le moment.'
-                    : 'Aucun défi ne correspond aux filtres sélectionnés.'}
+                    : hiddenOnlyBecauseCompleted
+                      ? hasActiveFilters
+                        ? 'Tous les défis correspondant aux filtres sont déjà terminés.'
+                        : 'Tous les défis sont terminés !'
+                      : 'Aucun défi ne correspond aux filtres sélectionnés.'}
                 </p>
-                {hasActiveFilters && !manageMode && (
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className="mt-3 rounded-lg border border-hairline-strong bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-hover cursor-pointer"
-                  >
-                    Réinitialiser les filtres
-                  </button>
+                {(hiddenOnlyBecauseCompleted || (hasActiveFilters && !manageMode)) && (
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                    {hiddenOnlyBecauseCompleted && (
+                      <button
+                        type="button"
+                        onClick={() => setShowCompleted(true)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-sage/45 bg-sage-soft px-3.5 py-2 text-xs font-semibold text-sage hover:bg-sage/20 cursor-pointer"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Afficher les défis terminés
+                      </button>
+                    )}
+                    {hasActiveFilters && !manageMode && (
+                      <button
+                        type="button"
+                        onClick={resetFilters}
+                        className="rounded-lg border border-hairline-strong bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-hover cursor-pointer"
+                      >
+                        Réinitialiser les filtres
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             ) : (
@@ -1577,7 +1722,10 @@ export function SessionPage() {
             setActiveTab('challenges');
             setFilterScope('all');
             setFilterCategory('all');
-            setHideCompleted(false);
+            const target = challenges.find((c) => c.title === challengeTitle);
+            if (target && challengeCompletionMap.get(target.id)) {
+              setShowCompleted(true);
+            }
             setSearchQuery(challengeTitle);
           }}
         />

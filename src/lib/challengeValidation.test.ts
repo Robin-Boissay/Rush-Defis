@@ -67,6 +67,7 @@ describe('validateChallengeForm', () => {
         scope: 'collective',
         targetInput: '12',
         intervalInput: '30',
+        pointsInput: '150',
       }),
     );
     expect(photo.ok).toBe(true);
@@ -74,6 +75,7 @@ describe('validateChallengeForm', () => {
       expect(photo.draft.target_value).toBe(12);
       expect(photo.draft.unit).toBe('photos');
       expect(photo.draft.interval_minutes).toBe(30);
+      expect(photo.draft.points).toBe(0);
     }
   });
 
@@ -116,7 +118,7 @@ describe('validateChallengeForm', () => {
     expect(validateChallengeForm(makeValues({ pointsInput: '20000' })).ok).toBe(false);
   });
 
-  it('deduplicates quick steps, handles empty quick steps default, and skips points validation in coop mode', () => {
+  it('deduplicates quick steps, validates points in coop mode, and forces 0 points for photo_periodic in all modes', () => {
     const deduped = validateChallengeForm(
       makeValues({ quickStepsInput: '10, 5, 10, 20', targetInput: '25,5' }),
     );
@@ -132,12 +134,55 @@ describe('validateChallengeForm', () => {
       expect(emptySteps.draft.quick_steps).toEqual([1, 5, 10, 25]);
     }
 
-    const coop = validateChallengeForm(
-      makeValues({ mode: 'coop', pointsInput: 'invalid', fallbackPoints: 200 }),
+    // Mode coop : pointsInput est validé et appliqué pour counter, timer et boolean
+    const coopCounter = validateChallengeForm(
+      makeValues({ mode: 'coop', type: 'counter', pointsInput: '250', fallbackPoints: 100 }),
     );
-    expect(coop.ok).toBe(true);
-    if (coop.ok) {
-      expect(coop.draft.points).toBe(200);
+    expect(coopCounter.ok).toBe(true);
+    if (coopCounter.ok) {
+      expect(coopCounter.draft.points).toBe(250);
+    }
+
+    const coopTimer = validateChallengeForm(
+      makeValues({ mode: 'coop', type: 'timer', targetInput: '10', pointsInput: '180' }),
+    );
+    expect(coopTimer.ok).toBe(true);
+    if (coopTimer.ok) {
+      expect(coopTimer.draft.points).toBe(180);
+    }
+
+    const coopBool = validateChallengeForm(
+      makeValues({ mode: 'coop', type: 'boolean', pointsInput: '300' }),
+    );
+    expect(coopBool.ok).toBe(true);
+    if (coopBool.ok) {
+      expect(coopBool.draft.points).toBe(300);
+    }
+
+    // Mode coop : rejette des points invalides sur défis non-photo
+    expect(
+      validateChallengeForm(makeValues({ mode: 'coop', pointsInput: 'invalid', fallbackPoints: 200 })).ok,
+    ).toBe(false);
+    expect(validateChallengeForm(makeValues({ mode: 'coop', pointsInput: '5' })).ok).toBe(false);
+
+    // photo_periodic : force points = 0 sans valider pointsInput contre MIN_POINTS dans tous les modes
+    for (const mode of ['coop', 'competitive_solo', 'competitive_teams'] as const) {
+      for (const rawPoints of ['', '0', '5', 'invalid', '500']) {
+        const res = validateChallengeForm(
+          makeValues({
+            mode,
+            type: 'photo_periodic',
+            scope: 'collective',
+            targetInput: '6',
+            intervalInput: '60',
+            pointsInput: rawPoints,
+          }),
+        );
+        expect(res.ok).toBe(true);
+        if (res.ok) {
+          expect(res.draft.points).toBe(0);
+        }
+      }
     }
   });
 });

@@ -16,6 +16,14 @@ export const MAX_SHARE_CARD_BADGES = 4;
 export const MAX_SHARE_CARD_PHOTOS = 6;
 export const MAX_SHARE_CARD_HIGHLIGHTS = 4;
 
+export const SHARE_CARD_MOSAIC_TEMPLATES = [3, 4, 6, 9, 12] as const;
+export type ShareCardMosaicTemplate = (typeof SHARE_CARD_MOSAIC_TEMPLATES)[number];
+
+export interface ShareCardMosaicOptions {
+  templateCount?: ShareCardMosaicTemplate;
+  selectedPhotoIds?: string[];
+}
+
 export interface ShareCardPodiumEntry {
   rank: 1 | 2 | 3;
   userId: string;
@@ -60,6 +68,20 @@ export interface ShareCardData {
   photos: ShareCardPhotoItem[];
   challengeHighlights: ShareCardChallengeHighlight[];
   fileName: string;
+}
+
+export function getAvailableMosaicTemplates(totalPhotosCount: number): ShareCardMosaicTemplate[] {
+  const safeCount = Number.isFinite(totalPhotosCount)
+    ? Math.max(0, Math.floor(totalPhotosCount))
+    : 0;
+  return SHARE_CARD_MOSAIC_TEMPLATES.filter((count) => count <= safeCount);
+}
+
+export function getDefaultMosaicTemplate(totalPhotosCount: number): ShareCardMosaicTemplate | null {
+  const available = getAvailableMosaicTemplates(totalPhotosCount).filter(
+    (count) => count <= MAX_SHARE_CARD_PHOTOS,
+  );
+  return available.length > 0 ? available[available.length - 1] : null;
 }
 
 export function getSessionModeLabel(mode: SessionMode): string {
@@ -127,25 +149,9 @@ function resolvePhotoSlotLabel(
   return 'Photo';
 }
 
-export function buildShareCardData(bundle: SessionBundle): ShareCardData {
-  const { session, participants, challenges } = bundle;
+export function getSessionShareCardPhotos(bundle: SessionBundle): ShareCardPhotoItem[] {
+  const { session, participants } = bundle;
   const activeLogs = getActiveLogs(bundle.logs);
-  const standings = computeStandings(bundle);
-  const allBadges = computeSessionBadges(bundle);
-
-  const podium: ShareCardPodiumEntry[] = standings.participants
-    .slice(0, MAX_SHARE_CARD_PODIUM)
-    .map((entry, idx) => ({
-      rank: (idx + 1) as 1 | 2 | 3,
-      userId: entry.userId,
-      displayName: entry.profile.display_name,
-      teamName: entry.teamName,
-      points: entry.points,
-      completionPct: entry.completionPct,
-      initials: getInitials(entry.profile.display_name),
-    }));
-
-  const badges = allBadges.slice(0, MAX_SHARE_CARD_BADGES);
 
   const photoLogs = activeLogs
     .filter((log) => {
@@ -162,10 +168,9 @@ export function buildShareCardData(bundle: SessionBundle): ShareCardData {
         return aHasSlot ? -1 : 1;
       }
       return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-    })
-    .slice(0, MAX_SHARE_CARD_PHOTOS);
+    });
 
-  const photos: ShareCardPhotoItem[] = photoLogs.map((log) => {
+  return photoLogs.map((log) => {
     const url = (log.photo_url || log.photo_path || '').trim();
     const slotLabel = resolvePhotoSlotLabel(
       log.slot_index,
@@ -189,6 +194,96 @@ export function buildShareCardData(bundle: SessionBundle): ShareCardData {
       authorName: getParticipantName(participants, log.user_id),
     };
   });
+}
+
+function resolveMosaicPhotos(
+  allPhotos: ShareCardPhotoItem[],
+  options?: ShareCardMosaicOptions,
+): ShareCardPhotoItem[] {
+  if (allPhotos.length === 0) return [];
+
+  const maxSupportedPhotos = SHARE_CARD_MOSAIC_TEMPLATES[SHARE_CARD_MOSAIC_TEMPLATES.length - 1];
+  const hasTemplate = options?.templateCount !== undefined;
+  const hasSelection = options?.selectedPhotoIds !== undefined;
+
+  if (!hasTemplate && !hasSelection) {
+    return allPhotos.slice(0, Math.min(allPhotos.length, MAX_SHARE_CARD_PHOTOS));
+  }
+
+  const photoById = new Map(allPhotos.map((photo) => [photo.id, photo]));
+  const uniqueRequestedIds = hasSelection ? Array.from(new Set(options.selectedPhotoIds)) : [];
+  const validSelected = uniqueRequestedIds
+    .map((id) => photoById.get(id))
+    .filter((photo): photo is ShareCardPhotoItem => photo !== undefined);
+
+  let targetCount: number;
+  if (hasTemplate && options.templateCount !== undefined) {
+    if (allPhotos.length < 3) {
+      targetCount = allPhotos.length;
+    } else {
+      const available = getAvailableMosaicTemplates(allPhotos.length);
+      if (available.includes(options.templateCount)) {
+        targetCount = options.templateCount;
+      } else {
+        const fitting = available.filter((count) => count <= options.templateCount!);
+        targetCount =
+          fitting.length > 0
+            ? fitting[fitting.length - 1]
+            : (available[available.length - 1] ?? allPhotos.length);
+      }
+    }
+  } else {
+    if (validSelected.length === 0) {
+      return allPhotos.slice(0, Math.min(allPhotos.length, MAX_SHARE_CARD_PHOTOS));
+    }
+    targetCount = Math.min(uniqueRequestedIds.length, allPhotos.length, maxSupportedPhotos);
+  }
+
+  const chosen: ShareCardPhotoItem[] = [];
+  const chosenIds = new Set<string>();
+
+  for (const photo of validSelected) {
+    if (chosen.length >= targetCount) break;
+    chosen.push(photo);
+    chosenIds.add(photo.id);
+  }
+
+  for (const photo of allPhotos) {
+    if (chosen.length >= targetCount) break;
+    if (!chosenIds.has(photo.id)) {
+      chosen.push(photo);
+      chosenIds.add(photo.id);
+    }
+  }
+
+  return chosen;
+}
+
+export function buildShareCardData(
+  bundle: SessionBundle,
+  options?: ShareCardMosaicOptions,
+): ShareCardData {
+  const { session, participants, challenges } = bundle;
+  const activeLogs = getActiveLogs(bundle.logs);
+  const standings = computeStandings(bundle);
+  const allBadges = computeSessionBadges(bundle);
+
+  const podium: ShareCardPodiumEntry[] = standings.participants
+    .slice(0, MAX_SHARE_CARD_PODIUM)
+    .map((entry, idx) => ({
+      rank: (idx + 1) as 1 | 2 | 3,
+      userId: entry.userId,
+      displayName: entry.profile.display_name,
+      teamName: entry.teamName,
+      points: entry.points,
+      completionPct: entry.completionPct,
+      initials: getInitials(entry.profile.display_name),
+    }));
+
+  const badges = allBadges.slice(0, MAX_SHARE_CARD_BADGES);
+
+  const allPhotos = getSessionShareCardPhotos(bundle);
+  const photos = resolveMosaicPhotos(allPhotos, options);
 
   const groupSize = Math.max(1, participants.length);
   const challengeHighlights: ShareCardChallengeHighlight[] = challenges
@@ -530,7 +625,7 @@ function drawCoverImage(
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
-interface MosaicLayout {
+export interface MosaicLayout {
   cols: number;
   rows: number;
   tileHeight: number;
@@ -538,21 +633,58 @@ interface MosaicLayout {
   totalHeight: number;
 }
 
-function computeMosaicLayout(photoCount: number): MosaicLayout {
-  const gap = 16;
+export function computeMosaicLayout(photoCount: number): MosaicLayout {
   if (photoCount <= 1) {
+    const gap = 16;
     return { cols: 1, rows: 1, tileHeight: 300, gap, totalHeight: 300 };
   }
   if (photoCount === 2) {
+    const gap = 16;
     return { cols: 2, rows: 1, tileHeight: 260, gap, totalHeight: 260 };
   }
   if (photoCount === 3) {
+    const gap = 16;
     return { cols: 3, rows: 1, tileHeight: 230, gap, totalHeight: 230 };
   }
   if (photoCount === 4) {
+    const gap = 16;
     return { cols: 2, rows: 2, tileHeight: 190, gap, totalHeight: 190 * 2 + gap };
   }
-  return { cols: 3, rows: 2, tileHeight: 185, gap, totalHeight: 185 * 2 + gap };
+  if (photoCount <= 6) {
+    const gap = 16;
+    const rows = Math.ceil(photoCount / 3);
+    const tileHeight = 185;
+    return {
+      cols: 3,
+      rows,
+      tileHeight,
+      gap,
+      totalHeight: rows * tileHeight + Math.max(0, rows - 1) * gap,
+    };
+  }
+  if (photoCount <= 9) {
+    const gap = 14;
+    const rows = Math.ceil(photoCount / 3);
+    const tileHeight = 185;
+    return {
+      cols: 3,
+      rows,
+      tileHeight,
+      gap,
+      totalHeight: rows * tileHeight + Math.max(0, rows - 1) * gap,
+    };
+  }
+  const gap = 14;
+  const cols = 3;
+  const rows = Math.ceil(photoCount / cols);
+  const tileHeight = 175;
+  return {
+    cols,
+    rows,
+    tileHeight,
+    gap,
+    totalHeight: rows * tileHeight + Math.max(0, rows - 1) * gap,
+  };
 }
 
 async function waitForFontsReady(): Promise<void> {
@@ -650,14 +782,17 @@ function drawPhotoTile(
   ctx.restore();
 }
 
-export async function generateShareCardBlob(bundle: SessionBundle): Promise<Blob> {
+export async function generateShareCardBlob(
+  bundle: SessionBundle,
+  options?: ShareCardMosaicOptions,
+): Promise<Blob> {
   if (typeof document === 'undefined') {
     throw new Error('La génération de carte bilan nécessite un environnement navigateur.');
   }
 
   await waitForFontsReady();
 
-  const data = buildShareCardData(bundle);
+  const data = buildShareCardData(bundle, options);
   const loadedImages = await Promise.all(data.photos.map((photo) => loadCorsSafeImage(photo.url)));
 
   // Measure title wrapping using a lightweight scratch canvas
@@ -701,7 +836,7 @@ export async function generateShareCardBlob(bundle: SessionBundle): Promise<Blob
     mediaSectionH +
     footerH +
     36;
-  const cardHeight = Math.max(1080, Math.min(1680, Math.ceil(computedHeight)));
+  const cardHeight = Math.max(1080, Math.min(2200, Math.ceil(computedHeight)));
 
   const canvas = document.createElement('canvas');
   canvas.width = CARD_WIDTH;
@@ -1209,8 +1344,9 @@ export function canNativeSharePng(): boolean {
 export async function downloadSessionCard(
   bundle: SessionBundle,
   existingBlob?: Blob,
+  options?: ShareCardMosaicOptions,
 ): Promise<void> {
-  const blob = existingBlob ?? (await generateShareCardBlob(bundle));
+  const blob = existingBlob ?? (await generateShareCardBlob(bundle, options));
   const fileName = buildShareCardFileName(bundle.session.title);
   triggerBlobDownload(blob, fileName);
 }
@@ -1218,8 +1354,9 @@ export async function downloadSessionCard(
 export async function shareOrDownloadSessionCard(
   bundle: SessionBundle,
   existingBlob?: Blob,
+  options?: ShareCardMosaicOptions,
 ): Promise<'shared' | 'downloaded'> {
-  const blob = existingBlob ?? (await generateShareCardBlob(bundle));
+  const blob = existingBlob ?? (await generateShareCardBlob(bundle, options));
   const fileName = buildShareCardFileName(bundle.session.title);
 
   if (
@@ -1237,7 +1374,7 @@ export async function shareOrDownloadSessionCard(
     }
 
     if (canShareFiles) {
-      const data = buildShareCardData(bundle);
+      const data = buildShareCardData(bundle, options);
       try {
         await navigator.share({
           files: [file],

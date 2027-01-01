@@ -1,14 +1,17 @@
-import { useState } from 'react';
+// Conservé en commentaire pour une éventuelle réactivation des exports texte/CSV :
+// import { useState } from 'react';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { Camera, Check, Copy, Crown, FileSpreadsheet, Flame, Timer, Trophy, Zap } from 'lucide-react';
+  Camera,
+  // Check,
+  // Copy,
+  Crown,
+  // FileSpreadsheet,
+  Flame,
+  Timer,
+  Trophy,
+  Zap,
+} from 'lucide-react';
 import type { SessionBundle } from '../types';
 import {
   computeHourlyActivity,
@@ -20,11 +23,12 @@ import {
   getUserContributionForChallenge,
 } from '../lib/stats';
 import { formatChallengeValue, formatHumanDuration } from '../lib/format';
-import {
-  buildCsvFilename,
-  buildSessionLogsCsv,
-  buildSessionTextRecap,
-} from '../lib/recapExport';
+// Conservé en commentaire pour une éventuelle réactivation des exports texte/CSV :
+// import {
+//   buildCsvFilename,
+//   buildSessionLogsCsv,
+//   buildSessionTextRecap,
+// } from '../lib/recapExport';
 import { Avatar } from './Avatar';
 import { ShareCardButton } from './ShareCardButton';
 
@@ -42,52 +46,47 @@ interface SessionRecapChartsProps {
 }
 
 export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
-  const [copiedRecap, setCopiedRecap] = useState(false);
+  // Exports texte & CSV mis en veille (conservés pour réactivation éventuelle)
+  // const [copiedRecap, setCopiedRecap] = useState(false);
   const hourly = computeHourlyActivity(bundle);
   const badges = computeSessionBadges(bundle);
   const standings = computeStandings(bundle);
 
-  const handleCopyTextRecap = async () => {
-    try {
-      const text = buildSessionTextRecap(bundle);
-      await navigator.clipboard.writeText(text);
-      setCopiedRecap(true);
-      setTimeout(() => setCopiedRecap(false), 2200);
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleExportCsv = () => {
-    const csv = buildSessionLogsCsv(bundle);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = buildCsvFilename(bundle.session.title);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  };
+  // const handleCopyTextRecap = async () => {
+  //   try {
+  //     const text = buildSessionTextRecap(bundle);
+  //     await navigator.clipboard.writeText(text);
+  //     setCopiedRecap(true);
+  //     setTimeout(() => setCopiedRecap(false), 2200);
+  //   } catch {
+  //     // ignore
+  //   }
+  // };
+  //
+  // const handleExportCsv = () => {
+  //   const csv = buildSessionLogsCsv(bundle);
+  //   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  //   const url = URL.createObjectURL(blob);
+  //   const link = document.createElement('a');
+  //   link.href = url;
+  //   link.download = buildCsvFilename(bundle.session.title);
+  //   document.body.appendChild(link);
+  //   link.click();
+  //   link.remove();
+  //   URL.revokeObjectURL(url);
+  // };
 
   return (
     <div className="space-y-6">
-      {/* Carte bilan partageable (PNG) + Exports Texte & CSV */}
-      <section className="rounded-xl border border-hairline bg-surface p-4 sm:p-5 space-y-3.5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-1">
-            <h3 className="font-display text-base font-bold text-ink">
-              Carte bilan &amp; exports
-            </h3>
-            <p className="text-xs text-ink-secondary">
-              Exporte le récapitulatif en image PNG, en texte prêt pour WhatsApp/Discord ou en fichier CSV.
-            </p>
-          </div>
+      {/* Carte bilan partageable (PNG) */}
+      <section className="rounded-xl border border-hairline bg-surface p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-display text-base font-bold text-ink">Carte bilan</h3>
           <ShareCardButton bundle={bundle} />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-3">
+        {/* Boutons d'export texte (Discord / WhatsApp) et CSV temporairement désactivés :
+        <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-hairline pt-3">
           <button
             type="button"
             onClick={() => void handleCopyTextRecap()}
@@ -110,6 +109,7 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
             Exporter journal (.csv)
           </button>
         </div>
+        */}
       </section>
 
       {/* Trophées / Badges de la session */}
@@ -154,9 +154,7 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
       <section className="rounded-xl border border-hairline bg-surface p-5">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="font-display text-base font-bold text-ink">
-              Rythme heure par heure
-            </h3>
+            <h3 className="font-display text-base font-bold text-ink">Rythme heure par heure</h3>
             <p className="text-xs text-ink-secondary">
               Répétitions et actions enregistrées sur la durée de la session
             </p>
@@ -170,7 +168,13 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={hourly} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#282b32" vertical={false} />
-              <XAxis dataKey="hourLabel" stroke="#a19e97" fontSize={12} tickLine={false} axisLine={false} />
+              <XAxis
+                dataKey="hourLabel"
+                stroke="#a19e97"
+                fontSize={12}
+                tickLine={false}
+                axisLine={false}
+              />
               <YAxis stroke="#a19e97" fontSize={12} tickLine={false} axisLine={false} />
               <Tooltip
                 contentStyle={{
@@ -190,9 +194,7 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
 
       {/* Tableau détaillé par participant */}
       <section className="rounded-xl border border-hairline bg-surface p-5 space-y-4">
-        <h3 className="font-display text-base font-bold text-ink">
-          Détail par participant
-        </h3>
+        <h3 className="font-display text-base font-bold text-ink">Détail par participant</h3>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -224,7 +226,9 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
                   <td className="py-3 px-3 text-right font-mono-num text-sage">
                     {p.completionPct}%
                   </td>
-                  <td className="py-3 px-3 text-right font-mono-num text-ink">{Math.round(p.repsTotal)}</td>
+                  <td className="py-3 px-3 text-right font-mono-num text-ink">
+                    {Math.round(p.repsTotal)}
+                  </td>
                   <td className="py-3 pl-3 text-right font-mono-num text-steel">
                     {formatHumanDuration(p.timerSecondsTotal)}
                   </td>
