@@ -5,27 +5,27 @@
   --font-display: 'Archivo', 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-  /* Nocturne Ardoise × Chrono Suisse — Tokens sémantiques centralisés (contraste renforcé) */
-  --color-canvas: #0f1114;
-  --color-surface: #1a1d23;
-  --color-surface-elevated: #242832;
-  --color-surface-hover: #2d323e;
+  /* Nocturne Ardoise × Chrono Suisse — Tokens sémantiques centralisés (contraste élevé) */
+  --color-canvas: #0a0c0f;
+  --color-surface: #181c23;
+  --color-surface-elevated: #252b36;
+  --color-surface-hover: #303847;
 
-  --color-hairline: #323744;
-  --color-hairline-strong: #474e5e;
+  --color-hairline: #384050;
+  --color-hairline-strong: #535e73;
 
-  --color-ink: #f7f4ec;
-  --color-ink-secondary: #b8b4ab;
-  --color-ink-muted: #8b877f;
+  --color-ink: #fbf9f4;
+  --color-ink-secondary: #cdc9c0;
+  --color-ink-muted: #9c988f;
 
-  --color-copper: #eb9846;
-  --color-copper-soft: #302418;
-  --color-sage: #5ad08e;
-  --color-sage-soft: #162e23;
-  --color-coral: #ee7463;
-  --color-coral-soft: #321e1d;
-  --color-steel: #8cb2df;
-  --color-steel-soft: #1c2635;
+  --color-copper: #f2a24b;
+  --color-copper-soft: #352616;
+  --color-sage: #56dc91;
+  --color-sage-soft: #133123;
+  --color-coral: #f47c6a;
+  --color-coral-soft: #381e1c;
+  --color-steel: #92bce8;
+  --color-steel-soft: #1b283b;
 }
 
 @layer base {
@@ -35,6 +35,9 @@
     color: var(--color-ink);
     font-family: var(--font-sans);
     overflow-x: clip;
+    overscroll-behavior-x: none;
+    touch-action: pan-x pan-y;
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
@@ -42,6 +45,25 @@
     background-color: var(--color-canvas);
     color: var(--color-ink);
     overflow-x: clip;
+    overscroll-behavior-x: none;
+    touch-action: pan-x pan-y;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  /* Empêche le zoom automatique iOS Safari au focus des champs < 16px sur mobile tactile */
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      font-size: max(16px, 1em);
+    }
   }
 
   /* Custom subtle scrollbars */
