@@ -219,7 +219,7 @@ export function ExercisePicker({
           {selectedExercise && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sage/35 bg-sage-soft px-2.5 py-2 text-[11px] font-semibold text-sage">
               <Dumbbell className="h-3 w-3" />
-              <span className="max-w-[110px] truncate">{selectedExercise.name}</span>
+              <span className="max-w-28 truncate">{selectedExercise.name}</span>
               <button
                 type="button"
                 disabled={disabled}

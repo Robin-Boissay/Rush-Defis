@@ -355,17 +355,17 @@ export function ChallengeCard({
 
   return (
     <article
-      className={`rounded-xl border p-4 transition-colors ${
+      className={`min-w-0 max-w-full rounded-xl border p-4 transition-colors ${
         isDone
-          ? 'border-sage/30 bg-sage-soft/45'
+          ? 'border-sage/35 bg-sage-soft/55'
           : swRunning
-            ? 'border-copper/60 bg-surface'
+            ? 'border-copper/70 bg-surface'
             : 'border-hairline bg-surface hover:border-hairline-strong'
       }`}
     >
       {/* Barre de gestion hôte */}
       {manageMode && (
-        <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-steel/30 bg-steel-soft px-2.5 py-1.5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-steel/35 bg-steel-soft px-2.5 py-1.5">
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -443,7 +443,7 @@ export function ChallengeCard({
             )}
           </div>
 
-          <h3 className="mt-1 font-display text-base font-bold leading-snug text-ink">
+          <h3 className="mt-1 break-words font-display text-base font-bold leading-snug text-ink">
             {challenge.title}
           </h3>
 
@@ -588,14 +588,14 @@ export function ChallengeCard({
                       setShowCounterNote(false);
                       void triggerLog(step, noteToSend);
                     }}
-                    className="flex-1 min-w-[56px] h-11 rounded-lg border border-hairline-strong bg-surface-elevated px-3 font-mono-num text-sm font-bold text-ink hover:border-ink/40 hover:bg-surface-hover active:scale-[0.97] transition-all cursor-pointer"
+                    className="flex-1 basis-14 h-11 rounded-lg border border-hairline-strong bg-surface-elevated px-2.5 font-mono-num text-sm font-bold text-ink hover:border-ink/40 hover:bg-surface-hover active:scale-[0.97] transition-all cursor-pointer"
                   >
                     +{step}
                   </button>
                 ))}
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <input
                   type="number"
                   min={1}
@@ -603,7 +603,7 @@ export function ChallengeCard({
                   onChange={(e) => setCustomVal(e.target.value)}
                   placeholder="Quantité..."
                   aria-label="Quantité personnalisée"
-                  className="h-9 min-w-0 flex-1 rounded-lg border border-hairline bg-canvas px-3 font-mono-num text-xs text-ink placeholder:font-sans placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
+                  className="h-9 min-w-0 flex-1 basis-24 rounded-lg border border-hairline bg-canvas px-3 font-mono-num text-xs text-ink placeholder:font-sans placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
                 />
                 <button
                   type="button"
@@ -668,7 +668,7 @@ export function ChallengeCard({
           {challenge.type === 'timer' && (
             <div className="space-y-2.5">
               <div
-                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 transition-colors ${
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5 transition-colors ${
                   beepFlash
                     ? 'border-copper bg-copper-soft'
                     : swRunning
@@ -676,7 +676,7 @@ export function ChallengeCard({
                       : 'border-hairline bg-canvas'
                 }`}
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2">
                   <span
                     className={`h-2 w-2 rounded-full ${
                       swRunning ? 'bg-copper' : 'bg-ink-muted'
@@ -700,7 +700,7 @@ export function ChallengeCard({
                   )}
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={handleStopwatchToggle}
@@ -773,10 +773,10 @@ export function ChallengeCard({
 
               {/* Intervalle bip + ajouts rapides */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div className="flex items-center gap-1.5 text-ink-secondary">
+                <div className="flex flex-wrap items-center gap-1.5 text-ink-secondary">
                   <Bell className="h-3 w-3 text-ink-muted" />
                   <span>Bip :</span>
-                  <div className="inline-flex items-center gap-1">
+                  <div className="inline-flex flex-wrap items-center gap-1">
                     {STOPWATCH_BEEP_OPTIONS.map((opt) => (
                       <button
                         key={opt.value}

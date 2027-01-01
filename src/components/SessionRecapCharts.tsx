@@ -118,7 +118,7 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
           <h3 className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
             Trophées & Performances marquantes
           </h3>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {badges.map((badge) => {
               const Icon = BADGE_ICONS[badge.icon];
               return (

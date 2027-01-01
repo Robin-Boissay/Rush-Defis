@@ -174,7 +174,7 @@ export function PhotoGalleryTab({
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filteredPhotos.map((log) => {
             const author = getParticipantName(participants, log.user_id);
             return (

@@ -1278,7 +1278,7 @@ export function SessionPage() {
       {(isWaiting || activeTab === 'challenges') && (
         <div className="space-y-4">
           {/* Barre sticky de recherche & filtres */}
-          <div className="sticky top-14 sm:top-16 z-20 -mx-4 px-4 py-2.5 bg-canvas/95 backdrop-blur-sm border-b border-hairline space-y-2.5">
+          <div className="sticky top-14 sm:top-16 z-20 py-2.5 bg-canvas/95 backdrop-blur-sm border-b border-hairline space-y-2.5">
             {/* Ligne 1 : Recherche + actions hôte */}
             <div className="flex items-center gap-2">
               <div className="relative flex-1 min-w-0">
@@ -1435,8 +1435,8 @@ export function SessionPage() {
             </div>
           )}
 
-          {/* Zone de liste à hauteur minimale stable */}
-          <div className="min-h-[65dvh] space-y-3">
+          {/* Zone de liste */}
+          <div className="space-y-3">
             {hasActiveFilters && !manageMode && filteredChallenges.length > 0 && (
               <p className="font-mono-num text-[11px] text-ink-muted">
                 {filteredChallenges.length} défi{filteredChallenges.length > 1 ? 's' : ''} affiché
@@ -1464,7 +1464,7 @@ export function SessionPage() {
             ) : (
               <div className="space-y-5">
                 {activeFilteredChallenges.length > 0 && (
-                  <div className="grid gap-3 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {activeFilteredChallenges.map((c, idx) => (
                       <ChallengeCard
                         key={c.id}
@@ -1502,7 +1502,7 @@ export function SessionPage() {
                       </span>
                       <span className="h-px flex-1 bg-hairline" aria-hidden="true" />
                     </div>
-                    <div className="grid gap-3 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                       {completedFilteredChallenges.map((c) => (
                         <ChallengeCard
                           key={c.id}

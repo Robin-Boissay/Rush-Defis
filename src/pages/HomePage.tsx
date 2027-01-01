@@ -124,7 +124,7 @@ export function HomePage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-10rem)] max-w-xl flex-col justify-center gap-7 py-3 sm:py-6">
+    <div className="mx-auto flex w-full min-w-0 max-w-xl flex-col gap-6 py-2 sm:py-6 md:min-h-[calc(100dvh-10rem)] md:justify-center">
       {/* En-tête éditorial sobre */}
       <header className="animate-home-enter space-y-1.5">
         <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
@@ -410,7 +410,7 @@ export function HomePage() {
                       key={bundle.session.id}
                       type="button"
                       onClick={() => navigate(`/sessions/${bundle.session.id}`)}
-                      className="group flex w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:bg-surface/50 px-1 -mx-1 rounded-md cursor-pointer"
+                      className="group flex w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:bg-surface/60 px-2 rounded-md cursor-pointer"
                     >
                       <div className="min-w-0">
                         <p className="truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-white">

@@ -28,7 +28,7 @@ PWA mobile-first de défis chronométrés entre amis (React 19, TypeScript 5.7 s
 
 1. **Parité Mode Démo / Supabase** : toute lecture ou écriture ajoutée dans `src/services/dataService.ts` doit fonctionner à la fois sans `.env` (`demoStore.ts`) et avec Supabase (`supabase/schema.sql`). Ne jamais appeler `supabase` directement depuis une page ou un composant.
 2. **Moteur de stats pur & soft-delete** : garder toute logique de calcul/chrono/classement dans `src/lib/stats.ts` (fonctions pures testées dans `src/lib/stats.test.ts`). Toujours ignorer les logs avec `deleted_at !== null`.
-3. **UI en français & mobile-first** : tous les textes visibles utilisateur sont en français, design system **Nocturne Ardoise × Chrono Suisse** (tokens sémantiques centralisés dans `src/index.css` : `canvas #141517`, `surface #1b1d21`, `ink #f3efe7`, `sage`, `copper`, `coral`, `steel`), pensés d’abord pour mobile (PWA).
+3. **UI en français & mobile-first** : tous les textes visibles utilisateur sont en français, design system **Nocturne Ardoise × Chrono Suisse** (tokens sémantiques centralisés dans `src/index.css` : `canvas #0f1114`, `surface #1a1d23`, `ink #f7f4ec`, `sage`, `copper`, `coral`, `steel`), pensés d’abord pour mobile (PWA).
 4. **TypeScript strict** : ne pas introduire de `any` non justifié ni contourner `noUnusedLocals` / `noUnusedParameters`.
 5. **Vérification obligatoire** : exécuter `npm run check` avant de conclure toute modification de code, et `npm run build` dès qu’on touche aux routes, types globaux, assets ou config Vite/PWA.
 6. **Sécurité & Git** : ne jamais lire/écrire/commiter de secrets dans `.env` ou `.env.local`. Travailler sur une branche dédiée et ouvrir une PR (jamais de force-push ni de push direct sur `main`).

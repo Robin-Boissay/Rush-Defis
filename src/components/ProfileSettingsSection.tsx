@@ -216,7 +216,7 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
           </div>
         )}
 
-        <div className="grid gap-px overflow-hidden rounded-lg border border-hairline bg-hairline sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-hairline bg-hairline sm:grid-cols-2">
           <div className="flex items-center gap-2 bg-canvas px-3.5 py-2.5 text-xs text-ink-secondary">
             {isOnline ? (
               <Wifi className="h-4 w-4 text-sage shrink-0" />

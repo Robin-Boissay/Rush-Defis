@@ -51,7 +51,7 @@ export function Layout() {
   }, [refreshPendingFriends]);
 
   return (
-    <div className="min-h-dvh flex flex-col bg-canvas text-ink">
+    <div className="min-h-dvh flex flex-col bg-canvas text-ink overflow-x-clip">
       {/* Header Desktop + Mobile */}
       <header className="sticky top-0 z-30 border-b border-hairline bg-canvas/95 backdrop-blur-sm">
         <div className="mx-auto flex h-14 sm:h-16 max-w-5xl items-center justify-between px-4">
@@ -152,7 +152,7 @@ export function Layout() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-24 md:pb-10">
+      <main className="mx-auto w-full min-w-0 max-w-5xl flex-1 px-4 pt-4 sm:pt-5 pb-24 md:pb-10">
         <Outlet />
       </main>
 
@@ -170,7 +170,7 @@ export function Layout() {
                 to={to}
                 end={end}
                 className={({ isActive }) =>
-                  `relative flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-medium transition-colors ${
+                  `relative flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-medium transition-colors ${
                     isActive ? 'text-ink font-semibold' : 'text-ink-muted hover:text-ink-secondary'
                   }`
                 }

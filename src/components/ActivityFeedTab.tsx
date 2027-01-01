@@ -101,7 +101,7 @@ export function ActivityFeedTab({
             aria-label="Filtrer par défi"
             value={filters.challengeId}
             onChange={(e) => setFilters((prev) => ({ ...prev, challengeId: e.target.value }))}
-            className="max-w-[190px] truncate rounded-lg border border-hairline bg-canvas px-2.5 py-1.5 text-xs text-ink focus:border-ink/45 focus:outline-none"
+            className="min-w-0 max-w-full sm:max-w-48 truncate rounded-lg border border-hairline bg-canvas px-2.5 py-1.5 text-xs text-ink focus:border-ink/45 focus:outline-none"
           >
             <option value="all">Tous les défis</option>
             {challenges.map((c) => (

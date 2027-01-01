@@ -295,7 +295,7 @@ export function HistoryPage() {
               <div
                 key={session.id}
                 onClick={() => navigate(`/sessions/${session.id}`)}
-                className="group -mx-2 rounded-lg px-2 py-5 transition-colors hover:bg-surface/65 cursor-pointer"
+                className="group rounded-lg px-2 py-5 transition-colors hover:bg-surface/65 cursor-pointer"
               >
                 <div className="flex flex-col gap-3.5 sm:flex-row sm:items-start sm:justify-between">
                   <div className="space-y-2 min-w-0">
