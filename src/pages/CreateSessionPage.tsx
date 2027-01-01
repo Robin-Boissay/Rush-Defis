@@ -377,51 +377,57 @@ export function CreateSessionPage() {
 
   return (
     <>
-    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6 pb-8">
-      <div className="flex items-center gap-3">
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-7 pb-10">
+      <header className="flex items-start gap-3.5">
         <button
           type="button"
           onClick={() => navigate(-1)}
-          className="rounded-xl border border-zinc-800 bg-zinc-900 p-2 text-zinc-400 hover:text-zinc-100 cursor-pointer"
+          aria-label="Retour"
+          className="mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-hairline-strong bg-surface text-ink-secondary transition-colors hover:bg-surface-elevated hover:text-ink cursor-pointer"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-4 w-4" />
         </button>
-        <div>
-          <h1 className="font-display text-2xl font-bold text-zinc-100">Créer une session</h1>
-          <p className="text-sm text-zinc-400">
+        <div className="space-y-1">
+          <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+            NOUVELLE SESSION
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
+            Créer une session
+          </h1>
+          <p className="text-sm text-ink-secondary">
             Choisis un modèle tout prêt ou construis ta liste sur mesure.
           </p>
         </div>
-      </div>
+      </header>
 
       {activeSourceLabel && (
-        <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
-          <RotateCcw className="h-4 w-4 shrink-0 text-emerald-400" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-sage/35 bg-sage-soft px-4 py-3 text-xs text-ink">
+          <RotateCcw className="h-4 w-4 shrink-0 text-sage" />
           <span>
-            Pré-rempli depuis <strong className="font-semibold text-emerald-100">« {activeSourceLabel} »</strong> — ajuste les défis, la durée ou les amis avant de lancer.
+            Pré-rempli depuis <strong className="font-semibold text-sage">« {activeSourceLabel} »</strong> — ajuste les défis, la durée ou les amis avant de lancer.
           </span>
         </div>
       )}
 
       {prefillError && (
-        <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+        <div className="rounded-xl border border-copper/45 bg-copper-soft px-4 py-3 text-xs text-ink">
           {prefillError}
         </div>
       )}
 
       {/* Mes modèles personnalisés */}
-      <section className="space-y-2.5">
-        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          <Bookmark className="h-3.5 w-3.5 text-amber-400" />
+      <section className="space-y-3">
+        <p className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+          <Bookmark className="h-3.5 w-3.5 text-copper" />
           Mes modèles personnalisés
         </p>
 
         {templatesLoading ? (
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 px-4 py-3 text-xs text-zinc-500">
+          <div className="rounded-xl border border-hairline bg-surface px-4 py-3 text-xs text-ink-muted">
             Chargement de tes modèles...
           </div>
         ) : customTemplates.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 px-4 py-3.5 text-xs text-zinc-500">
+          <div className="rounded-xl border border-dashed border-hairline-strong bg-surface/50 px-4 py-3.5 text-xs text-ink-muted">
             Aucun modèle enregistré pour le moment. Coche « Sauvegarder comme modèle réutilisable » ci-dessous ou marque une session depuis l’historique.
           </div>
         ) : (
@@ -440,27 +446,27 @@ export function CreateSessionPage() {
                       applyCustomTemplate(tpl);
                     }
                   }}
-                  className="group relative rounded-2xl border border-amber-500/25 bg-zinc-900/70 p-4 text-left hover:border-amber-400/60 hover:bg-zinc-900 transition-all cursor-pointer"
+                  className="group relative rounded-xl border border-hairline bg-surface p-4 text-left transition-colors hover:border-copper/45 hover:bg-surface-elevated/60 cursor-pointer"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <p className="font-display text-sm font-bold text-zinc-100 line-clamp-1">
+                    <p className="font-display text-sm font-bold text-ink line-clamp-1">
                       {tpl.session.title}
                     </p>
                     <button
                       type="button"
                       disabled={isRemoving}
                       onClick={(e) => void handleRemoveTemplate(e, tpl.session.id)}
-                      className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400 transition-colors cursor-pointer shrink-0 disabled:opacity-40"
+                      className="rounded-md p-1 text-ink-muted hover:bg-coral-soft hover:text-coral transition-colors cursor-pointer shrink-0 disabled:opacity-40"
                       title="Retirer des modèles"
                       aria-label={`Retirer « ${tpl.session.title} » des modèles`}
                     >
                       <BookmarkX className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                  <p className="mt-1 text-xs text-zinc-400 line-clamp-2">
+                  <p className="mt-1 text-xs text-ink-secondary line-clamp-2">
                     {tpl.session.description || MODE_LABELS[tpl.session.mode]}
                   </p>
-                  <p className="mt-2.5 text-[11px] font-medium text-amber-300">
+                  <p className="mt-2.5 font-mono-num text-[11px] font-medium text-copper">
                     {tpl.challenges.length} défis · {formatHumanDuration(tpl.session.duration_seconds)} ·{' '}
                     {MODE_LABELS[tpl.session.mode]}
                   </p>
@@ -472,9 +478,9 @@ export function CreateSessionPage() {
       </section>
 
       {/* Modèles rapides */}
-      <section className="space-y-2.5">
-        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+      <section className="space-y-3">
+        <p className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+          <Sparkles className="h-3.5 w-3.5 text-sage" />
           Modèles prêts à jouer
         </p>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -483,11 +489,11 @@ export function CreateSessionPage() {
               key={preset.id}
               type="button"
               onClick={() => applyPreset(preset.id)}
-              className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 text-left hover:border-emerald-500/40 hover:bg-zinc-900 transition-all cursor-pointer"
+              className="rounded-xl border border-hairline bg-surface p-4 text-left transition-colors hover:border-hairline-strong hover:bg-surface-elevated/60 cursor-pointer"
             >
-              <p className="font-display text-sm font-bold text-zinc-100">{preset.name}</p>
-              <p className="mt-1 text-xs text-zinc-400 line-clamp-2">{preset.subtitle}</p>
-              <p className="mt-2.5 text-[11px] font-medium text-emerald-400">
+              <p className="font-display text-sm font-bold text-ink">{preset.name}</p>
+              <p className="mt-1 text-xs text-ink-secondary line-clamp-2">{preset.subtitle}</p>
+              <p className="mt-2.5 font-mono-num text-[11px] font-semibold text-sage">
                 {preset.challenges.length} défis · {Math.round(preset.duration_seconds / 3600)}h
               </p>
             </button>
@@ -496,10 +502,10 @@ export function CreateSessionPage() {
       </section>
 
       {/* Paramètres principaux */}
-      <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 space-y-5">
+      <section className="border-t border-hairline pt-6 space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400">
+            <label className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
               Nom de la session
             </label>
             <input
@@ -507,11 +513,11 @@ export function CreateSessionPage() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Ex : Marathon 10h — Samedi soir"
-              className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400">
+            <label className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
               Description (optionnel)
             </label>
             <input
@@ -519,14 +525,14 @@ export function CreateSessionPage() {
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Ex : Règles maison, gages..."
-              className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
             />
           </div>
         </div>
 
         {/* Mode de jeu */}
         <div>
-          <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400">
+          <label className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
             Mode de jeu
           </label>
           <div className="mt-2 grid gap-2.5 sm:grid-cols-3">
@@ -557,16 +563,16 @@ export function CreateSessionPage() {
                   key={opt.value}
                   type="button"
                   onClick={() => setMode(opt.value)}
-                  className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
+                  className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
                     active
-                      ? 'border-emerald-500/60 bg-emerald-500/10 text-zinc-100'
-                      : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:border-zinc-700'
+                      ? 'border-sage/45 bg-sage-soft text-ink'
+                      : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:bg-surface-elevated/60'
                   }`}
                 >
-                  <Icon className={`h-4 w-4 mt-0.5 shrink-0 ${active ? 'text-emerald-400' : 'text-zinc-500'}`} />
+                  <Icon className={`h-4 w-4 mt-0.5 shrink-0 ${active ? 'text-sage' : 'text-ink-muted'}`} />
                   <div>
-                    <p className="text-sm font-semibold text-zinc-100">{opt.title}</p>
-                    <p className="text-xs text-zinc-400">{opt.desc}</p>
+                    <p className="font-display text-sm font-bold text-ink">{opt.title}</p>
+                    <p className="text-xs text-ink-secondary">{opt.desc}</p>
                   </div>
                 </button>
               );
@@ -576,7 +582,7 @@ export function CreateSessionPage() {
 
         {/* Durée */}
         <div>
-          <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400">
+          <label className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
             Durée du chronomètre
           </label>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -588,10 +594,10 @@ export function CreateSessionPage() {
                   setHours(chip.hours);
                   setMinutes(0);
                 }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-mono-num font-semibold border transition-colors cursor-pointer ${
+                className={`rounded-md px-3 py-1.5 text-xs font-mono-num font-semibold border transition-colors cursor-pointer ${
                   hours === chip.hours && minutes === 0
-                    ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                    : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                    ? 'border-sage/45 bg-sage-soft text-sage'
+                    : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
                 }`}
               >
                 {chip.label}
@@ -599,46 +605,48 @@ export function CreateSessionPage() {
             ))}
 
             <div className="flex items-center gap-1.5 ml-auto">
-              <Clock className="h-4 w-4 text-zinc-500" />
+              <Clock className="h-4 w-4 text-ink-muted" />
               <input
                 type="number"
                 min={0}
                 max={72}
                 value={hours}
                 onChange={(e) => setHours(Math.max(0, Number(e.target.value)))}
-                className="w-16 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-center font-mono-num text-sm text-zinc-100"
+                className="w-16 rounded-lg border border-hairline-strong bg-surface px-2.5 py-1.5 text-center font-mono-num text-sm text-ink focus:border-copper/60 focus:outline-none"
               />
-              <span className="text-xs text-zinc-400">h</span>
+              <span className="text-xs text-ink-secondary">h</span>
               <input
                 type="number"
                 min={0}
                 max={59}
                 value={minutes}
                 onChange={(e) => setMinutes(Math.max(0, Math.min(59, Number(e.target.value))))}
-                className="w-16 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-center font-mono-num text-sm text-zinc-100"
+                className="w-16 rounded-lg border border-hairline-strong bg-surface px-2.5 py-1.5 text-center font-mono-num text-sm text-ink focus:border-copper/60 focus:outline-none"
               />
-              <span className="text-xs text-zinc-400">min</span>
+              <span className="text-xs text-ink-secondary">min</span>
             </div>
           </div>
         </div>
       </section>
 
       {/* Inviter des amis enregistrés */}
-      <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 space-y-3">
-        <div className="flex items-center justify-between">
+      <section className="border-t border-hairline pt-6 space-y-3">
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-zinc-100">Ajouter des amis</h2>
-            <p className="text-xs text-zinc-400">
+            <h2 className="font-display text-base font-bold tracking-tight text-ink">
+              Ajouter des amis
+            </h2>
+            <p className="text-xs text-ink-secondary">
               Sélectionne tes amis maintenant ou partage le code/QR code juste après.
             </p>
           </div>
-          <span className="text-xs font-mono-num text-emerald-400">
+          <span className="font-mono-num text-xs font-semibold text-sage">
             {selectedFriendIds.length + 1} participant{selectedFriendIds.length > 0 ? 's' : ''}
           </span>
         </div>
 
         {friends.length === 0 ? (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-ink-muted">
             Tu pourras inviter n’importe qui via le code de session dès qu’elle sera créée.
           </p>
         ) : (
@@ -651,15 +659,15 @@ export function CreateSessionPage() {
                 <div
                   key={f.id}
                   onClick={() => toggleFriend(friend.id)}
-                  className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition-colors cursor-pointer ${
+                  className={`flex items-center justify-between gap-3 rounded-lg border p-3 transition-colors cursor-pointer ${
                     checked
-                      ? 'border-emerald-500/50 bg-emerald-500/10'
-                      : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700'
+                      ? 'border-sage/45 bg-sage-soft'
+                      : 'border-hairline bg-surface hover:border-hairline-strong'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Avatar name={friend.display_name} src={friend.avatar_url} size="sm" />
-                    <span className="truncate text-sm font-medium text-zinc-100">
+                    <span className="truncate text-sm font-medium text-ink">
                       {friend.display_name}
                     </span>
                   </div>
@@ -670,7 +678,7 @@ export function CreateSessionPage() {
                       onChange={(e) =>
                         setTeamAssignments((prev) => ({ ...prev, [friend.id]: e.target.value }))
                       }
-                      className="rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-zinc-100"
+                      className="rounded-md border border-hairline-strong bg-surface-elevated px-2 py-1 text-xs text-ink focus:border-copper/60 focus:outline-none"
                     >
                       {teamOptions.map((teamName) => (
                         <option key={teamName} value={teamName}>
@@ -682,8 +690,8 @@ export function CreateSessionPage() {
                     <span
                       className={`h-5 w-5 rounded-md border flex items-center justify-center text-xs ${
                         checked
-                          ? 'border-emerald-400 bg-emerald-500 text-zinc-950 font-bold'
-                          : 'border-zinc-700'
+                          ? 'border-sage bg-sage text-canvas font-bold'
+                          : 'border-hairline-strong'
                       }`}
                     >
                       {checked ? '✓' : ''}
@@ -697,22 +705,22 @@ export function CreateSessionPage() {
       </section>
 
       {/* Liste des défis */}
-      <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 space-y-4">
+      <section className="border-t border-hairline pt-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-zinc-100">
+            <h2 className="font-display text-base font-bold tracking-tight text-ink">
               Liste des défis ({challenges.length})
             </h2>
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-ink-secondary">
               Réorganise, ajuste les objectifs ou pioche dans la bibliothèque.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setLibraryOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-elevated cursor-pointer"
           >
-            <BookOpen className="h-3.5 w-3.5" />
+            <BookOpen className="h-3.5 w-3.5 text-sage" />
             Bibliothèque d’idées
           </button>
         </div>
@@ -727,28 +735,28 @@ export function CreateSessionPage() {
             mode,
           });
           return (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-zinc-800 bg-zinc-950/75 px-3.5 py-2.5 text-[11px] text-zinc-400">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-zinc-200">
-                <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-hairline bg-surface px-3.5 py-2.5 text-[11px] text-ink-secondary">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                <TrendingUp className="h-3.5 w-3.5 text-sage" />
                 Charge estimée :
               </span>
               {summary.repsPerHourPerPerson > 0 && (
                 <span>
-                  ~<strong className="font-mono-num text-emerald-300">{summary.repsPerHourPerPerson}</strong> reps/h par pers.
+                  ~<strong className="font-mono-num text-sage">{summary.repsPerHourPerPerson}</strong> reps/h par pers.
                 </span>
               )}
               {summary.timerMinutesPerPerson > 0 && (
                 <span>
-                  <strong className="font-mono-num text-sky-300">{summary.timerMinutesPerPerson} min</strong> chrono/pers.
+                  <strong className="font-mono-num text-steel">{summary.timerMinutesPerPerson} min</strong> chrono/pers.
                 </span>
               )}
               {summary.totalPhotos > 0 && (
                 <span>
-                  <strong className="font-mono-num text-amber-300">{summary.totalPhotos}</strong> photos
+                  <strong className="font-mono-num text-copper">{summary.totalPhotos}</strong> photos
                 </span>
               )}
               {mode !== 'coop' && (
-                <span className="ml-auto font-mono-num text-amber-300 font-semibold">
+                <span className="ml-auto font-mono-num text-copper font-semibold">
                   {summary.totalPoints} pts en jeu
                 </span>
               )}
@@ -756,94 +764,96 @@ export function CreateSessionPage() {
           );
         })()}
 
-        <div className="space-y-2">
-          {challenges.map((c, idx) => {
-            const Icon = TYPE_META[c.type].icon;
-            return (
-              <div
-                key={`${c.title}-${idx}`}
-                className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950/75 px-3.5 py-2.5"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800 text-emerald-400 shrink-0">
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-zinc-100">{c.title}</p>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
-                      <span
-                        className={
-                          c.scope === 'collective' ? 'text-indigo-300' : 'text-emerald-300'
-                        }
-                      >
-                        {c.scope === 'collective' ? 'Collectif' : 'Par personne'}
-                      </span>
-                      <span>•</span>
-                      <span>
-                        {c.type === 'boolean'
-                          ? 'Validation simple'
-                          : c.type === 'timer'
-                            ? `${Math.round(c.target_value / 60)} min`
-                            : `${c.target_value} ${c.unit}`.trim()}
-                      </span>
-                      {mode !== 'coop' && (
-                        <>
-                          <span>•</span>
-                          <span className="text-amber-300">{c.points} pts</span>
-                        </>
-                      )}
+        {challenges.length > 0 && (
+          <div className="divide-y divide-hairline border-y border-hairline">
+            {challenges.map((c, idx) => {
+              const Icon = TYPE_META[c.type].icon;
+              return (
+                <div
+                  key={`${c.title}-${idx}`}
+                  className="flex items-center justify-between gap-2 py-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-md bg-surface-elevated border border-hairline text-ink-secondary shrink-0">
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-sm font-bold text-ink">{c.title}</p>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-secondary">
+                        <span
+                          className={
+                            c.scope === 'collective' ? 'text-steel' : 'text-sage'
+                          }
+                        >
+                          {c.scope === 'collective' ? 'Collectif' : 'Par personne'}
+                        </span>
+                        <span className="text-ink-muted">•</span>
+                        <span className="font-mono-num">
+                          {c.type === 'boolean'
+                            ? 'Validation simple'
+                            : c.type === 'timer'
+                              ? `${Math.round(c.target_value / 60)} min`
+                              : `${c.target_value} ${c.unit}`.trim()}
+                        </span>
+                        {mode !== 'coop' && (
+                          <>
+                            <span className="text-ink-muted">•</span>
+                            <span className="font-mono-num text-copper">{c.points} pts</span>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-0.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() => moveChallenge(idx, -1)}
-                    className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-25 cursor-pointer"
-                    title="Monter"
-                    aria-label={`Monter ${c.title}`}
-                  >
-                    <ArrowUp className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === challenges.length - 1}
-                    onClick={() => moveChallenge(idx, 1)}
-                    className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-25 cursor-pointer"
-                    title="Descendre"
-                    aria-label={`Descendre ${c.title}`}
-                  >
-                    <ArrowDown className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingIndex(idx)}
-                    className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-emerald-300 cursor-pointer"
-                    title="Modifier ce défi"
-                    aria-label={`Modifier ${c.title}`}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeChallenge(idx)}
-                    className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400 cursor-pointer"
-                    title="Supprimer ce défi"
-                    aria-label={`Supprimer ${c.title}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => moveChallenge(idx, -1)}
+                      className="rounded-md p-1.5 text-ink-muted hover:bg-surface-elevated hover:text-ink disabled:opacity-25 cursor-pointer"
+                      title="Monter"
+                      aria-label={`Monter ${c.title}`}
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === challenges.length - 1}
+                      onClick={() => moveChallenge(idx, 1)}
+                      className="rounded-md p-1.5 text-ink-muted hover:bg-surface-elevated hover:text-ink disabled:opacity-25 cursor-pointer"
+                      title="Descendre"
+                      aria-label={`Descendre ${c.title}`}
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingIndex(idx)}
+                      className="rounded-md p-1.5 text-ink-secondary hover:bg-surface-elevated hover:text-ink cursor-pointer"
+                      title="Modifier ce défi"
+                      aria-label={`Modifier ${c.title}`}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeChallenge(idx)}
+                      className="rounded-md p-1.5 text-ink-muted hover:bg-coral-soft hover:text-coral cursor-pointer"
+                      title="Supprimer ce défi"
+                      aria-label={`Supprimer ${c.title}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* Ajouter un nouveau défi */}
-        <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4 space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+        <div className="rounded-xl border border-hairline bg-surface p-4 space-y-3">
+          <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
             Ajouter un défi personnalisé
           </p>
 
@@ -872,13 +882,13 @@ export function CreateSessionPage() {
                   ? 'Titre du défi (ex : 200 pompes, 15 min gainage...)'
                   : 'Titre (ex : Top 1 Fortnite, 1 photo / heure...)'
               }
-              className="rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
+              className="rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
             />
             <div className="grid grid-cols-2 gap-2">
               <select
                 value={newScope}
                 onChange={(e) => setNewScope(e.target.value as ChallengeScope)}
-                className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+                className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 text-xs text-ink focus:border-copper/60 focus:outline-none"
               >
                 <option value="individual">Par personne (× nb joueurs)</option>
                 <option value="collective">Collectif (objectif fixe)</option>
@@ -892,7 +902,7 @@ export function CreateSessionPage() {
                     setNewExerciseId(null);
                   }
                 }}
-                className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+                className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 text-xs text-ink focus:border-copper/60 focus:outline-none"
               >
                 <option value="sport">Sport</option>
                 <option value="gaming">Gaming</option>
@@ -922,7 +932,7 @@ export function CreateSessionPage() {
                   setNewUnit('reps');
                 }
               }}
-              className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+              className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 text-xs text-ink focus:border-copper/60 focus:outline-none"
             >
               <option value="counter">Compteur (pompes, wins...)</option>
               <option value="timer">Chrono (minutes)</option>
@@ -937,7 +947,7 @@ export function CreateSessionPage() {
                 value={newTarget}
                 onChange={(e) => setNewTarget(Number(e.target.value))}
                 placeholder={newType === 'timer' ? 'Minutes' : 'Objectif'}
-                className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono-num text-xs text-zinc-100"
+                className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 font-mono-num text-xs text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
               />
             )}
 
@@ -948,14 +958,14 @@ export function CreateSessionPage() {
                   value={newUnit}
                   onChange={(e) => setNewUnit(e.target.value)}
                   placeholder="Unité (pompes, wins...)"
-                  className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+                  className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 text-xs text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
                 />
                 <input
                   type="text"
                   value={newQuickSteps}
                   onChange={(e) => setNewQuickSteps(e.target.value)}
                   placeholder="Boutons (5, 10, 25)"
-                  className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+                  className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 font-mono-num text-xs text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
                 />
               </>
             )}
@@ -968,7 +978,7 @@ export function CreateSessionPage() {
                 value={newPoints}
                 onChange={(e) => setNewPoints(Number(e.target.value))}
                 placeholder="Points"
-                className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono-num text-xs text-amber-300"
+                className="rounded-lg border border-hairline-strong bg-canvas px-3 py-2 font-mono-num text-xs text-copper placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
               />
             )}
           </div>
@@ -977,50 +987,55 @@ export function CreateSessionPage() {
             type="button"
             onClick={handleAddChallenge}
             disabled={!newTitle.trim()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-surface-hover disabled:opacity-40 cursor-pointer"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4 text-sage" />
             Ajouter à la liste
           </button>
         </div>
       </section>
 
-      <label className="flex items-start gap-3 rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 hover:border-amber-500/40 transition-colors cursor-pointer">
-        <input
-          type="checkbox"
-          checked={saveAsTemplate}
-          onChange={(e) => setSaveAsTemplate(e.target.checked)}
-          className="mt-0.5 h-4 w-4 rounded border-zinc-700 bg-zinc-950 accent-amber-400 cursor-pointer"
-        />
-        <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
-            <Bookmark className="h-3.5 w-3.5 text-amber-400" />
-            Sauvegarder comme modèle réutilisable
-          </p>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            Retrouve cette configuration dans « Mes modèles personnalisés » pour la relancer en 1 clic.
-          </p>
-        </div>
-      </label>
+      <div className="border-t border-hairline pt-6">
+        <label className="flex items-start gap-3 rounded-xl border border-hairline bg-surface p-4 hover:border-hairline-strong transition-colors cursor-pointer">
+          <input
+            type="checkbox"
+            checked={saveAsTemplate}
+            onChange={(e) => setSaveAsTemplate(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-hairline-strong bg-canvas accent-copper cursor-pointer"
+          />
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 font-display text-sm font-bold text-ink">
+              <Bookmark className="h-3.5 w-3.5 text-copper" />
+              Sauvegarder comme modèle réutilisable
+            </p>
+            <p className="mt-0.5 text-xs text-ink-secondary">
+              Retrouve cette configuration dans « Mes modèles personnalisés » pour la relancer en 1 clic.
+            </p>
+          </div>
+        </label>
+      </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+        <div
+          role="alert"
+          className="rounded-lg border border-coral/35 bg-coral-soft px-4 py-3 text-sm text-coral"
+        >
           {error}
         </div>
       )}
 
-      <div className="flex justify-end gap-3">
+      <div className="flex justify-end gap-3 border-t border-hairline pt-5">
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="rounded-xl border border-zinc-800 bg-zinc-900 px-5 py-3 text-sm font-medium text-zinc-300 hover:bg-zinc-800 cursor-pointer"
+          className="rounded-lg border border-hairline-strong bg-surface px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-surface-elevated cursor-pointer"
         >
           Annuler
         </button>
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-xl bg-emerald-500 px-6 py-3 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer"
+          className="rounded-lg bg-ink px-6 py-2.5 font-display text-sm font-bold text-canvas hover:bg-white active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer"
         >
           {submitting ? 'Création...' : 'Créer la session'}
         </button>
