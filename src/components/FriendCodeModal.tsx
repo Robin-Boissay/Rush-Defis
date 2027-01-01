@@ -59,17 +59,20 @@ export function FriendCodeModal({
       role="dialog"
       aria-modal="true"
       aria-label="Partager mon code ami"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl"
+        className="w-full max-w-md rounded-xl border border-hairline-strong bg-surface p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="font-display text-lg font-bold text-zinc-100">Mon Code Ami</h2>
-            <p className="mt-0.5 text-sm text-zinc-400">
+            <p className="font-mono-num text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+              INVITATION
+            </p>
+            <h2 className="mt-0.5 font-display text-lg font-bold text-ink">Mon Code Ami</h2>
+            <p className="mt-0.5 text-sm text-ink-secondary">
               Partage ton code ou fais scanner ce QR code pour t’ajouter en 1 clic.
             </p>
           </div>
@@ -77,38 +80,38 @@ export function FriendCodeModal({
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
+            className="rounded-lg p-1.5 text-ink-secondary transition-colors hover:bg-surface-elevated hover:text-ink cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="mt-5 rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-center">
-          <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">
+        <div className="mt-5 rounded-xl border border-hairline bg-canvas p-4 text-center">
+          <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
             Code de {displayName}
           </p>
-          <p className="mt-1 font-mono-num text-3xl font-bold tracking-widest text-emerald-400">
+          <p className="mt-1 font-mono-num text-3xl font-bold tracking-widest text-ink">
             {friendCode}
           </p>
           <button
             type="button"
             onClick={() => void copyText(friendCode, 'code')}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 cursor-pointer"
+            className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-elevated cursor-pointer"
           >
             {copied === 'code' ? (
-              <Check className="h-3.5 w-3.5 text-emerald-400" />
+              <Check className="h-3.5 w-3.5 text-sage" />
             ) : (
-              <Copy className="h-3.5 w-3.5" />
+              <Copy className="h-3.5 w-3.5 text-ink-secondary" />
             )}
             {copied === 'code' ? 'Code copié !' : 'Copier le code'}
           </button>
         </div>
 
-        <div className="mt-4 flex flex-col items-center rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-          <div className="rounded-xl bg-white p-3">
+        <div className="mt-4 flex flex-col items-center rounded-xl border border-hairline bg-canvas p-4">
+          <div className="rounded-lg bg-white p-3">
             <QRCodeSVG value={shareUrl} size={148} level="M" />
           </div>
-          <p className="mt-2.5 text-xs text-zinc-400">
+          <p className="mt-2.5 text-xs text-ink-secondary">
             Scannez pour pré-remplir automatiquement la demande d’ami
           </p>
         </div>
@@ -117,7 +120,7 @@ export function FriendCodeModal({
           <button
             type="button"
             onClick={() => void copyText(shareUrl, 'link')}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 transition-colors cursor-pointer"
+            className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-ink px-4 py-2.5 font-display text-sm font-bold text-canvas transition-colors hover:bg-white cursor-pointer"
           >
             {copied === 'link' ? <Check className="h-4 w-4" /> : <Link2 className="h-4 w-4" />}
             {copied === 'link' ? 'Lien copié !' : 'Copier le lien'}
@@ -127,7 +130,7 @@ export function FriendCodeModal({
             <button
               type="button"
               onClick={() => void handleNativeShare()}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm font-semibold text-zinc-100 hover:bg-zinc-700 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-hairline-strong bg-surface px-4 py-2.5 font-display text-sm font-bold text-ink transition-colors hover:bg-surface-elevated cursor-pointer"
             >
               <Share2 className="h-4 w-4" />
               Partager

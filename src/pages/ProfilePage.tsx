@@ -104,48 +104,49 @@ export function ProfilePage() {
   return (
     <div className="space-y-6">
       {/* Hero Profil */}
-      <section className="relative overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-5 sm:p-6">
-        <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-emerald-500/10 blur-3xl" />
-
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+      <section className="rounded-xl border border-hairline bg-surface p-5 sm:p-6">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4 min-w-0">
             <Avatar name={profile.display_name} src={profile.avatar_url} size="lg" />
             <div className="min-w-0">
-              <h1 className="truncate font-display text-2xl font-bold tracking-tight text-zinc-100">
+              <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+                MON PROFIL
+              </p>
+              <h1 className="truncate font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
                 {profile.display_name}
               </h1>
               {profile.email && (
-                <p className="truncate text-xs text-zinc-400">{profile.email}</p>
+                <p className="truncate text-xs text-ink-secondary">{profile.email}</p>
               )}
 
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => void handleCopyCode()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950/90 px-2.5 py-1 text-xs font-mono-num text-emerald-400 hover:border-zinc-700 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-canvas px-2.5 py-1 text-xs font-mono-num text-ink transition-colors hover:border-hairline-strong cursor-pointer"
                   title="Copier mon code ami"
                 >
                   {profile.friend_code}
                   {copied ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    <Check className="h-3.5 w-3.5 text-sage" />
                   ) : (
-                    <Copy className="h-3.5 w-3.5 text-zinc-500" />
+                    <Copy className="h-3.5 w-3.5 text-ink-muted" />
                   )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setQrOpen(true)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/90 px-2.5 py-1 text-xs font-medium text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-canvas px-2.5 py-1 text-xs font-medium text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink cursor-pointer"
                   aria-label="Afficher mon QR code ami"
                 >
-                  <QrCode className="h-3.5 w-3.5 text-emerald-400" />
+                  <QrCode className="h-3.5 w-3.5 text-copper" />
                   QR
                 </button>
                 <Link
                   to={`/friends/${profile.id}`}
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/90 px-2.5 py-1 text-xs font-medium text-zinc-300 hover:border-indigo-500/40 hover:text-indigo-300 transition-colors"
+                  className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-canvas px-2.5 py-1 text-xs font-medium text-ink-secondary transition-colors hover:border-steel/45 hover:text-steel"
                 >
-                  <Eye className="h-3.5 w-3.5 text-indigo-400" />
+                  <Eye className="h-3.5 w-3.5 text-steel" />
                   Aperçu public
                 </Link>
               </div>
@@ -155,45 +156,45 @@ export function ProfilePage() {
           {/* Synthèse carrière rapide */}
           {!loading && (
             <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800/90 bg-zinc-950/80 px-3 py-1.5 text-xs">
-                <Flame className="h-3.5 w-3.5 text-emerald-400" />
-                <span className="font-mono-num font-bold text-zinc-100">
+              <div className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-xs">
+                <Flame className="h-3.5 w-3.5 text-sage" />
+                <span className="font-mono-num font-bold text-ink">
                   {careerStats.totalSessions}
                 </span>
-                <span className="text-zinc-400">
+                <span className="text-ink-secondary">
                   session{careerStats.totalSessions > 1 ? 's' : ''}
                 </span>
               </div>
 
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800/90 bg-zinc-950/80 px-3 py-1.5 text-xs">
-                <Clock className="h-3.5 w-3.5 text-indigo-300" />
-                <span className="font-mono-num font-bold text-zinc-100">
+              <div className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-xs">
+                <Clock className="h-3.5 w-3.5 text-steel" />
+                <span className="font-mono-num font-bold text-ink">
                   {careerStats.totalHoursPlayed}h
                 </span>
-                <span className="text-zinc-400">de rush</span>
+                <span className="text-ink-secondary">de rush</span>
               </div>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('trophies')}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs hover:bg-amber-500/15 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-copper/45 bg-copper-soft px-3 py-1.5 text-xs transition-colors hover:border-copper/65 cursor-pointer"
               >
-                <Medal className="h-3.5 w-3.5 text-amber-400" />
-                <span className="font-mono-num font-bold text-amber-300">
+                <Medal className="h-3.5 w-3.5 text-copper" />
+                <span className="font-mono-num font-bold text-copper">
                   {unlockedCount}/{achievements.length}
                 </span>
-                <span className="text-amber-200/80">trophées</span>
+                <span className="text-ink-secondary">trophées</span>
               </button>
             </div>
           )}
         </div>
       </section>
 
-      {/* Navigation par onglets internes */}
+      {/* Navigation par onglets soulignés */}
       <div
         role="tablist"
         aria-label="Sections du profil"
-        className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-800/90 bg-zinc-900/65 p-1.5"
+        className="flex items-center gap-6 overflow-x-auto no-scrollbar border-b border-hairline"
       >
         {tabs.map(({ key, label, icon: Icon, badge }) => {
           const isActive = activeTab === key;
@@ -204,22 +205,26 @@ export function ProfilePage() {
               role="tab"
               aria-selected={isActive}
               onClick={() => setActiveTab(key)}
-              className={`inline-flex min-w-0 items-center justify-center gap-1 rounded-xl px-1.5 py-2.5 text-[11px] font-semibold transition-all cursor-pointer sm:gap-1.5 sm:px-3 sm:text-sm ${
-                isActive
-                  ? 'bg-zinc-100 text-zinc-950 shadow-sm'
-                  : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'
+              className={`relative inline-flex items-center gap-1.5 pb-3 pt-1 px-0.5 font-display text-xs sm:text-sm font-bold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper/60 focus-visible:rounded-sm ${
+                isActive ? 'text-ink' : 'text-ink-secondary hover:text-ink'
               }`}
             >
-              <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
-              <span className="truncate">{label}</span>
+              <Icon className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-copper' : 'text-ink-muted'}`} />
+              <span>{label}</span>
               {badge && (
                 <span
-                  className={`hidden rounded-md px-1.5 py-0.5 font-mono-num text-[10px] sm:inline-block ${
-                    isActive ? 'bg-zinc-950/15 text-zinc-900' : 'bg-zinc-800 text-zinc-400'
+                  className={`font-mono-num text-[11px] font-medium ${
+                    isActive ? 'text-ink-secondary' : 'text-ink-muted'
                   }`}
                 >
                   {badge}
                 </span>
+              )}
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-copper"
+                />
               )}
             </button>
           );
@@ -230,7 +235,7 @@ export function ProfilePage() {
       {activeTab === 'settings' ? (
         <ProfileSettingsSection onSessionsChanged={() => void loadSessions()} />
       ) : loading ? (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-10 text-center text-sm text-zinc-500">
+        <div className="rounded-xl border border-hairline bg-surface p-10 text-center text-sm text-ink-muted">
           Calcul de tes statistiques...
         </div>
       ) : activeTab === 'trophies' ? (

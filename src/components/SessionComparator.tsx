@@ -111,13 +111,13 @@ export function SessionComparator({ bundles }: SessionComparatorProps) {
   ] as const;
 
   return (
-    <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 space-y-4">
+    <section className="rounded-xl border border-hairline bg-surface p-5 space-y-4">
       <div>
-        <h2 className="flex items-center gap-2 font-display text-base font-bold text-zinc-100">
-          <ArrowLeftRight className="h-4 w-4 text-indigo-400" />
+        <h2 className="flex items-center gap-2 font-display text-base font-bold text-ink">
+          <ArrowLeftRight className="h-4 w-4 text-steel" />
           Comparateur de sessions
         </h2>
-        <p className="text-xs text-zinc-400">
+        <p className="text-xs text-ink-secondary">
           Compare deux éditions côte à côte pour voir votre progression.
         </p>
       </div>
@@ -125,14 +125,14 @@ export function SessionComparator({ bundles }: SessionComparatorProps) {
       {/* Sélecteurs */}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="min-w-0 space-y-1">
-          <label className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+          <label className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-sage">
             Session A
           </label>
           <select
             aria-label="Choisir la session A"
             value={leftBundle.session.id}
             onChange={(e) => setLeftId(e.target.value)}
-            className="w-full min-w-0 truncate rounded-xl border border-zinc-800 bg-zinc-950 py-2 pl-3 pr-8 text-xs text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+            className="w-full min-w-0 truncate rounded-lg border border-hairline bg-canvas py-2 pl-3 pr-8 text-xs text-ink focus:border-ink/45 focus:outline-none"
           >
             {bundles.map((b) => (
               <option key={b.session.id} value={b.session.id}>
@@ -143,14 +143,14 @@ export function SessionComparator({ bundles }: SessionComparatorProps) {
         </div>
 
         <div className="min-w-0 space-y-1">
-          <label className="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
+          <label className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-steel">
             Session B
           </label>
           <select
             aria-label="Choisir la session B"
             value={rightBundle.session.id}
             onChange={(e) => setRightId(e.target.value)}
-            className="w-full min-w-0 truncate rounded-xl border border-zinc-800 bg-zinc-950 py-2 pl-3 pr-8 text-xs text-zinc-100 focus:border-indigo-500/60 focus:outline-none"
+            className="w-full min-w-0 truncate rounded-lg border border-hairline bg-canvas py-2 pl-3 pr-8 text-xs text-ink focus:border-ink/45 focus:outline-none"
           >
             {bundles.map((b) => (
               <option key={b.session.id} value={b.session.id}>
@@ -162,28 +162,28 @@ export function SessionComparator({ bundles }: SessionComparatorProps) {
       </div>
 
       {/* Tableau comparatif */}
-      <div className="divide-y divide-zinc-800/70 rounded-xl border border-zinc-800 bg-zinc-950/70">
+      <div className="divide-y divide-hairline border-y border-hairline">
         {rows.map((row) => {
           const Icon = row.icon;
           return (
             <div
               key={row.label}
-              className="grid grid-cols-3 items-center gap-2 px-3.5 py-2.5 text-xs"
+              className="grid grid-cols-3 items-center gap-2 py-2.5 text-xs"
             >
               <span
                 className={`font-mono-num text-sm font-bold ${
-                  row.winner === 'left' ? 'text-emerald-400' : 'text-zinc-200'
+                  row.winner === 'left' ? 'text-sage' : 'text-ink-secondary'
                 }`}
               >
                 {row.leftDisplay}
               </span>
-              <span className="flex items-center justify-center gap-1.5 text-center text-[11px] text-zinc-400">
-                <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-500 hidden sm:inline" />
+              <span className="flex items-center justify-center gap-1.5 text-center text-[11px] text-ink-muted">
+                <Icon className="h-3.5 w-3.5 shrink-0 text-ink-muted hidden sm:inline" />
                 {row.label}
               </span>
               <span
                 className={`text-right font-mono-num text-sm font-bold ${
-                  row.winner === 'right' ? 'text-indigo-300' : 'text-zinc-200'
+                  row.winner === 'right' ? 'text-steel' : 'text-ink-secondary'
                 }`}
               >
                 {row.rightDisplay}
@@ -192,10 +192,10 @@ export function SessionComparator({ bundles }: SessionComparatorProps) {
           );
         })}
 
-        <div className="grid grid-cols-3 items-center gap-2 px-3.5 py-2.5 text-xs">
-          <span className="truncate font-semibold text-emerald-300">{left.mvpName}</span>
-          <span className="text-center text-[11px] text-zinc-400">MVP</span>
-          <span className="truncate text-right font-semibold text-indigo-300">{right.mvpName}</span>
+        <div className="grid grid-cols-3 items-center gap-2 py-2.5 text-xs">
+          <span className="truncate font-semibold text-sage">{left.mvpName}</span>
+          <span className="text-center text-[11px] text-ink-muted">MVP</span>
+          <span className="truncate text-right font-semibold text-steel">{right.mvpName}</span>
         </div>
       </div>
     </section>
