@@ -1,9 +1,11 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Suspense, lazy, useEffect } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { PwaProvider } from './context/PwaContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
+import { flushPendingOfflineActions, queryClient } from './lib/queryClient';
 
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
@@ -28,6 +30,40 @@ const ProfilePage = lazy(() =>
 const JoinPage = lazy(() => import('./pages/JoinPage').then((m) => ({ default: m.JoinPage })));
 
 const PENDING_REDIRECT_KEY = 'rush_defis_pending_redirect';
+
+function OfflineSyncManager() {
+  const { profile, isDemoMode } = useAuth();
+
+  useEffect(() => {
+    const flushIfOnline = () => {
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        void flushPendingOfflineActions();
+      }
+    };
+
+    if (profile) {
+      flushIfOnline();
+    }
+
+    window.addEventListener('online', flushIfOnline);
+    return () => {
+      window.removeEventListener('online', flushIfOnline);
+    };
+  }, [profile]);
+
+  useEffect(() => {
+    if (!isDemoMode) return;
+    const handleDemoUpdate = () => {
+      void queryClient.invalidateQueries();
+    };
+    window.addEventListener('rush-defis-demo-update', handleDemoUpdate);
+    return () => {
+      window.removeEventListener('rush-defis-demo-update', handleDemoUpdate);
+    };
+  }, [isDemoMode]);
+
+  return null;
+}
 
 function PageFallback() {
   return (
@@ -95,13 +131,16 @@ function AppRoutes() {
 export function App() {
   return (
     <ErrorBoundary>
-      <PwaProvider>
-        <AuthProvider>
-          <BrowserRouter>
-            <AppRoutes />
-          </BrowserRouter>
-        </AuthProvider>
-      </PwaProvider>
+      <QueryClientProvider client={queryClient}>
+        <PwaProvider>
+          <AuthProvider>
+            <OfflineSyncManager />
+            <BrowserRouter>
+              <AppRoutes />
+            </BrowserRouter>
+          </AuthProvider>
+        </PwaProvider>
+      </QueryClientProvider>
     </ErrorBoundary>
   );
 }

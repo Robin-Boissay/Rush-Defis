@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Check,
   ChevronRight,
@@ -16,9 +17,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
-import type { Friendship, SessionBundle } from '../types';
+import type { Friendship } from '../types';
 import { computeGlobalStats } from '../lib/stats';
 import { formatShortDate } from '../lib/format';
+import { queryKeys } from '../lib/queryClient';
 import { Avatar } from '../components/Avatar';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { FriendCodeModal } from '../components/FriendCodeModal';
@@ -26,12 +28,10 @@ import { FriendCodeModal } from '../components/FriendCodeModal';
 export function FriendsPage() {
   const { profile, isDemoMode } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const addFromQuery = searchParams.get('add');
 
-  const [friendships, setFriendships] = useState<Friendship[]>([]);
-  const [bundles, setBundles] = useState<SessionBundle[]>([]);
-  const [loading, setLoading] = useState(true);
   const [codeInput, setCodeInput] = useState(() => addFromQuery?.trim().toUpperCase() || '');
   const [friendSearch, setFriendSearch] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -41,24 +41,23 @@ export function FriendsPage() {
   const [friendToRemove, setFriendToRemove] = useState<Friendship | null>(null);
   const [removing, setRemoving] = useState(false);
 
-  const loadFriends = useCallback(async () => {
-    if (!profile) return;
-    setLoading(true);
-    try {
-      const [list, mySessions] = await Promise.all([
-        dataService.listFriendships(profile.id),
-        dataService.listMySessions(profile.id),
-      ]);
-      setFriendships(list);
-      setBundles(mySessions);
-    } finally {
-      setLoading(false);
-    }
-  }, [profile]);
+  const userId = profile?.id ?? '';
 
-  useEffect(() => {
-    void loadFriends();
-  }, [loadFriends]);
+  const friendshipsQuery = useQuery({
+    queryKey: queryKeys.friendships(userId),
+    queryFn: () => dataService.listFriendships(userId),
+    enabled: Boolean(profile),
+  });
+
+  const sessionsQuery = useQuery({
+    queryKey: queryKeys.mySessions(userId),
+    queryFn: () => dataService.listMySessions(userId),
+    enabled: Boolean(profile),
+  });
+
+  const friendships = friendshipsQuery.data ?? [];
+  const bundles = sessionsQuery.data ?? [];
+  const loading = friendshipsQuery.isLoading || sessionsQuery.isLoading;
 
   useEffect(() => {
     if (addFromQuery) {
@@ -83,7 +82,7 @@ export function FriendsPage() {
         type: 'ok',
         text: isDemoMode ? 'Ami ajouté à ta liste !' : 'Demande d’ami envoyée !',
       });
-      await loadFriends();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.friendships(profile.id) });
       notifyFriendsUpdated();
     } catch (err) {
       setFeedback({
@@ -96,18 +95,19 @@ export function FriendsPage() {
   };
 
   const handleRespond = async (id: string, accept: boolean) => {
+    if (!profile) return;
     await dataService.respondFriendRequest(id, accept);
-    await loadFriends();
+    await queryClient.invalidateQueries({ queryKey: queryKeys.friendships(profile.id) });
     notifyFriendsUpdated();
   };
 
   const handleConfirmRemove = async () => {
-    if (!friendToRemove) return;
+    if (!profile || !friendToRemove) return;
     setRemoving(true);
     try {
       await dataService.removeFriendship(friendToRemove.id);
       setFriendToRemove(null);
-      await loadFriends();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.friendships(profile.id) });
       notifyFriendsUpdated();
     } finally {
       setRemoving(false);

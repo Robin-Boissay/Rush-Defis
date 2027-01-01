@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BarChart3,
   Check,
@@ -13,9 +14,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
-import type { SessionBundle } from '../types';
 import { computeGlobalStats } from '../lib/stats';
 import { computeCareerAchievements } from '../lib/achievements';
+import { queryKeys } from '../lib/queryClient';
 import { Avatar } from '../components/Avatar';
 import { FriendCodeModal } from '../components/FriendCodeModal';
 import { ProfileStatsSection } from '../components/ProfileStatsSection';
@@ -31,41 +32,51 @@ function parseProfileTab(raw: string | null): ProfileTab {
 
 export function ProfilePage() {
   const { profile } = useAuth();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = parseProfileTab(searchParams.get('tab'));
 
-  const [bundles, setBundles] = useState<SessionBundle[]>([]);
-  const [acceptedFriendIds, setAcceptedFriendIds] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
 
-  const loadSessions = useCallback(async () => {
-    if (!profile) return;
-    setLoading(true);
-    try {
-      const [list, friendships] = await Promise.all([
-        dataService.listMySessions(profile.id),
-        dataService.listFriendships(profile.id).catch(() => []),
-      ]);
-      setBundles(list);
-      const ids = new Set<string>();
-      for (const f of friendships) {
-        if (f.status === 'accepted' && f.friend?.id) {
-          ids.add(f.friend.id);
-        }
-      }
-      setAcceptedFriendIds(ids);
-    } finally {
-      setLoading(false);
-    }
-  }, [profile]);
+  const userId = profile?.id ?? '';
 
-  useEffect(() => {
-    void loadSessions();
-  }, [loadSessions]);
+  const sessionsQuery = useQuery({
+    queryKey: queryKeys.mySessions(userId),
+    queryFn: () => dataService.listMySessions(userId),
+    enabled: Boolean(profile),
+  });
+
+  const friendshipsQuery = useQuery({
+    queryKey: queryKeys.friendships(userId),
+    queryFn: () => dataService.listFriendships(userId),
+    enabled: Boolean(profile),
+  });
+
+  const bundles = sessionsQuery.data ?? [];
+  const friendships = friendshipsQuery.data;
+  const loading = sessionsQuery.isLoading;
+
+  const acceptedFriendIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const f of friendships ?? []) {
+      if (f.status === 'accepted' && f.friend?.id) {
+        ids.add(f.friend.id);
+      }
+    }
+    return ids;
+  }, [friendships]);
 
   if (!profile) return null;
+
+  const handleSessionsChanged = () => {
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.mySessions(profile.id) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessionSummaries(profile.id) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.friendships(profile.id) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.templates(profile.id) }),
+    ]);
+  };
 
   const setActiveTab = (tab: ProfileTab) => {
     if (tab === 'stats') {
@@ -233,7 +244,7 @@ export function ProfilePage() {
 
       {/* Contenu de l'onglet actif */}
       {activeTab === 'settings' ? (
-        <ProfileSettingsSection onSessionsChanged={() => void loadSessions()} />
+        <ProfileSettingsSection onSessionsChanged={handleSessionsChanged} />
       ) : loading ? (
         <div className="rounded-xl border border-hairline bg-surface p-10 text-center text-sm text-ink-muted">
           Calcul de tes statistiques...

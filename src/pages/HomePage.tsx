@@ -1,18 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Camera, ChevronRight, Hash, Loader2, Plus, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
-import type { SessionBundle, SessionStatus } from '../types';
+import type { SessionStatus } from '../types';
 import {
-  computeStandings,
-  getActiveLogs,
   getCurrentPhotoSlot,
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
 } from '../lib/stats';
 import { formatClock, formatShortDate } from '../lib/format';
 import { parseInviteCode } from '../lib/inviteCode';
+import { queryKeys } from '../lib/queryClient';
 import { Avatar } from '../components/Avatar';
 
 const MAX_HOME_HISTORY = 3;
@@ -59,9 +59,8 @@ function useViewportSize() {
 export function HomePage() {
   const { profile } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const viewport = useViewportSize();
-  const [bundles, setBundles] = useState<SessionBundle[]>([]);
-  const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [activeLiveIndex, setActiveLiveIndex] = useState(0);
 
@@ -74,20 +73,12 @@ export function HomePage() {
   const joinInputRef = useRef<HTMLInputElement>(null);
   const createTimerRef = useRef<number | null>(null);
 
-  const loadSessions = useCallback(async () => {
-    if (!profile) return;
-    setLoading(true);
-    try {
-      const list = await dataService.listMySessions(profile.id);
-      setBundles(list);
-    } finally {
-      setLoading(false);
-    }
-  }, [profile]);
-
-  useEffect(() => {
-    void loadSessions();
-  }, [loadSessions]);
+  const userId = profile?.id ?? '';
+  const { data: summaries = [], isLoading: loading } = useQuery({
+    queryKey: queryKeys.sessionSummaries(userId),
+    queryFn: () => dataService.listSessionSummaries(userId),
+    enabled: Boolean(profile),
+  });
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1000);
@@ -112,12 +103,12 @@ export function HomePage() {
 
   const isMobile = viewport.width < MOBILE_BREAKPOINT_PX;
   const firstName = profile.display_name.split(' ')[0];
-  const liveSessions = bundles
-    .filter((b) => b.session.status !== 'completed')
+  const liveSessions = summaries
+    .filter((s) => s.session.status !== 'completed')
     .sort(
       (a, b) => LIVE_STATUS_PRIORITY[a.session.status] - LIVE_STATUS_PRIORITY[b.session.status],
     );
-  const completedSessions = bundles.filter((b) => b.session.status === 'completed');
+  const completedSessions = summaries.filter((s) => s.session.status === 'completed');
 
   const safeLiveIndex = liveSessions.length > 0 ? activeLiveIndex % liveSessions.length : 0;
   const displayedLiveSessions = isMobile
@@ -139,7 +130,7 @@ export function HomePage() {
         ? 2
         : MAX_HOME_HISTORY;
   const visiblePastSessions = completedSessions.slice(0, maxHistoryItems);
-  const isFirstVisit = !loading && bundles.length === 0;
+  const isFirstVisit = !loading && summaries.length === 0;
 
   const parsedJoinCode = parseInviteCode(joinCode);
   const showDetectedHint =
@@ -173,6 +164,10 @@ export function HomePage() {
       const sessionId = await dataService.joinSessionByCode(profile.id, parsedJoinCode);
       setJoinCode('');
       setJoinMode(false);
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.sessionSummaries(profile.id) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.mySessions(profile.id) }),
+      ]);
       navigate(`/sessions/${sessionId}`);
     } catch (err) {
       setJoinError(err instanceof Error ? err.message : 'Code introuvable.');
@@ -216,9 +211,16 @@ export function HomePage() {
               className="animate-home-enter space-y-2 md:space-y-3"
               style={{ animationDelay: '45ms' }}
             >
-              {displayedLiveSessions.map((bundle) => {
-                const { session, participants, challenges, logs } = bundle;
-                const standings = computeStandings(bundle);
+              {displayedLiveSessions.map((summary) => {
+                const {
+                  session,
+                  participants,
+                  overallCompletionPct,
+                  completedChallengesCount,
+                  totalChallengeInstances,
+                  activePhotoChallenges,
+                  filledPhotoSlotsByChallenge,
+                } = summary;
                 const remaining = getSessionRemainingSeconds(session, nowMs);
                 const elapsed = getSessionElapsedSeconds(session, nowMs);
                 const timePct = Math.min(
@@ -227,17 +229,13 @@ export function HomePage() {
                 );
                 const isLive = session.status === 'active';
                 const isPaused = session.status === 'paused';
-                const activeLogs = getActiveLogs(logs);
 
                 const pendingPhotoSlot = isLive
-                  ? (challenges
-                      .filter((c) => c.type === 'photo_periodic')
+                  ? (activePhotoChallenges
                       .map((c) => {
                         const slot = getCurrentPhotoSlot(session, c, nowMs);
-                        const filled = activeLogs.some(
-                          (l) => l.challenge_id === c.id && l.slot_index === slot,
-                        );
-                        return filled ? null : slot;
+                        const filledSlots = filledPhotoSlotsByChallenge[c.id] ?? [];
+                        return filledSlots.includes(slot) ? null : slot;
                       })
                       .find((s): s is number => s !== null) ?? null)
                   : null;
@@ -290,13 +288,13 @@ export function HomePage() {
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-ink-secondary">Avancement des défis</span>
                         <span className="font-mono-num font-bold text-sage">
-                          {standings.overallCompletionPct}%
+                          {overallCompletionPct}%
                         </span>
                       </div>
                       <div className="relative h-1.5 w-full rounded-full bg-surface-elevated">
                         <div
                           className="h-full rounded-full bg-sage transition-all duration-500"
-                          style={{ width: `${standings.overallCompletionPct}%` }}
+                          style={{ width: `${overallCompletionPct}%` }}
                         />
                         {session.status !== 'waiting' && (
                           <span
@@ -337,8 +335,7 @@ export function HomePage() {
                         </span>
                       ) : (
                         <span className="truncate font-mono-num text-[11px] text-ink-muted">
-                          {standings.completedChallengesCount}/{standings.totalChallengeInstances}{' '}
-                          défis validés
+                          {completedChallengesCount}/{totalChallengeInstances} défis validés
                         </span>
                       )}
                     </div>
@@ -502,42 +499,37 @@ export function HomePage() {
 
               {visiblePastSessions.length > 0 && (
                 <div className="divide-y divide-hairline border-y border-hairline">
-                  {visiblePastSessions.map((bundle) => {
-                    const standings = computeStandings(bundle);
-                    return (
-                      <button
-                        key={bundle.session.id}
-                        type="button"
-                        onClick={() => navigate(`/sessions/${bundle.session.id}`)}
-                        className="group flex w-full items-center justify-between gap-3 py-2.5 md:py-3.5 text-left transition-colors hover:bg-surface/60 px-2 rounded-md cursor-pointer"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-white">
-                            {bundle.session.title}
-                          </p>
-                          <p className="mt-0.5 text-xs text-ink-muted">
-                            {formatShortDate(
-                              bundle.session.started_at || bundle.session.created_at,
-                            )}{' '}
-                            · {bundle.participants.length} joueur
-                            {bundle.participants.length > 1 ? 's' : ''}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2.5">
-                          <span
-                            className={`font-mono-num text-sm font-bold ${
-                              standings.overallCompletionPct >= 80
-                                ? 'text-sage'
-                                : 'text-ink-secondary'
-                            }`}
-                          >
-                            {standings.overallCompletionPct}%
-                          </span>
-                          <ChevronRight className="h-4 w-4 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
-                        </div>
-                      </button>
-                    );
-                  })}
+                  {visiblePastSessions.map((summary) => (
+                    <button
+                      key={summary.session.id}
+                      type="button"
+                      onClick={() => navigate(`/sessions/${summary.session.id}`)}
+                      className="group flex w-full items-center justify-between gap-3 py-2.5 md:py-3.5 text-left transition-colors hover:bg-surface/60 px-2 rounded-md cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-white">
+                          {summary.session.title}
+                        </p>
+                        <p className="mt-0.5 text-xs text-ink-muted">
+                          {formatShortDate(
+                            summary.session.started_at || summary.session.created_at,
+                          )}{' '}
+                          · {summary.participants.length} joueur
+                          {summary.participants.length > 1 ? 's' : ''}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        <span
+                          className={`font-mono-num text-sm font-bold ${
+                            summary.overallCompletionPct >= 80 ? 'text-sage' : 'text-ink-secondary'
+                          }`}
+                        >
+                          {summary.overallCompletionPct}%
+                        </span>
+                        <ChevronRight className="h-4 w-4 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
+                      </div>
+                    </button>
+                  ))}
                 </div>
               )}
             </section>
