@@ -31,8 +31,8 @@ const PENDING_REDIRECT_KEY = 'rush_defis_pending_redirect';
 
 function PageFallback() {
   return (
-    <div className="min-h-dvh flex flex-col items-center justify-center gap-3 bg-zinc-950 text-sm text-zinc-400">
-      <div className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-700 border-t-emerald-400" />
+    <div className="min-h-dvh flex flex-col items-center justify-center gap-3 bg-canvas text-sm text-ink-secondary">
+      <div className="h-5 w-5 animate-spin rounded-full border-2 border-hairline-strong border-t-copper" />
       <span>Chargement en cours...</span>
     </div>
   );
@@ -51,7 +51,7 @@ function AppRoutes() {
 
   if (loading) {
     return (
-      <div className="min-h-dvh flex items-center justify-center bg-zinc-950 text-sm text-zinc-400">
+      <div className="min-h-dvh flex items-center justify-center bg-canvas text-sm text-ink-secondary">
         Chargement de RushDéfis...
       </div>
     );
