@@ -4,8 +4,6 @@ import {
   ArrowRight,
   Camera,
   ChevronRight,
-  Clock,
-  Flame,
   Hash,
   Loader2,
   Plus,
@@ -18,6 +16,7 @@ import {
   computeStandings,
   getActiveLogs,
   getCurrentPhotoSlot,
+  getSessionElapsedSeconds,
   getSessionRemainingSeconds,
 } from '../lib/stats';
 import { formatClock, formatShortDate } from '../lib/format';
@@ -125,101 +124,136 @@ export function HomePage() {
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-10rem)] max-w-lg flex-col justify-center gap-6 py-4">
-      <header className="animate-home-enter space-y-1.5 text-center">
-        <h1 className="font-display text-3xl font-bold tracking-tight text-zinc-100 sm:text-4xl">
+    <div className="mx-auto flex min-h-[calc(100dvh-10rem)] max-w-xl flex-col justify-center gap-7 py-3 sm:py-6">
+      {/* En-tête éditorial sobre */}
+      <header className="animate-home-enter space-y-1.5">
+        <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+          {loading
+            ? 'SYNCHRONISATION'
+            : liveSessions.length > 0
+              ? `EN DIRECT · ${liveSessions.length} SESSION${liveSessions.length > 1 ? 'S' : ''}`
+              : 'PRÊT À LANCER'}
+        </p>
+        <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-ink">
           Salut {firstName}
         </h1>
         {isFirstVisit && (
-          <p className="mx-auto max-w-xs text-sm text-zinc-400">
-            Lance un défi chronométré avec tes amis ou entre un code pour rejoindre une partie.
+          <p className="max-w-md text-sm leading-relaxed text-ink-secondary">
+            Lance un défi chronométré avec tes amis ou entre un code pour rejoindre une partie en cours.
           </p>
         )}
       </header>
 
       {loading ? (
         <div aria-label="Chargement des sessions" className="space-y-3">
-          <div className="h-28 animate-pulse rounded-2xl border border-zinc-800/70 bg-zinc-900/40" />
-          <div className="h-12 animate-pulse rounded-xl border border-zinc-800/70 bg-zinc-900/40" />
+          <div className="h-44 animate-pulse rounded-xl border border-hairline bg-surface" />
+          <div className="h-12 animate-pulse rounded-lg border border-hairline bg-surface" />
         </div>
       ) : (
         <>
-          {/* Session en cours prioritaire pour reprendre en 1 tap */}
+          {/* Session(s) active(s) — point focal unique */}
           {liveSessions.length > 0 && (
-            <section className="animate-home-enter space-y-2.5" style={{ animationDelay: '55ms' }}>
-              <h2 className="flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                <Flame className="h-3.5 w-3.5 text-emerald-400" />
-                En cours
-              </h2>
+            <section className="animate-home-enter space-y-3" style={{ animationDelay: '45ms' }}>
+              {liveSessions.map((bundle) => {
+                const { session, participants, challenges, logs } = bundle;
+                const standings = computeStandings(bundle);
+                const remaining = getSessionRemainingSeconds(session, nowMs);
+                const elapsed = getSessionElapsedSeconds(session, nowMs);
+                const timePct = Math.min(
+                  100,
+                  Math.max(0, Math.round((elapsed / Math.max(1, session.duration_seconds)) * 100)),
+                );
+                const isLive = session.status === 'active';
+                const isPaused = session.status === 'paused';
+                const activeLogs = getActiveLogs(logs);
 
-              <div className="space-y-3">
-                {liveSessions.map((bundle) => {
-                  const { session, participants, challenges, logs } = bundle;
-                  const standings = computeStandings(bundle);
-                  const remaining = getSessionRemainingSeconds(session, nowMs);
-                  const isLive = session.status === 'active';
-                  const isPaused = session.status === 'paused';
-                  const activeLogs = getActiveLogs(logs);
+                const pendingPhotoSlot = isLive
+                  ? (challenges
+                      .filter((c) => c.type === 'photo_periodic')
+                      .map((c) => {
+                        const slot = getCurrentPhotoSlot(session, c, nowMs);
+                        const filled = activeLogs.some(
+                          (l) => l.challenge_id === c.id && l.slot_index === slot,
+                        );
+                        return filled ? null : slot;
+                      })
+                      .find((s): s is number => s !== null) ?? null)
+                  : null;
 
-                  const pendingPhotoSlot = isLive
-                    ? (challenges
-                        .filter((c) => c.type === 'photo_periodic')
-                        .map((c) => {
-                          const slot = getCurrentPhotoSlot(session, c, nowMs);
-                          const filled = activeLogs.some(
-                            (l) => l.challenge_id === c.id && l.slot_index === slot,
-                          );
-                          return filled ? null : slot;
-                        })
-                        .find((s): s is number => s !== null) ?? null)
-                    : null;
+                const statusLabel = isLive ? 'En cours' : isPaused ? 'En pause' : 'En attente';
+                const statusColor = isLive
+                  ? 'text-ink-secondary'
+                  : isPaused
+                    ? 'text-ink-muted'
+                    : 'text-steel';
+                const dotColor = isLive
+                  ? 'bg-sage'
+                  : isPaused
+                    ? 'bg-ink-muted'
+                    : 'bg-steel';
 
-                  return (
-                    <button
-                      key={session.id}
-                      type="button"
-                      onClick={() => navigate(`/sessions/${session.id}`)}
-                      className="group w-full rounded-2xl border border-zinc-800 bg-zinc-900/75 p-4 text-left transition-all hover:border-emerald-500/40 active:scale-[0.99] cursor-pointer"
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                            isLive
-                              ? 'border border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
-                              : isPaused
-                                ? 'border border-amber-500/30 bg-amber-500/15 text-amber-300'
-                                : 'border border-indigo-500/30 bg-indigo-500/15 text-indigo-300'
-                          }`}
-                        >
-                          {isLive && (
-                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                          )}
-                          {isLive ? 'En cours' : isPaused ? 'En pause' : 'En attente'}
+                return (
+                  <button
+                    key={session.id}
+                    type="button"
+                    onClick={() => navigate(`/sessions/${session.id}`)}
+                    className="group w-full rounded-xl border border-hairline bg-surface p-5 text-left transition-colors hover:border-hairline-strong hover:bg-surface-elevated/60 active:scale-[0.995] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
+                  >
+                    {/* Ligne statut + participants */}
+                    <div className="flex items-center justify-between gap-3">
+                      <span
+                        className={`inline-flex items-center gap-2 font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] ${statusColor}`}
+                      >
+                        <span className={`h-2 w-2 rounded-full ${dotColor}`} />
+                        {statusLabel}
+                        <span className="text-ink-muted">
+                          · {participants.length} joueur{participants.length > 1 ? 's' : ''}
                         </span>
+                      </span>
 
-                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 font-mono-num text-sm font-bold text-zinc-100">
-                          <Clock className="h-3.5 w-3.5 text-emerald-400" />
-                          {formatClock(remaining)}
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink-secondary transition-colors group-hover:text-ink">
+                        Ouvrir
+                        <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                      </span>
+                    </div>
+
+                    {/* Titre + Chrono suisse en vedette */}
+                    <div className="mt-3 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+                      <h2 className="truncate font-display text-xl font-bold tracking-tight text-ink">
+                        {session.title}
+                      </h2>
+                      <p className="font-mono-num text-3xl sm:text-[32px] font-bold tracking-tight text-ink leading-none pt-1 sm:pt-0">
+                        {formatClock(remaining)}
+                      </p>
+                    </div>
+
+                    {/* Jauge unifiée : avancement défis + repère temps écoulé */}
+                    <div className="mt-4 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-ink-secondary">Avancement des défis</span>
+                        <span className="font-mono-num font-bold text-sage">
+                          {standings.overallCompletionPct}%
                         </span>
                       </div>
-
-                      <div className="mt-3 flex items-center justify-between gap-2">
-                        <h3 className="truncate font-display text-lg font-bold text-zinc-100 transition-colors group-hover:text-emerald-300">
-                          {session.title}
-                        </h3>
-                        <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500 transition-transform group-hover:translate-x-0.5 group-hover:text-emerald-400" />
+                      <div className="relative h-1.5 w-full rounded-full bg-surface-elevated">
+                        <div
+                          className="h-full rounded-full bg-sage transition-all duration-500"
+                          style={{ width: `${standings.overallCompletionPct}%` }}
+                        />
+                        {session.status !== 'waiting' && (
+                          <span
+                            title={`Temps écoulé : ${timePct}%`}
+                            aria-hidden="true"
+                            className="absolute -top-0.5 h-2.5 w-0.5 rounded-full bg-ink/85"
+                            style={{ left: `calc(${timePct}% - 1px)` }}
+                          />
+                        )}
                       </div>
+                    </div>
 
-                      {pendingPhotoSlot !== null && (
-                        <div className="mt-2">
-                          <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                            <Camera className="h-3 w-3" />
-                            Photo H{pendingPhotoSlot} à prendre
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="mt-3.5 flex items-center gap-3">
+                    {/* Pied discret : avatars + rappel photo éventuel */}
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
+                      <div className="flex items-center gap-2">
                         <div className="flex shrink-0 -space-x-1.5">
                           {participants.slice(0, 4).map((p) => (
                             <Avatar
@@ -227,40 +261,48 @@ export function HomePage() {
                               name={p.profile?.display_name || 'Ami'}
                               src={p.profile?.avatar_url}
                               size="xs"
-                              className="ring-2 ring-zinc-900"
+                              className="ring-2 ring-surface"
                             />
                           ))}
                         </div>
-                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800">
-                          <div
-                            className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                            style={{ width: `${standings.overallCompletionPct}%` }}
-                          />
-                        </div>
-                        <span className="w-9 text-right font-mono-num text-xs font-bold text-emerald-400">
-                          {standings.overallCompletionPct}%
-                        </span>
+                        {participants.length > 4 && (
+                          <span className="font-mono-num text-[11px] text-ink-muted">
+                            +{participants.length - 4}
+                          </span>
+                        )}
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
+
+                      {pendingPhotoSlot !== null ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-surface-elevated px-2 py-1 text-xs font-medium text-ink">
+                          <Camera className="h-3.5 w-3.5 text-ink-secondary" />
+                          Photo H{pendingPhotoSlot} attendue
+                        </span>
+                      ) : (
+                        <span className="font-mono-num text-[11px] text-ink-muted">
+                          {standings.completedChallengesCount}/{standings.totalChallengeInstances}{' '}
+                          défis validés
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
             </section>
           )}
 
-          {/* Barre d'actions centrée qui se transforme en champ de code au clic sur Rejoindre */}
+          {/* Actions principales — tactiles, contraste maximal, zéro néon */}
           <section
             aria-label="Actions principales"
             className="animate-home-enter space-y-2"
-            style={{ animationDelay: liveSessions.length > 0 ? '110ms' : '60ms' }}
+            style={{ animationDelay: liveSessions.length > 0 ? '90ms' : '45ms' }}
           >
             {joinMode ? (
               <form
                 key="join-form"
                 onSubmit={(e) => void handleJoinSubmit(e)}
-                className="animate-home-morph flex h-12 items-center gap-2 rounded-xl border border-emerald-500/50 bg-zinc-900/90 pl-3.5 pr-1.5 shadow-lg shadow-emerald-500/10 ring-1 ring-emerald-500/20"
+                className="animate-home-morph flex h-12 items-center gap-2 rounded-lg border border-ink/40 bg-surface pl-3.5 pr-1.5"
               >
-                <Hash className="h-4 w-4 shrink-0 text-emerald-400" />
+                <Hash className="h-4 w-4 shrink-0 text-copper" />
                 <input
                   ref={joinInputRef}
                   type="text"
@@ -280,13 +322,13 @@ export function HomePage() {
                   autoCapitalize="characters"
                   spellCheck={false}
                   aria-label="Code de la partie"
-                  className="min-w-0 flex-1 bg-transparent font-mono-num text-sm font-semibold tracking-wider text-zinc-100 placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-500 focus:outline-none"
+                  className="min-w-0 flex-1 bg-transparent font-mono-num text-sm font-semibold tracking-wider text-ink placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-ink-muted focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={joining || !parsedJoinCode}
                   aria-label="Rejoindre la partie"
-                  className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-lg bg-emerald-500 px-3 text-xs font-bold text-zinc-950 transition-all hover:bg-emerald-400 active:scale-95 disabled:opacity-40 cursor-pointer"
+                  className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-md bg-ink px-3 text-xs font-display font-bold text-canvas transition-all hover:bg-white active:scale-95 disabled:opacity-35 cursor-pointer"
                 >
                   {joining ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -298,7 +340,7 @@ export function HomePage() {
                   type="button"
                   onClick={closeJoinMode}
                   aria-label="Fermer le champ de code"
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-elevated hover:text-ink cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -308,8 +350,8 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={handleCreateClick}
-                  className={`inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-bold text-zinc-950 shadow-md shadow-emerald-500/15 transition-all hover:bg-emerald-400 active:scale-[0.98] cursor-pointer ${
-                    creatingAnim ? 'animate-home-cta-pop bg-emerald-400' : ''
+                  className={`inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-ink px-4 font-display text-sm font-bold text-canvas transition-all hover:bg-white active:scale-[0.985] cursor-pointer ${
+                    creatingAnim ? 'animate-home-cta-pop bg-white' : ''
                   }`}
                 >
                   <Plus className="h-4 w-4 shrink-0 stroke-[2.5]" />
@@ -319,48 +361,48 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={openJoinMode}
-                  className="inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/85 px-4 text-sm font-semibold text-zinc-100 transition-all hover:border-emerald-500/40 hover:bg-zinc-900 active:scale-[0.98] cursor-pointer"
+                  className="inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-4 font-display text-sm font-bold text-ink transition-colors hover:bg-surface-elevated active:scale-[0.985] cursor-pointer"
                 >
-                  <Hash className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <Hash className="h-4 w-4 shrink-0 text-copper" />
                   <span>Rejoindre</span>
                 </button>
               </div>
             )}
 
             {joinMode && showDetectedHint && !joinError && (
-              <p className="animate-home-enter text-center text-xs text-emerald-400">
+              <p className="animate-home-enter text-xs text-sage">
                 Code détecté : <strong className="font-mono-num">{parsedJoinCode}</strong>
               </p>
             )}
 
             {joinError && (
-              <p role="alert" className="animate-home-enter text-center text-xs text-rose-400">
+              <p role="alert" className="animate-home-enter text-xs text-coral">
                 {joinError}
               </p>
             )}
           </section>
 
-          {/* Historique compact en bas (limité strictement à 3 sessions max) */}
+          {/* Historique typographique sans boîte superflue (3 sessions max) */}
           {recentPastSessions.length > 0 && (
             <section
-              className="animate-home-enter space-y-2.5 pt-1"
-              style={{ animationDelay: liveSessions.length > 0 ? '165ms' : '115ms' }}
+              className="animate-home-enter space-y-2 pt-1"
+              style={{ animationDelay: liveSessions.length > 0 ? '135ms' : '90ms' }}
             >
-              <div className="flex items-center justify-between gap-2 px-0.5">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              <div className="flex items-center justify-between gap-2 pb-1">
+                <h2 className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                   Dernières sessions
                 </h2>
                 <button
                   type="button"
                   onClick={() => navigate('/history')}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-zinc-400 transition-colors hover:text-zinc-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary transition-colors hover:text-ink cursor-pointer"
                 >
                   Tout voir
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
 
-              <div className="divide-y divide-zinc-800/80 overflow-hidden rounded-2xl border border-zinc-800/80 bg-zinc-900/45">
+              <div className="divide-y divide-hairline border-y border-hairline">
                 {recentPastSessions.map((bundle) => {
                   const standings = computeStandings(bundle);
                   return (
@@ -368,21 +410,29 @@ export function HomePage() {
                       key={bundle.session.id}
                       type="button"
                       onClick={() => navigate(`/sessions/${bundle.session.id}`)}
-                      className="group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-900/90 cursor-pointer"
+                      className="group flex w-full items-center justify-between gap-3 py-3.5 text-left transition-colors hover:bg-surface/50 px-1 -mx-1 rounded-md cursor-pointer"
                     >
                       <div className="min-w-0">
-                        <p className="truncate font-display text-sm font-semibold text-zinc-100 transition-colors group-hover:text-emerald-300">
+                        <p className="truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-white">
                           {bundle.session.title}
                         </p>
-                        <p className="mt-0.5 text-xs text-zinc-500">
-                          {formatShortDate(bundle.session.started_at || bundle.session.created_at)}
+                        <p className="mt-0.5 text-xs text-ink-muted">
+                          {formatShortDate(bundle.session.started_at || bundle.session.created_at)} ·{' '}
+                          {bundle.participants.length} joueur
+                          {bundle.participants.length > 1 ? 's' : ''}
                         </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span className="font-mono-num text-xs font-bold text-emerald-400">
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        <span
+                          className={`font-mono-num text-sm font-bold ${
+                            standings.overallCompletionPct >= 80
+                              ? 'text-sage'
+                              : 'text-ink-secondary'
+                          }`}
+                        >
                           {standings.overallCompletionPct}%
                         </span>
-                        <ChevronRight className="h-4 w-4 text-zinc-600 transition-transform group-hover:translate-x-0.5 group-hover:text-zinc-300" />
+                        <ChevronRight className="h-4 w-4 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
                       </div>
                     </button>
                   );

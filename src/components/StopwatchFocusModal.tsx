@@ -72,15 +72,15 @@ export function StopwatchFocusModal({
       role="dialog"
       aria-modal="true"
       aria-label={`Chrono plein écran — ${challengeTitle}`}
-      className="fixed inset-0 z-50 flex flex-col justify-between bg-zinc-950/98 px-5 py-6 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex flex-col justify-between bg-canvas px-5 py-6"
     >
       {/* Top header */}
       <div className="mx-auto flex w-full max-w-lg items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+          <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
             Mode Focus Chrono
           </p>
-          <h2 className="truncate font-display text-lg sm:text-xl font-bold text-zinc-100">
+          <h2 className="truncate font-display text-lg sm:text-xl font-bold tracking-tight text-ink">
             {challengeTitle}
           </h2>
         </div>
@@ -89,7 +89,7 @@ export function StopwatchFocusModal({
           type="button"
           onClick={onClose}
           aria-label="Fermer le mode focus"
-          className="rounded-xl border border-zinc-800 bg-zinc-900 p-2.5 text-zinc-400 hover:border-zinc-700 hover:text-zinc-100 cursor-pointer shrink-0"
+          className="rounded-lg border border-hairline-strong bg-surface p-2.5 text-ink-secondary hover:bg-surface-elevated hover:text-ink transition-colors cursor-pointer shrink-0"
         >
           <X className="h-5 w-5" />
         </button>
@@ -99,7 +99,7 @@ export function StopwatchFocusModal({
       <div className="mx-auto flex flex-col items-center justify-center gap-5 my-auto py-4">
         <div
           className={`relative flex items-center justify-center rounded-full p-2 transition-colors ${
-            beepFlash ? 'bg-amber-500/15 ring-4 ring-amber-400/50' : ''
+            beepFlash ? 'bg-copper-soft ring-4 ring-copper/45' : ''
           }`}
         >
           <svg className="h-64 w-64 sm:h-72 sm:w-72 -rotate-90" viewBox="0 0 240 240">
@@ -108,7 +108,7 @@ export function StopwatchFocusModal({
               cy="120"
               r={radius}
               fill="none"
-              stroke="#27272a"
+              stroke="#282b32"
               strokeWidth="10"
             />
             <circle
@@ -116,7 +116,7 @@ export function StopwatchFocusModal({
               cy="120"
               r={radius}
               fill="none"
-              stroke={progressPct >= 100 ? '#34d399' : swRunning ? '#10b981' : '#6366f1'}
+              stroke={progressPct >= 100 ? '#6bbf8e' : swRunning ? '#e09145' : '#88a4c7'}
               strokeWidth="10"
               strokeLinecap="round"
               strokeDasharray={circumference}
@@ -127,29 +127,33 @@ export function StopwatchFocusModal({
 
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
             <span
-              className={`mb-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+              className={`mb-2 inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 font-mono-num text-[11px] font-semibold ${
                 swRunning
-                  ? 'bg-emerald-500/15 text-emerald-300'
+                  ? 'border-copper/45 bg-copper-soft text-copper'
                   : swSeconds > 0
-                    ? 'bg-amber-500/15 text-amber-300'
-                    : 'bg-zinc-900 text-zinc-400'
+                    ? 'border-steel/35 bg-steel-soft text-steel'
+                    : 'border-hairline bg-surface text-ink-muted'
               }`}
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  swRunning ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'
+                  swRunning ? 'bg-copper' : 'bg-ink-muted'
                 }`}
               />
               {swRunning ? 'En cours' : swSeconds > 0 ? 'En pause' : 'Prêt'}
             </span>
 
-            <p className="font-mono-num text-6xl sm:text-7xl font-bold tracking-tight text-zinc-100">
+            <p
+              className={`font-mono-num text-6xl sm:text-7xl font-bold tracking-tight ${
+                swRunning ? 'text-copper' : 'text-ink'
+              }`}
+            >
               {formatMinutesSeconds(swSeconds)}
             </p>
 
-            <p className="mt-2 font-mono-num text-xs text-zinc-400">
+            <p className="mt-2 font-mono-num text-xs text-ink-secondary">
               Total avec série :{' '}
-              <span className="font-semibold text-emerald-400">
+              <span className="font-semibold text-sage">
                 {formatChallengeValue('timer', projectedTotal, '')}
               </span>{' '}
               / {formatChallengeValue('timer', effectiveTargetSeconds, 'min')} ({progressPct}%)
@@ -160,17 +164,17 @@ export function StopwatchFocusModal({
         {/* Status pills */}
         <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
           {remainingAfterSeries > 0 ? (
-            <span className="rounded-full border border-zinc-800 bg-zinc-900/90 px-3 py-1 font-mono-num text-zinc-300">
+            <span className="rounded-md border border-hairline bg-surface px-3 py-1 font-mono-num text-ink-secondary">
               Reste {formatMinutesSeconds(remainingAfterSeries)} pour atteindre l’objectif
             </span>
           ) : (
-            <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 font-semibold text-emerald-300">
+            <span className="rounded-md border border-sage/35 bg-sage-soft px-3 py-1 font-semibold text-sage">
               Objectif atteint ! Valide quand tu veux
             </span>
           )}
 
           {swRunning && wakeLockActive && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-300">
+            <span className="inline-flex items-center gap-1 rounded-md border border-copper/35 bg-copper-soft px-2.5 py-1 text-[11px] font-medium text-copper">
               <Sun className="h-3 w-3" />
               Écran maintenu allumé
             </span>
@@ -178,18 +182,18 @@ export function StopwatchFocusModal({
         </div>
 
         {/* Interval beep selector */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs text-zinc-400">
-          <Bell className="h-3.5 w-3.5 text-zinc-500" />
+        <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs text-ink-secondary">
+          <Bell className="h-3.5 w-3.5 text-ink-muted" />
           <span>Bip :</span>
           {STOPWATCH_BEEP_OPTIONS.map((opt) => (
             <button
               key={opt.value}
               type="button"
               onClick={() => onBeepIntervalChange(opt.value)}
-              className={`rounded-lg px-2.5 py-1 font-mono-num text-xs font-medium border transition-colors cursor-pointer ${
+              className={`rounded-md px-2.5 py-1 font-mono-num text-xs font-medium border transition-colors cursor-pointer ${
                 intervalBeepSeconds === opt.value
-                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                  : 'border-zinc-800 bg-zinc-900 text-zinc-500 hover:text-zinc-300'
+                  ? 'border-copper/45 bg-copper-soft text-copper'
+                  : 'border-hairline bg-surface text-ink-muted hover:text-ink'
               }`}
             >
               {opt.label}
@@ -205,10 +209,10 @@ export function StopwatchFocusModal({
             type="button"
             disabled={disabled}
             onClick={onToggle}
-            className={`inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-4 text-base font-bold transition-all active:scale-[0.98] cursor-pointer disabled:opacity-40 ${
+            className={`inline-flex items-center justify-center gap-2 rounded-lg px-5 py-4 font-display text-base font-bold transition-all active:scale-[0.98] cursor-pointer disabled:opacity-40 ${
               swRunning
-                ? 'border border-amber-500/50 bg-amber-500/20 text-amber-200 hover:bg-amber-500/25'
-                : 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400'
+                ? 'border border-copper/45 bg-copper-soft text-copper hover:bg-copper/20'
+                : 'bg-ink text-canvas hover:bg-white'
             }`}
           >
             {swRunning ? (
@@ -230,19 +234,19 @@ export function StopwatchFocusModal({
             onClick={() => {
               void onSave().then(() => onClose());
             }}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-500 px-5 py-4 text-base font-bold text-white hover:bg-indigo-400 active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-sage px-5 py-4 font-display text-base font-bold text-canvas hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer"
           >
             <Square className="h-4 w-4 fill-current" />
             Valider
           </button>
         </div>
 
-        <div className="flex items-center justify-between text-xs text-zinc-500">
+        <div className="flex items-center justify-between text-xs text-ink-muted">
           <button
             type="button"
             disabled={swSeconds <= 0}
             onClick={onReset}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-zinc-400 hover:text-zinc-200 disabled:opacity-35 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-3.5 py-2 text-ink-secondary hover:bg-surface-elevated hover:text-ink disabled:opacity-35 transition-colors cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Remettre à zéro

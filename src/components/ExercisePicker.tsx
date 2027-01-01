@@ -130,8 +130,8 @@ export function ExercisePicker({
       {/* Suggestions personnalisées : exercices les plus faits */}
       {topMostUsed.length > 0 && (
         <div className="space-y-1.5">
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-            <Flame className="h-3.5 w-3.5 text-amber-400" />
+          <p className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+            <Flame className="h-3.5 w-3.5 text-copper" />
             Tes exercices les plus faits
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -144,20 +144,20 @@ export function ExercisePicker({
                   disabled={disabled}
                   onClick={() => handlePick(stat.exercise)}
                   title={`${stat.exercise.name} — ${stat.sessionCount} session${stat.sessionCount > 1 ? 's' : ''}, ${stat.logCount} séries`}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-all cursor-pointer disabled:opacity-50 ${
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
                     active
-                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                      : 'border-zinc-800 bg-zinc-900/80 text-zinc-200 hover:border-emerald-500/40 hover:bg-zinc-900'
+                      ? 'border-sage/45 bg-sage-soft text-sage'
+                      : 'border-hairline bg-surface-elevated/70 text-ink hover:border-hairline-strong hover:bg-surface-elevated'
                   }`}
                 >
                   <span>{stat.exercise.name}</span>
                   <span
                     className={`font-mono-num text-[10px] ${
                       active
-                        ? 'text-emerald-200'
+                        ? 'text-sage'
                         : stat.kind === 'timer'
-                          ? 'text-sky-300'
-                          : 'text-zinc-400'
+                          ? 'text-steel'
+                          : 'text-ink-muted'
                     }`}
                   >
                     {formatUsageMetric(stat)}
@@ -173,7 +173,7 @@ export function ExercisePicker({
       <div className="relative">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
             <input
               type="text"
               value={query}
@@ -189,14 +189,14 @@ export function ExercisePicker({
                   : 'Choisir un exercice sport (pompes, gainage, squats...) ou saisir librement'
               }
               aria-label="Rechercher un exercice dans le catalogue sport"
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pl-8 pr-9 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none disabled:opacity-50"
+              className="w-full rounded-lg border border-hairline-strong bg-canvas py-2 pl-8 pr-9 text-xs text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-50"
             />
             {query ? (
               <button
                 type="button"
                 disabled={disabled}
                 onClick={() => setQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-ink-muted hover:text-ink cursor-pointer"
                 aria-label="Effacer la recherche"
               >
                 <X className="h-3.5 w-3.5" />
@@ -206,7 +206,7 @@ export function ExercisePicker({
                 type="button"
                 disabled={disabled}
                 onClick={() => setOpen((prev) => !prev)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-ink-muted hover:text-ink cursor-pointer"
                 aria-label="Ouvrir le catalogue d’exercices"
               >
                 <ChevronDown
@@ -217,14 +217,14 @@ export function ExercisePicker({
           </div>
 
           {selectedExercise && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-2 text-[11px] font-semibold text-emerald-300">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sage/35 bg-sage-soft px-2.5 py-2 text-[11px] font-semibold text-sage">
               <Dumbbell className="h-3 w-3" />
               <span className="max-w-[110px] truncate">{selectedExercise.name}</span>
               <button
                 type="button"
                 disabled={disabled}
                 onClick={onClearExercise}
-                className="ml-0.5 rounded p-0.5 text-emerald-300/80 hover:bg-emerald-500/20 hover:text-emerald-100 cursor-pointer"
+                className="ml-0.5 rounded p-0.5 text-sage/80 hover:bg-sage/20 hover:text-ink cursor-pointer"
                 title="Passer en exercice personnalisé"
                 aria-label="Détacher du catalogue"
               >
@@ -236,18 +236,18 @@ export function ExercisePicker({
 
         {/* Reconnaissance anti-doublon si l'utilisateur a saisi un alias librement */}
         {!selectedExercise && detectedFromTitle && (
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-[11px] text-emerald-200">
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sage/35 bg-sage-soft px-3 py-1.5 text-[11px] text-ink">
             <span className="inline-flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-sage" />
               <span>
-                Reconnu comme <strong>{detectedFromTitle.name}</strong> (regroupé dans tes stats sans doublon)
+                Reconnu comme <strong className="text-sage">{detectedFromTitle.name}</strong> (regroupé dans tes stats sans doublon)
               </span>
             </span>
             <button
               type="button"
               disabled={disabled}
               onClick={() => handlePick(detectedFromTitle)}
-              className="rounded-lg bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/30 cursor-pointer"
+              className="rounded-md bg-sage/20 px-2 py-0.5 text-[11px] font-semibold text-sage hover:bg-sage/30 cursor-pointer"
             >
               Appliquer les réglages
             </button>
@@ -259,10 +259,10 @@ export function ExercisePicker({
           <div
             role="listbox"
             aria-label="Catalogue d’exercices sport"
-            className="absolute left-0 right-0 z-30 mt-1.5 max-h-64 overflow-y-auto overscroll-contain rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 shadow-2xl"
+            className="absolute left-0 right-0 z-30 mt-1.5 max-h-64 overflow-y-auto overscroll-contain rounded-xl border border-hairline-strong bg-surface-elevated p-1.5 shadow-2xl"
           >
             {filteredExercises.length === 0 ? (
-              <div className="px-3 py-2.5 text-xs text-zinc-400">
+              <div className="px-3 py-2.5 text-xs text-ink-secondary">
                 Aucun exercice du catalogue ne correspond à « {query.trim()} ».
               </div>
             ) : (
@@ -280,23 +280,23 @@ export function ExercisePicker({
                     onClick={() => handlePick(ex)}
                     className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-emerald-500/15 text-emerald-200'
-                        : 'text-zinc-200 hover:bg-zinc-900'
+                        ? 'bg-sage-soft text-ink'
+                        : 'text-ink hover:bg-surface-hover'
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border ${
                           ex.default_type === 'timer'
-                            ? 'border-sky-500/30 bg-sky-500/10 text-sky-300'
-                            : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                            ? 'border-steel/35 bg-steel-soft text-steel'
+                            : 'border-sage/35 bg-sage-soft text-sage'
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5" />
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-zinc-100">{ex.name}</p>
-                        <p className="truncate text-[10px] text-zinc-500">
+                        <p className="truncate text-xs font-semibold text-ink">{ex.name}</p>
+                        <p className="truncate text-[10px] text-ink-muted">
                           {ex.default_type === 'timer' ? 'Chrono' : `Compteur · ${ex.default_unit}`}
                           {' · '}
                           paliers {ex.default_quick_steps.join(', ')}
@@ -307,11 +307,11 @@ export function ExercisePicker({
 
                     <div className="flex shrink-0 items-center gap-2">
                       {stat && (
-                        <span className="rounded-full border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono-num text-[10px] text-zinc-300">
+                        <span className="rounded-md border border-hairline bg-surface px-2 py-0.5 font-mono-num text-[10px] text-ink-secondary">
                           {formatUsageMetric(stat)} · {stat.sessionCount} sess.
                         </span>
                       )}
-                      {isSelected && <Check className="h-3.5 w-3.5 text-emerald-400" />}
+                      {isSelected && <Check className="h-3.5 w-3.5 text-sage" />}
                     </div>
                   </button>
                 );
@@ -319,16 +319,16 @@ export function ExercisePicker({
             )}
 
             {query.trim() && onUseCustomText && (
-              <div className="mt-1 border-t border-zinc-800/80 pt-1">
+              <div className="mt-1 border-t border-hairline pt-1">
                 <button
                   type="button"
                   onClick={handleUseCustom}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-zinc-300 hover:bg-zinc-900 cursor-pointer"
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-ink-secondary hover:bg-surface-hover hover:text-ink cursor-pointer"
                 >
                   <span className="truncate">
-                    Utiliser <strong className="text-zinc-100">« {query.trim()} »</strong> en exercice personnalisé
+                    Utiliser <strong className="text-ink">« {query.trim()} »</strong> en exercice personnalisé
                   </span>
-                  <span className="shrink-0 text-[10px] text-zinc-500">Libre</span>
+                  <span className="shrink-0 text-[10px] text-ink-muted">Libre</span>
                 </button>
               </div>
             )}

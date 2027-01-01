@@ -61,49 +61,49 @@ const TIER_CARD_STYLES: Record<
   { card: string; iconBox: string; badge: string; value: string }
 > = {
   diamond: {
-    card: 'border-sky-400/45 bg-gradient-to-br from-sky-500/15 via-zinc-900/90 to-zinc-950',
-    iconBox: 'border-sky-400/40 bg-sky-500/15 text-sky-300',
-    badge: 'bg-sky-400/20 text-sky-200 border-sky-400/30',
-    value: 'text-sky-300',
+    card: 'border-steel/45 bg-steel-soft/75',
+    iconBox: 'border-steel/35 bg-steel-soft text-steel',
+    badge: 'bg-steel-soft text-steel border-steel/35',
+    value: 'text-steel',
   },
   gold: {
-    card: 'border-amber-400/45 bg-gradient-to-br from-amber-500/15 via-zinc-900/90 to-zinc-950',
-    iconBox: 'border-amber-400/40 bg-amber-500/15 text-amber-300',
-    badge: 'bg-amber-400/20 text-amber-200 border-amber-400/30',
-    value: 'text-amber-300',
+    card: 'border-copper/45 bg-copper-soft/80',
+    iconBox: 'border-copper/40 bg-copper-soft text-copper',
+    badge: 'bg-copper-soft text-copper border-copper/45',
+    value: 'text-copper',
   },
   silver: {
-    card: 'border-zinc-400/40 bg-gradient-to-br from-zinc-400/15 via-zinc-900/90 to-zinc-950',
-    iconBox: 'border-zinc-400/40 bg-zinc-400/15 text-zinc-200',
-    badge: 'bg-zinc-500/25 text-zinc-200 border-zinc-400/30',
-    value: 'text-zinc-100',
+    card: 'border-hairline-strong bg-surface-elevated/70',
+    iconBox: 'border-hairline-strong bg-surface-elevated text-ink',
+    badge: 'bg-surface-elevated text-ink border-hairline-strong',
+    value: 'text-ink',
   },
   bronze: {
-    card: 'border-amber-700/50 bg-gradient-to-br from-amber-800/20 via-zinc-900/90 to-zinc-950',
-    iconBox: 'border-amber-700/45 bg-amber-800/25 text-amber-300',
-    badge: 'bg-amber-800/30 text-amber-200 border-amber-700/40',
-    value: 'text-amber-300',
+    card: 'border-copper/30 bg-surface-elevated/45',
+    iconBox: 'border-copper/30 bg-copper-soft/65 text-copper',
+    badge: 'bg-copper-soft/70 text-copper border-copper/30',
+    value: 'text-copper',
   },
 };
 
 const STAT_SLOT_STYLES = [
   {
-    card: 'border-emerald-500/40 bg-gradient-to-br from-emerald-500/15 via-zinc-900/90 to-zinc-950',
-    iconBox: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
-    badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-    value: 'text-emerald-300',
+    card: 'border-sage/35 bg-sage-soft/60',
+    iconBox: 'border-sage/35 bg-sage-soft text-sage',
+    badge: 'bg-sage-soft text-sage border-sage/35',
+    value: 'text-sage',
   },
   {
-    card: 'border-indigo-500/40 bg-gradient-to-br from-indigo-500/15 via-zinc-900/90 to-zinc-950',
-    iconBox: 'border-indigo-500/35 bg-indigo-500/15 text-indigo-300',
-    badge: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
-    value: 'text-indigo-300',
+    card: 'border-steel/35 bg-steel-soft/60',
+    iconBox: 'border-steel/35 bg-steel-soft text-steel',
+    badge: 'bg-steel-soft text-steel border-steel/35',
+    value: 'text-steel',
   },
   {
-    card: 'border-amber-500/35 bg-gradient-to-br from-amber-500/12 via-zinc-900/90 to-zinc-950',
-    iconBox: 'border-amber-500/35 bg-amber-500/15 text-amber-300',
-    badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    value: 'text-amber-300',
+    card: 'border-copper/35 bg-copper-soft/60',
+    iconBox: 'border-copper/35 bg-copper-soft text-copper',
+    badge: 'bg-copper-soft text-copper border-copper/35',
+    value: 'text-copper',
   },
 ] as const;
 
@@ -129,26 +129,26 @@ export function FeaturedHighlightsSection({
       className={
         compact
           ? 'space-y-3'
-          : 'rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 sm:p-5 space-y-4'
+          : 'rounded-xl border border-hairline bg-surface p-4 sm:p-5 space-y-4'
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 font-display text-sm sm:text-base font-bold text-zinc-100">
-            <Sparkles className="h-4 w-4 text-amber-400" />
+          <h2 className="flex items-center gap-2 font-display text-sm sm:text-base font-bold text-ink">
+            <Sparkles className="h-4 w-4 text-copper" />
             {title}
           </h2>
-          {subtitle && <p className="mt-0.5 text-xs text-zinc-400">{subtitle}</p>}
+          {subtitle && <p className="mt-0.5 text-xs text-ink-secondary">{subtitle}</p>}
         </div>
         {isDefault && (
-          <span className="rounded-full border border-zinc-700/80 bg-zinc-950/80 px-2.5 py-0.5 text-[10px] font-medium text-zinc-400">
+          <span className="rounded-md border border-hairline bg-canvas px-2 py-0.5 font-mono-num text-[10px] font-medium text-ink-muted">
             Sélection auto
           </span>
         )}
       </div>
 
       {items.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/50 px-4 py-6 text-center text-xs text-zinc-500">
+        <div className="rounded-lg border border-dashed border-hairline-strong bg-canvas/50 px-4 py-6 text-center text-xs text-ink-muted">
           {emptyMessage}
         </div>
       ) : (
@@ -168,10 +168,10 @@ export function FeaturedHighlightsSection({
               item.kind === 'achievement' && item.tier
                 ? isLockedTrophy
                   ? {
-                      card: 'border-zinc-800 bg-zinc-950/80',
-                      iconBox: 'border-zinc-800 bg-zinc-900 text-zinc-400',
-                      badge: 'bg-zinc-800/80 text-zinc-400 border-zinc-700/80',
-                      value: 'text-zinc-300',
+                      card: 'border-hairline bg-canvas/70',
+                      iconBox: 'border-hairline bg-surface text-ink-muted',
+                      badge: 'bg-surface-elevated text-ink-muted border-hairline',
+                      value: 'text-ink-secondary',
                     }
                   : TIER_CARD_STYLES[item.tier]
                 : STAT_SLOT_STYLES[idx % STAT_SLOT_STYLES.length];
@@ -179,17 +179,17 @@ export function FeaturedHighlightsSection({
             return (
               <div
                 key={`${item.kind}:${item.id}`}
-                className={`relative overflow-hidden rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-colors ${style.card}`}
+                className={`relative overflow-hidden rounded-xl border p-4 flex flex-col justify-between gap-3 transition-colors ${style.card}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${style.iconBox}`}
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${style.iconBox}`}
                   >
                     <Icon className="h-4 w-4" />
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${style.badge}`}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${style.badge}`}
                     >
                       {item.kind === 'achievement' &&
                         (item.unlocked ? (
@@ -199,26 +199,26 @@ export function FeaturedHighlightsSection({
                         ))}
                       {item.badgeLabel}
                     </span>
-                    <span className="font-mono-num text-[10px] font-bold text-zinc-500">
+                    <span className="font-mono-num text-[10px] font-bold text-ink-muted">
                       #{idx + 1}
                     </span>
                   </div>
                 </div>
 
                 <div className="space-y-1 min-w-0">
-                  <p className="truncate text-xs font-semibold text-zinc-300">{item.title}</p>
+                  <p className="truncate text-xs font-semibold text-ink-secondary">{item.title}</p>
                   <p className={`font-mono-num text-xl sm:text-2xl font-bold leading-tight ${style.value}`}>
                     {item.value}
                   </p>
-                  <p className="line-clamp-2 text-[11px] leading-snug text-zinc-400 first-letter:uppercase">
+                  <p className="line-clamp-2 text-[11px] leading-snug text-ink-secondary first-letter:uppercase">
                     {item.subtitle}
                   </p>
                 </div>
 
                 {item.kind === 'achievement' && item.unlocked === false && typeof item.progressPct === 'number' && (
-                  <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-surface-elevated">
                     <div
-                      className="h-full rounded-full bg-zinc-400 transition-all"
+                      className="h-full rounded-full bg-ink-secondary transition-all"
                       style={{ width: `${Math.max(4, item.progressPct)}%` }}
                     />
                   </div>
@@ -341,14 +341,14 @@ export function FeaturedHighlightsEditor({
   };
 
   return (
-    <section className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 space-y-5">
+    <section className="rounded-xl border border-hairline bg-surface p-5 space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h3 className="flex items-center gap-2 text-sm sm:text-base font-semibold text-zinc-100">
-            <Sparkles className="h-4 w-4 text-amber-400" />
+          <h3 className="flex items-center gap-2 font-display text-sm sm:text-base font-bold text-ink">
+            <Sparkles className="h-4 w-4 text-copper" />
             Vitrine sur ton profil ami (3 max)
           </h3>
-          <p className="mt-0.5 text-xs text-zinc-400">
+          <p className="mt-0.5 text-xs text-ink-secondary">
             Choisis jusqu’à 3 statistiques ou trophées à mettre en avant lorsque tes amis visitent
             ton profil.
           </p>
@@ -356,17 +356,17 @@ export function FeaturedHighlightsEditor({
 
         <Link
           to={`/friends/${encodeURIComponent(profile.id)}`}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-300 hover:bg-indigo-500/20 shrink-0 transition-colors"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-hairline-strong bg-canvas px-3 py-2 text-xs font-semibold text-ink shrink-0 transition-colors hover:bg-surface-elevated"
         >
-          <Eye className="h-3.5 w-3.5" />
+          <Eye className="h-3.5 w-3.5 text-steel" />
           Voir mon aperçu public
         </Link>
       </div>
 
       {/* Aperçu en direct */}
-      <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-3.5 sm:p-4">
+      <div className="rounded-xl border border-hairline bg-canvas/70 p-3.5 sm:p-4">
         {loadingStats ? (
-          <p className="py-4 text-center text-xs text-zinc-500">
+          <p className="py-4 text-center text-xs text-ink-muted">
             Chargement de tes statistiques et trophées...
           </p>
         ) : (
@@ -387,45 +387,45 @@ export function FeaturedHighlightsEditor({
       {/* Éléments sélectionnés + réordonnancement */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+          <span className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
             Éléments sélectionnés ({draft.length} / {MAX_FEATURED_HIGHLIGHTS})
           </span>
           <button
             type="button"
             onClick={handleApplyAuto}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400 hover:text-emerald-300 cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary transition-colors hover:text-ink cursor-pointer"
           >
-            <Wand2 className="h-3 w-3" />
+            <Wand2 className="h-3 w-3 text-copper" />
             Suggestions auto
           </button>
         </div>
 
         {selectedResolved.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-zinc-800 bg-zinc-950/40 px-3.5 py-3 text-xs text-zinc-500">
+          <p className="rounded-lg border border-dashed border-hairline-strong bg-canvas/40 px-3.5 py-3 text-xs text-ink-muted">
             Aucun élément choisi manuellement. Sélectionne jusqu’à 3 statistiques ou trophées
             ci-dessous, ou laisse la sélection automatique.
           </p>
         ) : (
-          <div className="space-y-2">
+          <div className="divide-y divide-hairline border-y border-hairline">
             {selectedResolved.map((item, idx) => (
               <div
                 key={`${item.kind}:${item.id}`}
-                className="flex items-center justify-between gap-2.5 rounded-xl border border-zinc-800 bg-zinc-950/80 px-3 py-2.5"
+                className="flex items-center justify-between gap-2.5 py-2.5"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 font-mono-num text-xs font-bold text-emerald-300">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-sage-soft font-mono-num text-xs font-bold text-sage">
                     {idx + 1}
                   </span>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="truncate text-xs sm:text-sm font-semibold text-zinc-100">
+                      <p className="truncate text-xs sm:text-sm font-semibold text-ink">
                         {item.title}
                       </p>
-                      <span className="rounded-md bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400">
+                      <span className="rounded-md bg-surface-elevated px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
                         {item.badgeLabel}
                       </span>
                     </div>
-                    <p className="truncate font-mono-num text-[11px] text-emerald-400">
+                    <p className="truncate font-mono-num text-[11px] text-sage">
                       {item.value}
                     </p>
                   </div>
@@ -436,7 +436,7 @@ export function FeaturedHighlightsEditor({
                     type="button"
                     disabled={idx === 0}
                     onClick={() => handleMove(idx, idx - 1)}
-                    className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-300 hover:border-zinc-700 hover:text-zinc-100 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                    className="rounded-lg border border-hairline bg-canvas p-1.5 text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
                     title="Monter"
                     aria-label={`Monter ${item.title}`}
                   >
@@ -446,7 +446,7 @@ export function FeaturedHighlightsEditor({
                     type="button"
                     disabled={idx === selectedResolved.length - 1}
                     onClick={() => handleMove(idx, idx + 1)}
-                    className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-300 hover:border-zinc-700 hover:text-zinc-100 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
+                    className="rounded-lg border border-hairline bg-canvas p-1.5 text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed"
                     title="Descendre"
                     aria-label={`Descendre ${item.title}`}
                   >
@@ -455,7 +455,7 @@ export function FeaturedHighlightsEditor({
                   <button
                     type="button"
                     onClick={() => handleToggle({ kind: item.kind, id: item.id })}
-                    className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-400 hover:border-rose-500/40 hover:text-rose-400 cursor-pointer"
+                    className="rounded-lg border border-hairline bg-canvas p-1.5 text-ink-secondary transition-colors hover:border-coral/35 hover:bg-coral-soft hover:text-coral cursor-pointer"
                     title="Retirer"
                     aria-label={`Retirer ${item.title}`}
                   >
@@ -468,30 +468,38 @@ export function FeaturedHighlightsEditor({
         )}
       </div>
 
-      {/* Sélecteur par onglets (Statistiques / Trophées) */}
+      {/* Sélecteur par onglets soulignés (Statistiques / Trophées) */}
       <div className="space-y-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-5 border-b border-hairline">
           <button
             type="button"
             onClick={() => setActiveTab('stat')}
-            className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              activeTab === 'stat'
-                ? 'bg-zinc-100 text-zinc-950'
-                : 'border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+            className={`relative pb-2.5 pt-1 font-display text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === 'stat' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
             }`}
           >
             Statistiques ({statOptions.length})
+            {activeTab === 'stat' && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-copper"
+              />
+            )}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('achievement')}
-            className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              activeTab === 'achievement'
-                ? 'bg-zinc-100 text-zinc-950'
-                : 'border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+            className={`relative pb-2.5 pt-1 font-display text-xs font-bold transition-colors cursor-pointer ${
+              activeTab === 'achievement' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
             }`}
           >
             Trophées ({unlockedTrophiesCount}/{achievementOptions.length} débloqués)
+            {activeTab === 'achievement' && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-copper"
+              />
+            )}
           </button>
         </div>
 
@@ -510,61 +518,61 @@ export function FeaturedHighlightsEditor({
                 type="button"
                 disabled={disabled}
                 onClick={() => handleToggle(candidate)}
-                className={`flex items-start justify-between gap-2.5 rounded-xl border p-3 text-left transition-all ${
+                className={`flex items-start justify-between gap-2.5 rounded-lg border p-3 text-left transition-colors ${
                   isSelected
-                    ? 'border-emerald-500/60 bg-emerald-500/10'
+                    ? 'border-sage/45 bg-sage-soft/55'
                     : disabled
-                      ? 'border-zinc-800/60 bg-zinc-950/30 opacity-45 cursor-not-allowed'
+                      ? 'border-hairline/60 bg-canvas/30 opacity-45 cursor-not-allowed'
                       : isLocked
-                        ? 'border-zinc-800/70 bg-zinc-950/50 hover:border-zinc-700 cursor-pointer opacity-80'
-                        : 'border-zinc-800 bg-zinc-950/75 hover:border-zinc-700 cursor-pointer'
+                        ? 'border-hairline bg-canvas/45 hover:border-hairline-strong cursor-pointer opacity-80'
+                        : 'border-hairline bg-canvas/75 hover:border-hairline-strong cursor-pointer'
                 }`}
               >
                 <div className="flex items-start gap-2.5 min-w-0">
                   <div
-                    className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
+                    className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border ${
                       isSelected
-                        ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-300'
+                        ? 'border-sage/40 bg-sage-soft text-sage'
                         : isLocked
-                          ? 'border-zinc-800 bg-zinc-900 text-zinc-500'
-                          : 'border-zinc-800 bg-zinc-900 text-zinc-300'
+                          ? 'border-hairline bg-surface text-ink-muted'
+                          : 'border-hairline bg-surface text-ink-secondary'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-xs font-semibold text-zinc-100">
+                      <span className="truncate text-xs font-semibold text-ink">
                         {opt.title}
                       </span>
                       {opt.kind === 'achievement' &&
                         (opt.unlocked ? (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300">
+                          <span className="inline-flex items-center gap-0.5 rounded-md bg-sage-soft px-1.5 py-0.5 text-[9px] font-semibold text-sage">
                             <CheckCircle2 className="h-2.5 w-2.5" />
                             Débloqué
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-zinc-800 px-1.5 py-0.5 text-[9px] font-medium text-zinc-400">
+                          <span className="inline-flex items-center gap-0.5 rounded-md bg-surface-elevated px-1.5 py-0.5 text-[9px] font-medium text-ink-muted">
                             <Lock className="h-2.5 w-2.5" />
                             Verrouillé
                           </span>
                         ))}
                     </div>
-                    <p className="mt-0.5 font-mono-num text-[11px] font-semibold text-emerald-400">
+                    <p className="mt-0.5 font-mono-num text-[11px] font-semibold text-sage">
                       {opt.value}
                       {opt.kind === 'achievement' && opt.unlocked === false
                         ? ` (${opt.subtitle})`
                         : ''}
                     </p>
-                    <p className="line-clamp-1 text-[10px] text-zinc-500">{opt.description}</p>
+                    <p className="line-clamp-1 text-[10px] text-ink-muted">{opt.description}</p>
                   </div>
                 </div>
 
                 <span
                   className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold ${
                     isSelected
-                      ? 'border-emerald-400 bg-emerald-500 text-zinc-950'
-                      : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                      ? 'border-sage bg-sage text-canvas'
+                      : 'border-hairline-strong bg-surface text-ink-muted'
                   }`}
                 >
                   {isSelected ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
@@ -576,22 +584,22 @@ export function FeaturedHighlightsEditor({
       </div>
 
       {/* Bouton d'enregistrement */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4">
         <div className="min-h-5">
           {feedback ? (
             <p
               className={`text-xs ${
-                feedback.type === 'ok' ? 'text-emerald-400' : 'text-rose-400'
+                feedback.type === 'ok' ? 'text-sage' : 'text-coral'
               }`}
             >
               {feedback.text}
             </p>
           ) : isFull ? (
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-[11px] text-ink-muted">
               Maximum atteint (3/3). Retire un élément pour en choisir un autre.
             </p>
           ) : (
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-[11px] text-ink-muted">
               Tu peux encore sélectionner {MAX_FEATURED_HIGHLIGHTS - draft.length} élément
               {MAX_FEATURED_HIGHLIGHTS - draft.length > 1 ? 's' : ''}.
             </p>
@@ -602,7 +610,7 @@ export function FeaturedHighlightsEditor({
           type="button"
           disabled={saving || !hasChanges}
           onClick={() => void handleSave()}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs sm:text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-4 py-2 font-display text-xs sm:text-sm font-bold text-canvas transition-colors hover:bg-white disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
         >
           <Save className="h-4 w-4" />
           {saving ? 'Enregistrement...' : 'Enregistrer la vitrine'}

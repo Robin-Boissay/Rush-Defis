@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BarChart3, Camera, Clock, ShieldCheck, Users, Zap } from 'lucide-react';
+import { BarChart3, Camera, Clock, ShieldCheck, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function LoginPage() {
@@ -20,44 +20,47 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-dvh flex flex-col items-center justify-center px-4 py-10">
+    <div className="min-h-dvh flex flex-col items-center justify-center bg-canvas px-4 py-10 text-ink">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 shadow-lg shadow-emerald-500/10">
-            <Zap className="h-7 w-7 fill-emerald-400/20" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-ink font-display text-xl font-extrabold tracking-tighter text-canvas">
+            R
           </div>
-          <h1 className="mt-4 font-display text-3xl font-bold tracking-tight text-zinc-100">
-            Rush<span className="text-emerald-400">Défis</span>
+          <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-ink">
+            RushDéfis<span className="text-copper">.</span>
           </h1>
-          <p className="mt-2 text-sm text-zinc-400 max-w-sm">
+          <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-secondary">
             Un chrono, une liste de défis sport & gaming, tes amis en direct et toutes vos stats sauvegardées.
           </p>
         </div>
 
         {/* Card */}
-        <div className="mt-7 rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-6 backdrop-blur-sm">
-          <div className="grid grid-cols-2 gap-3 text-xs text-zinc-300">
-            <div className="flex items-center gap-2 rounded-xl bg-zinc-950/70 border border-zinc-800/80 p-3">
-              <Clock className="h-4 w-4 text-emerald-400 shrink-0" />
+        <div className="mt-8 rounded-xl border border-hairline bg-surface p-6">
+          <div className="divide-y divide-hairline border-y border-hairline text-xs text-ink">
+            <div className="flex items-center gap-3 py-2.5">
+              <Clock className="h-4 w-4 text-sage shrink-0" />
               <span>Chrono & séries live</span>
             </div>
-            <div className="flex items-center gap-2 rounded-xl bg-zinc-950/70 border border-zinc-800/80 p-3">
-              <Users className="h-4 w-4 text-indigo-400 shrink-0" />
+            <div className="flex items-center gap-3 py-2.5">
+              <Users className="h-4 w-4 text-steel shrink-0" />
               <span>Coop & Compétitif</span>
             </div>
-            <div className="flex items-center gap-2 rounded-xl bg-zinc-950/70 border border-zinc-800/80 p-3">
-              <Camera className="h-4 w-4 text-amber-400 shrink-0" />
+            <div className="flex items-center gap-3 py-2.5">
+              <Camera className="h-4 w-4 text-copper shrink-0" />
               <span>1 photo/h & galerie</span>
             </div>
-            <div className="flex items-center gap-2 rounded-xl bg-zinc-950/70 border border-zinc-800/80 p-3">
-              <BarChart3 className="h-4 w-4 text-sky-400 shrink-0" />
+            <div className="flex items-center gap-3 py-2.5">
+              <BarChart3 className="h-4 w-4 text-ink-secondary shrink-0" />
               <span>Stats & records</span>
             </div>
           </div>
 
           {error && (
-            <div className="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+            <div
+              role="alert"
+              className="mt-4 rounded-lg border border-coral/35 bg-coral-soft px-3.5 py-2.5 text-xs text-coral"
+            >
               {error}
             </div>
           )}
@@ -66,7 +69,7 @@ export function LoginPage() {
             type="button"
             disabled={busy}
             onClick={() => void handleLogin()}
-            className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-white active:scale-[0.99] transition-all disabled:opacity-60 cursor-pointer"
+            className="mt-6 flex w-full items-center justify-center gap-3 rounded-lg bg-ink px-4 py-3 font-display text-sm font-bold text-canvas hover:bg-white active:scale-[0.99] transition-all disabled:opacity-60 cursor-pointer"
           >
             <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -93,8 +96,8 @@ export function LoginPage() {
                 : 'Continuer avec Google'}
           </button>
 
-          <div className="mt-4 flex items-center justify-center gap-1.5 text-xs text-zinc-500">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+          <div className="mt-4 flex items-center justify-center gap-1.5 text-xs text-ink-muted">
+            <ShieldCheck className="h-3.5 w-3.5 text-sage shrink-0" />
             <span>
               {isDemoMode
                 ? 'Supabase non configuré : données stockées localement pour tester.'

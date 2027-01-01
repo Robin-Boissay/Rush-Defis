@@ -129,16 +129,16 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
       {/* Pseudo */}
       <form
         onSubmit={(e) => void handleSave(e)}
-        className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 space-y-3"
+        className="rounded-xl border border-hairline bg-surface p-5 space-y-3"
       >
         <div>
-          <h2 className="font-display text-base font-bold text-zinc-100">Identité</h2>
-          <p className="text-xs text-zinc-400">
+          <h2 className="font-display text-base font-bold text-ink">Identité</h2>
+          <p className="text-xs text-ink-secondary">
             Ce pseudo est affiché dans les classements, le fil d’activité et les bilans partagés.
           </p>
         </div>
 
-        <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400">
+        <label className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
           Pseudo affiché dans les sessions
         </label>
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -147,12 +147,12 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={32}
-            className="min-w-0 flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 focus:border-emerald-500/60 focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-hairline bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-ink/45 focus:outline-none"
           />
           <button
             type="submit"
             disabled={saving || !name.trim() || name.trim() === profile.display_name}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-40 cursor-pointer"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-ink px-4 py-2.5 font-display text-sm font-bold text-canvas transition-colors hover:bg-white disabled:opacity-40 cursor-pointer"
           >
             <Save className="h-4 w-4" />
             Enregistrer
@@ -162,7 +162,7 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
         {feedback && (
           <p
             className={`text-xs ${
-              feedback.type === 'ok' ? 'text-emerald-400' : 'text-rose-400'
+              feedback.type === 'ok' ? 'text-sage' : 'text-coral'
             }`}
           >
             {feedback.text}
@@ -177,19 +177,19 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
       />
 
       {/* PWA Install & Connectivity Status */}
-      <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 space-y-4">
+      <div className="rounded-xl border border-hairline bg-surface p-5 space-y-4">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold text-zinc-100">Application installable (PWA)</h3>
+              <h3 className="font-display text-sm font-bold text-ink">Application installable (PWA)</h3>
               {isStandalone && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                <span className="inline-flex items-center gap-1 rounded-md border border-sage/35 bg-sage-soft px-2 py-0.5 text-[10px] font-semibold text-sage">
                   <CheckCircle2 className="h-3 w-3" />
                   Installée
                 </span>
               )}
             </div>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-ink-secondary">
               Installe RushDéfis sur ton écran d’accueil pour un lancement plein écran ultra-rapide
               pendant vos marathons.
             </p>
@@ -198,7 +198,7 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
             <button
               type="button"
               onClick={() => void handleInstallPwa()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-400 shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3.5 py-2 font-display text-xs font-bold text-canvas transition-colors hover:bg-white shrink-0 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               Installer
@@ -207,8 +207,8 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
         </div>
 
         {!isStandalone && !canInstall && isIosSafari && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2.5 text-xs text-indigo-200">
-            <Smartphone className="h-4 w-4 shrink-0 text-indigo-300 mt-0.5" />
+          <div className="flex items-start gap-2.5 rounded-lg border border-steel/35 bg-steel-soft px-3.5 py-2.5 text-xs text-ink">
+            <Smartphone className="h-4 w-4 shrink-0 text-steel mt-0.5" />
             <span>
               Sur iPhone / iPad : touche <strong>Partager</strong> dans Safari puis{' '}
               <strong>« Sur l’écran d’accueil »</strong> pour installer l’application.
@@ -216,26 +216,26 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
           </div>
         )}
 
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/70 px-3.5 py-2.5 text-xs text-zinc-400">
+        <div className="grid gap-px overflow-hidden rounded-lg border border-hairline bg-hairline sm:grid-cols-2">
+          <div className="flex items-center gap-2 bg-canvas px-3.5 py-2.5 text-xs text-ink-secondary">
             {isOnline ? (
-              <Wifi className="h-4 w-4 text-emerald-400 shrink-0" />
+              <Wifi className="h-4 w-4 text-sage shrink-0" />
             ) : (
-              <WifiOff className="h-4 w-4 text-amber-400 shrink-0" />
+              <WifiOff className="h-4 w-4 text-copper shrink-0" />
             )}
             <span>
               Réseau :{' '}
-              <strong className={isOnline ? 'text-emerald-300' : 'text-amber-300'}>
+              <strong className={isOnline ? 'text-sage' : 'text-copper'}>
                 {isOnline ? 'En ligne' : 'Hors ligne'}
               </strong>
             </span>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/70 px-3.5 py-2.5 text-xs text-zinc-400">
-            <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+          <div className="flex items-center gap-2 bg-canvas px-3.5 py-2.5 text-xs text-ink-secondary">
+            <ShieldCheck className="h-4 w-4 text-sage shrink-0" />
             {isDemoMode ? (
               <span>
-                Mode <strong className="text-amber-300">Démo locale</strong>
+                Mode <strong className="text-copper">Démo locale</strong>
               </span>
             ) : (
               <span>Supabase + Google OAuth</span>
@@ -244,9 +244,9 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
         </div>
 
         {isDemoMode && (
-          <p className="text-[11px] text-zinc-500">
-            Renseigne <code className="text-zinc-300">VITE_SUPABASE_URL</code> et{' '}
-            <code className="text-zinc-300">VITE_SUPABASE_ANON_KEY</code> pour synchroniser en
+          <p className="text-[11px] text-ink-muted">
+            Renseigne <code className="font-mono-num text-ink-secondary">VITE_SUPABASE_URL</code> et{' '}
+            <code className="font-mono-num text-ink-secondary">VITE_SUPABASE_ANON_KEY</code> pour synchroniser en
             temps réel entre plusieurs téléphones.
           </p>
         )}
@@ -254,10 +254,10 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
 
       {/* Sauvegarde locale (Mode Démo) */}
       {isDemoMode && (
-        <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-5 space-y-3.5">
+        <div className="rounded-xl border border-hairline bg-surface p-5 space-y-3.5">
           <div>
-            <h3 className="text-sm font-semibold text-zinc-100">Sauvegarde locale (Mode Démo)</h3>
-            <p className="mt-0.5 text-xs text-zinc-400">
+            <h3 className="font-display text-sm font-bold text-ink">Sauvegarde locale (Mode Démo)</h3>
+            <p className="mt-0.5 text-xs text-ink-secondary">
               Exporte tes sessions, défis, modèles et photos en fichier JSON ou restaure une
               sauvegarde précédente.
             </p>
@@ -267,9 +267,9 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
             <button
               type="button"
               onClick={handleExportDemoBackup}
-              className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-emerald-500/40 hover:text-emerald-300 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-surface-elevated cursor-pointer"
             >
-              <FileDown className="h-4 w-4 text-emerald-400" />
+              <FileDown className="h-4 w-4 text-sage" />
               Exporter (.json)
             </button>
 
@@ -283,9 +283,9 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:border-indigo-500/40 hover:text-indigo-300 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-surface-elevated cursor-pointer"
             >
-              <FileUp className="h-4 w-4 text-indigo-400" />
+              <FileUp className="h-4 w-4 text-steel" />
               Importer une sauvegarde
             </button>
           </div>
@@ -298,7 +298,7 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
           <button
             type="button"
             onClick={() => setResetConfirmOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-sm font-medium text-zinc-300 hover:border-zinc-700 hover:text-zinc-100 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg border border-hairline-strong bg-surface px-4 py-2.5 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-elevated hover:text-ink cursor-pointer"
           >
             <RotateCcw className="h-4 w-4" />
             Réinitialiser les données démo
@@ -308,7 +308,7 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
         <button
           type="button"
           onClick={() => void signOut()}
-          className="inline-flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-sm font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-lg border border-coral/35 bg-coral-soft px-4 py-2.5 text-sm font-medium text-coral transition-colors hover:bg-coral/20 cursor-pointer"
         >
           <LogOut className="h-4 w-4" />
           Se déconnecter

@@ -42,20 +42,20 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     }
 
     return (
-      <div className="min-h-dvh flex items-center justify-center bg-zinc-950 px-4 text-zinc-100">
-        <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900/80 p-6 text-center space-y-4">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-500/30 bg-rose-500/15 text-rose-400">
+      <div className="min-h-dvh flex items-center justify-center bg-canvas px-4 text-ink">
+        <div className="w-full max-w-md rounded-xl border border-hairline bg-surface p-6 text-center space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-coral/35 bg-coral-soft text-coral">
             <AlertTriangle className="h-6 w-6" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="font-display text-xl font-bold text-zinc-100">
+            <h1 className="font-display text-xl font-bold tracking-tight text-ink">
               Oups, une erreur s’est produite
             </h1>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-ink-secondary">
               Tes données enregistrées sont en sécurité. Recharge la page pour reprendre la session.
             </p>
             {this.state.message && (
-              <p className="mt-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono-num text-[11px] text-rose-300 break-words">
+              <p className="mt-2 rounded-lg border border-hairline bg-canvas px-3 py-2 font-mono-num text-[11px] text-coral break-words">
                 {this.state.message}
               </p>
             )}
@@ -64,7 +64,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <button
               type="button"
               onClick={this.handleReload}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-2.5 font-display text-xs font-bold text-canvas transition-colors hover:bg-white cursor-pointer"
             >
               <RefreshCw className="h-4 w-4" />
               Recharger
@@ -72,7 +72,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <button
               type="button"
               onClick={this.handleGoHome}
-              className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-xs font-semibold text-zinc-100 hover:bg-zinc-700 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg border border-hairline-strong bg-surface px-4 py-2.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-elevated cursor-pointer"
             >
               <Home className="h-4 w-4" />
               Retour à l’accueil

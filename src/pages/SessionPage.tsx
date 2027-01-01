@@ -2,17 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Activity,
-  ArrowLeft,
   BarChart3,
   Bell,
   BellOff,
   BellRing,
   Camera,
   CheckCircle2,
-  Clock,
   EyeOff,
   Flag,
   Lock,
+  MoreHorizontal,
   Pause,
   Play,
   Plus,
@@ -121,6 +120,8 @@ export function SessionPage() {
   // Horloge live & alertes
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [alertPrefs, setAlertPrefs] = useState<AlertPreferences>(() => loadAlertPreferences());
+  const [alertsPanelOpen, setAlertsPanelOpen] = useState(false);
+  const [hostMenuOpen, setHostMenuOpen] = useState(false);
   const [notifPermission, setNotifPermission] = useState(() => getNotificationPermission());
   const [countdownDismissed, setCountdownDismissed] = useState(false);
   const [anyStopwatchRunning, setAnyStopwatchRunning] = useState(() =>
@@ -149,6 +150,7 @@ export function SessionPage() {
   const countdownAlertedRef = useRef(false);
   const celebrationIdRef = useRef(0);
   const recapSectionRef = useRef<HTMLDivElement | null>(null);
+  const hostMenuRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(true);
   const currentSessionIdRef = useRef<string | undefined>(id);
   const alertPrefsRef = useRef<AlertPreferences>(alertPrefs);
@@ -158,6 +160,26 @@ export function SessionPage() {
 
   // Maintenir l'écran allumé tant qu'un chrono tourne dans cette session (même en changeant d'onglet)
   useWakeLock(anyStopwatchRunning);
+
+  useEffect(() => {
+    if (!hostMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (hostMenuRef.current && !hostMenuRef.current.contains(event.target as Node)) {
+        setHostMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setHostMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [hostMenuOpen]);
 
   const loadBundle = useCallback(async (): Promise<SessionBundle | null> => {
     if (!id) return null;
@@ -414,7 +436,7 @@ export function SessionPage() {
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-10 text-center text-sm text-zinc-400">
+      <div className="rounded-xl border border-hairline bg-surface p-10 text-center text-sm text-ink-secondary">
         Chargement de la session...
       </div>
     );
@@ -422,12 +444,12 @@ export function SessionPage() {
 
   if (!bundle || !profile) {
     return (
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-10 text-center">
-        <p className="text-sm text-zinc-300">Session introuvable ou accès refusé.</p>
+      <div className="rounded-xl border border-hairline bg-surface p-10 text-center">
+        <p className="text-sm text-ink-secondary">Session introuvable ou accès refusé.</p>
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="mt-4 rounded-xl bg-zinc-800 px-4 py-2 text-xs font-semibold text-zinc-100 cursor-pointer"
+          className="mt-4 rounded-lg bg-ink px-4 py-2 font-display text-xs font-bold text-canvas hover:bg-white cursor-pointer"
         >
           Retour à l’accueil
         </button>
@@ -725,8 +747,165 @@ export function SessionPage() {
     await loadBundle();
   };
 
+  const utilityControls = (
+    <div className="flex items-center gap-1.5 shrink-0">
+      {!isCompleted && !isWaiting && (
+        <button
+          type="button"
+          onClick={() => {
+            setHostMenuOpen(false);
+            setAlertsPanelOpen((v) => !v);
+          }}
+          aria-expanded={alertsPanelOpen}
+          aria-label="Réglages d’alertes (sons, vibrations, notifications)"
+          title="Réglages d’alertes"
+          className={`relative inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+            alertsPanelOpen
+              ? 'border-hairline-strong bg-surface-elevated text-ink'
+              : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
+          }`}
+        >
+          {alertPrefs.soundEnabled || alertPrefs.vibrationEnabled ? (
+            <Bell className="h-4 w-4" />
+          ) : (
+            <BellOff className="h-4 w-4" />
+          )}
+          {(alertPrefs.soundEnabled || alertPrefs.vibrationEnabled) && !alertsPanelOpen && (
+            <span
+              aria-hidden="true"
+              className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-sage"
+            />
+          )}
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setInviteOpen(true)}
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-2.5 sm:px-3 font-mono-num text-xs font-semibold text-ink transition-colors hover:bg-surface-elevated cursor-pointer"
+      >
+        <Share2 className="h-3.5 w-3.5 text-ink-secondary" />
+        <span>{parseInviteCode(session.invite_code) || session.invite_code}</span>
+      </button>
+
+      {isHost && !isWaiting && (
+        <SessionTemplateBookmarkButton
+          session={session}
+          onTemplateChange={() => void loadBundle()}
+          onNotify={showToast}
+        />
+      )}
+
+      {isHost && (
+        <div ref={hostMenuRef} className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setAlertsPanelOpen(false);
+              setHostMenuOpen((v) => !v);
+            }}
+            aria-expanded={hostMenuOpen}
+            aria-haspopup="menu"
+            aria-label="Actions de la session"
+            title="Actions de la session (pause, terminer, paramètres)"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+              hostMenuOpen
+                ? 'border-hairline-strong bg-surface-elevated text-ink'
+                : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
+            }`}
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
+
+          {hostMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Actions de l’hôte"
+              className="animate-home-enter absolute right-0 top-full z-30 mt-1.5 w-56 rounded-xl border border-hairline-strong bg-surface-elevated p-1.5 shadow-2xl"
+            >
+              {!isCompleted && !isWaiting && session.status === 'active' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setHostMenuOpen(false);
+                    void handleStatusChange('pause');
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                >
+                  <Pause className="h-3.5 w-3.5 text-ink-secondary" />
+                  Mettre en pause
+                </button>
+              )}
+
+              {!isCompleted && !isWaiting && session.status === 'paused' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setHostMenuOpen(false);
+                    void handleStatusChange('resume');
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                >
+                  <Play className="h-3.5 w-3.5 text-sage fill-current" />
+                  Reprendre le chrono
+                </button>
+              )}
+
+              {!isCompleted && !isWaiting && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setHostMenuOpen(false);
+                    void handleStatusChange('complete');
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                >
+                  <Flag className="h-3.5 w-3.5 text-ink-secondary" />
+                  Terminer la session
+                </button>
+              )}
+
+              {!isCompleted && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setHostMenuOpen(false);
+                    setSettingsOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
+                >
+                  <Settings className="h-3.5 w-3.5 text-ink-secondary" />
+                  Paramètres (titre, durée)
+                </button>
+              )}
+
+              <div className="my-1 h-px bg-hairline" />
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setHostMenuOpen(false);
+                  void handleDeleteSession();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-coral transition-colors hover:bg-coral-soft cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Supprimer la session
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <CelebrationOverlay event={celebration} onDismiss={dismissCelebration} />
       {victorySummary && (
         <VictoryCelebration
@@ -738,301 +917,246 @@ export function SessionPage() {
         />
       )}
 
-      {/* Top Bar */}
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 hover:text-zinc-100 cursor-pointer"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Retour
-        </button>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setInviteOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-100 hover:border-emerald-500/40 cursor-pointer"
-          >
-            <Share2 className="h-3.5 w-3.5 text-emerald-400" />
-            Inviter ({parseInviteCode(session.invite_code) || session.invite_code})
-          </button>
-          {isHost && !isCompleted && (
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="rounded-xl border border-zinc-800 bg-zinc-900 p-2 text-zinc-400 hover:border-emerald-500/40 hover:text-emerald-300 cursor-pointer"
-              title="Paramètres de la session (titre, durée)"
-              aria-label="Paramètres de la session"
-            >
-              <Settings className="h-4 w-4" />
-            </button>
-          )}
-          {isHost && (
-            <button
-              type="button"
-              onClick={() => void handleDeleteSession()}
-              className="rounded-xl border border-zinc-800 bg-zinc-900 p-2 text-zinc-500 hover:border-rose-500/40 hover:text-rose-400 cursor-pointer"
-              title="Supprimer la session"
-              aria-label="Supprimer la session"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Hero: Salle d'attente unifiée en statut waiting, sinon Hero Chrono Live */}
+      {/* Hero: Salle d'attente unifiée en statut waiting, sinon Hero Chrono Suisse ouvert */}
       {isWaiting ? (
-        <SessionLobby
-          session={session}
-          participants={participants}
-          challengesCount={challenges.length}
-          currentUserId={profile.id}
-          isHost={isHost}
-          onRefresh={async () => {
-            await loadBundle();
-          }}
-          onStartSession={() => handleStatusChange('start')}
-          onNotify={(msg) => showToast(msg)}
-        />
+        <div className="space-y-3">
+          <div className="flex items-center justify-end">{utilityControls}</div>
+          <SessionLobby
+            session={session}
+            participants={participants}
+            challengesCount={challenges.length}
+            currentUserId={profile.id}
+            isHost={isHost}
+            onRefresh={async () => {
+              await loadBundle();
+            }}
+            onStartSession={() => handleStatusChange('start')}
+            onNotify={(msg) => showToast(msg)}
+          />
+        </div>
       ) : (
-        <section className="relative rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-5">
-          {isHost && (
-            <div className="absolute right-4 top-4 z-10">
-              <SessionTemplateBookmarkButton
-                session={session}
-                onTemplateChange={() => void loadBundle()}
-                onNotify={showToast}
-              />
-            </div>
-          )}
-
-          <div
-            className={`flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between ${
-              isHost ? 'pr-12' : ''
-            }`}
-          >
-            <div className="space-y-1.5 min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                    session.status === 'active'
-                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                      : session.status === 'paused'
-                        ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                        : 'bg-zinc-800 text-zinc-300 border border-zinc-700'
-                  }`}
-                >
-                  {session.status === 'active' && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  )}
-                  {session.status === 'active'
-                    ? 'LIVE'
-                    : session.status === 'paused'
-                      ? 'EN PAUSE'
-                      : 'TERMINÉE'}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-zinc-800/80 px-2.5 py-0.5 text-xs text-zinc-300">
-                  {session.mode === 'coop' ? <Users className="h-3 w-3" /> : <Swords className="h-3 w-3" />}
-                  {session.mode === 'coop'
-                    ? 'Coopératif'
-                    : session.mode === 'competitive_teams'
-                      ? 'Compétitif Équipes'
-                      : 'Compétitif Solo'}
-                </span>
-              </div>
-
-              <h1 className="font-display text-2xl font-bold text-zinc-100">{session.title}</h1>
-              {session.description && <p className="text-xs text-zinc-400">{session.description}</p>}
-            </div>
-
-            {/* Chrono + Host Controls */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div
-                className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${
-                  isTimeUp
-                    ? 'border-amber-500/60 bg-amber-950/30'
-                    : 'border-zinc-800 bg-zinc-950'
-                }`}
-              >
-                <Clock className={`h-5 w-5 ${isTimeUp ? 'text-amber-400 animate-pulse' : 'text-emerald-400'}`} />
-                <div>
-                  <p className="text-[10px] uppercase tracking-wider text-zinc-500">
-                    {isCompleted ? 'Durée finale' : isTimeUp ? 'Temps écoulé' : 'Temps restant'}
-                  </p>
-                  <p className="font-mono-num text-2xl sm:text-3xl font-bold tracking-tight text-zinc-100">
-                    {formatClock(isCompleted ? elapsed : remaining)}
-                  </p>
-                </div>
-              </div>
-
-              {isHost && !isCompleted && (
-                <div className="flex items-center gap-2">
-                  {session.status === 'active' && (
-                    <button
-                      type="button"
-                      onClick={() => void handleStatusChange('pause')}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 py-3 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer"
-                    >
-                      <Pause className="h-4 w-4" />
-                      Pause
-                    </button>
-                  )}
-                  {session.status === 'paused' && (
-                    <button
-                      type="button"
-                      onClick={() => void handleStatusChange('resume')}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-3 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
-                    >
-                      <Play className="h-4 w-4 fill-current" />
-                      Reprendre
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void handleStatusChange('complete')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-800 px-3.5 py-3 text-xs font-semibold text-zinc-200 hover:bg-zinc-700 cursor-pointer"
-                    title="Terminer la session"
-                  >
-                    <Flag className="h-4 w-4" />
-                    Finir
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Pace comparison: Progress vs Time */}
-          <div className="mt-5 grid gap-3 border-t border-zinc-800/80 pt-4 sm:grid-cols-2">
-            <div>
-              <div className="flex justify-between text-xs mb-1.5">
-                <span className="text-zinc-400">Avancement global des défis</span>
-                <span className="font-mono-num font-bold text-emerald-400">
-                  {standings.overallCompletionPct}% ({standings.completedChallengesCount}/
-                  {standings.totalChallengeInstances})
-                </span>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
-                <div
-                  className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                  style={{ width: `${standings.overallCompletionPct}%` }}
-                />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between text-xs mb-1.5">
-                <span className="text-zinc-400">Temps écoulé</span>
-                <span className="font-mono-num font-semibold text-zinc-300">{timePct}%</span>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-zinc-800">
-                <div
-                  className="h-full rounded-full bg-indigo-500 transition-all duration-500"
-                  style={{ width: `${timePct}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Rythme global & prochain créneau photo */}
-          {!isCompleted && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
+        <section className="space-y-3.5 border-b border-hairline pb-4">
+          {/* Ligne compacte : statut à gauche, utilitaires discrets à droite */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em]">
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                  globalPace.status === 'ahead' || globalPace.status === 'completed'
-                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
-                    : globalPace.status === 'behind'
-                      ? 'border-amber-500/35 bg-amber-500/15 text-amber-300'
-                      : 'border-indigo-500/35 bg-indigo-500/15 text-indigo-300'
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap ${
+                  session.status === 'active'
+                    ? 'text-ink-secondary'
+                    : session.status === 'paused'
+                      ? 'text-ink-muted'
+                      : 'text-sage'
                 }`}
               >
-                <TrendingUp className="h-3 w-3" />
-                {globalPace.label}
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    session.status === 'active'
+                      ? 'bg-sage'
+                      : session.status === 'paused'
+                        ? 'bg-ink-muted'
+                        : 'bg-sage'
+                  }`}
+                />
+                {session.status === 'active'
+                  ? 'En direct'
+                  : session.status === 'paused'
+                    ? 'En pause'
+                    : 'Terminée'}
               </span>
 
-              {photoCountdown && photoCountdown.currentSlotFilled && photoCountdown.nextSlot !== null && photoCountdown.secondsUntilNextSlot !== null && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-950/80 px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
-                  <Camera className="h-3 w-3 text-amber-300" />
-                  Prochaine photo H{photoCountdown.nextSlot} dans{' '}
-                  <strong className="font-mono-num text-zinc-100">
-                    {formatHumanDuration(Math.max(60, photoCountdown.secondsUntilNextSlot))}
-                  </strong>
-                </span>
-              )}
-            </div>
-          )}
+              <span className="hidden sm:inline text-ink-muted" aria-hidden="true">
+                ·
+              </span>
 
-          {/* Alert controls bar (Sons, Vibrations, Notifications PWA) */}
-          {!isCompleted && (
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-800/70 pt-3">
-              <span className="text-[11px] font-medium text-zinc-500">Alertes :</span>
-              <button
-                type="button"
-                onClick={() => updateAlertPrefs({ soundEnabled: !alertPrefs.soundEnabled })}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                  alertPrefs.soundEnabled
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                    : 'border-zinc-800 bg-zinc-950 text-zinc-500'
-                }`}
-              >
-                {alertPrefs.soundEnabled ? (
-                  <Volume2 className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-ink-muted">
+                {session.mode === 'coop' ? (
+                  <Users className="h-3 w-3" />
                 ) : (
-                  <VolumeX className="h-3.5 w-3.5" />
+                  <Swords className="h-3 w-3" />
                 )}
-                Sons {alertPrefs.soundEnabled ? 'actifs' : 'coupés'}
-              </button>
+                {session.mode === 'coop'
+                  ? 'Coopératif'
+                  : session.mode === 'competitive_teams'
+                    ? 'Équipes'
+                    : 'Solo'}
+              </span>
+            </div>
 
-              {isVibrationSupported() && (
+            {utilityControls}
+          </div>
+
+          {/* Tiroir d'alertes repliable */}
+          {alertsPanelOpen && !isCompleted && (
+            <div className="animate-home-enter flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-surface px-3.5 py-2.5">
+              <span className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                Alertes de session
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() =>
-                    updateAlertPrefs({ vibrationEnabled: !alertPrefs.vibrationEnabled })
-                  }
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                    alertPrefs.vibrationEnabled
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                      : 'border-zinc-800 bg-zinc-950 text-zinc-500'
+                  onClick={() => updateAlertPrefs({ soundEnabled: !alertPrefs.soundEnabled })}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                    alertPrefs.soundEnabled
+                      ? 'border-sage/45 bg-sage-soft text-sage'
+                      : 'border-hairline bg-canvas text-ink-muted hover:text-ink'
                   }`}
                 >
-                  <Smartphone className="h-3.5 w-3.5" />
-                  Vibrations
-                </button>
-              )}
-
-              {isNotificationSupported() && (
-                <button
-                  type="button"
-                  onClick={() => void handleToggleNotifications()}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
-                    alertPrefs.notificationsEnabled && notifPermission === 'granted'
-                      ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-300'
-                      : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  {alertPrefs.notificationsEnabled && notifPermission === 'granted' ? (
-                    <Bell className="h-3.5 w-3.5" />
+                  {alertPrefs.soundEnabled ? (
+                    <Volume2 className="h-3.5 w-3.5" />
                   ) : (
-                    <BellOff className="h-3.5 w-3.5" />
+                    <VolumeX className="h-3.5 w-3.5" />
                   )}
-                  Notifications PWA
+                  Sons {alertPrefs.soundEnabled ? 'actifs' : 'coupés'}
+                </button>
+
+                {isVibrationSupported() && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAlertPrefs({ vibrationEnabled: !alertPrefs.vibrationEnabled })
+                    }
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                      alertPrefs.vibrationEnabled
+                        ? 'border-sage/45 bg-sage-soft text-sage'
+                        : 'border-hairline bg-canvas text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    <Smartphone className="h-3.5 w-3.5" />
+                    Vibrations
+                  </button>
+                )}
+
+                {isNotificationSupported() && (
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleNotifications()}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                      alertPrefs.notificationsEnabled && notifPermission === 'granted'
+                        ? 'border-sage/45 bg-sage-soft text-sage'
+                        : 'border-hairline bg-canvas text-ink-secondary hover:text-ink'
+                    }`}
+                  >
+                    {alertPrefs.notificationsEnabled && notifPermission === 'granted' ? (
+                      <Bell className="h-3.5 w-3.5" />
+                    ) : (
+                      <BellOff className="h-3.5 w-3.5" />
+                    )}
+                    Notifications PWA
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Titre + Chrono de précision */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0 space-y-1">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
+                {session.title}
+              </h1>
+              {session.description && (
+                <p className="max-w-xl text-xs leading-relaxed text-ink-secondary">
+                  {session.description}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-end justify-between gap-3 sm:justify-end shrink-0">
+              <div className="sm:text-right">
+                <p className="font-mono-num text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+                  {isCompleted ? 'Durée finale' : isTimeUp ? 'Temps écoulé' : 'Temps restant'}
+                </p>
+                <p
+                  className={`mt-0.5 font-mono-num text-4xl sm:text-5xl font-bold tracking-tight leading-none ${
+                    isTimeUp ? 'text-copper' : 'text-ink'
+                  }`}
+                >
+                  {formatClock(isCompleted ? elapsed : remaining)}
+                </p>
+              </div>
+
+              {/* Visible uniquement quand la session est en pause pour reprendre en 1 tap */}
+              {isHost && session.status === 'paused' && (
+                <button
+                  type="button"
+                  onClick={() => void handleStatusChange('resume')}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-ink px-3.5 font-display text-xs font-bold text-canvas transition-colors hover:bg-white cursor-pointer"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Reprendre
                 </button>
               )}
             </div>
-          )}
+          </div>
+
+          {/* Jauge unifiée : Avancement global vs Repère de temps écoulé */}
+          <div className="space-y-2 pt-0.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="font-mono-num font-bold text-sage">
+                  {standings.overallCompletionPct}%
+                </span>
+                <span className="text-ink-secondary">
+                  ({standings.completedChallengesCount}/{standings.totalChallengeInstances} défis)
+                </span>
+                {!isCompleted && (
+                  <span
+                    className={`inline-flex items-center gap-1 font-medium ${
+                      globalPace.status === 'ahead' || globalPace.status === 'completed'
+                        ? 'text-sage'
+                        : globalPace.status === 'behind'
+                          ? 'text-copper'
+                          : 'text-ink-secondary'
+                    }`}
+                  >
+                    <TrendingUp className="h-3 w-3" />
+                    {globalPace.label}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3 font-mono-num text-[11px] text-ink-muted">
+                <span>Temps {timePct}%</span>
+                {!isCompleted &&
+                  photoCountdown &&
+                  photoCountdown.currentSlotFilled &&
+                  photoCountdown.nextSlot !== null &&
+                  photoCountdown.secondsUntilNextSlot !== null && (
+                    <span className="inline-flex items-center gap-1 text-ink-secondary">
+                      <Camera className="h-3 w-3 text-ink-muted" />
+                      H{photoCountdown.nextSlot} dans{' '}
+                      {formatHumanDuration(Math.max(60, photoCountdown.secondsUntilNextSlot))}
+                    </span>
+                  )}
+              </div>
+            </div>
+
+            <div className="relative h-2 w-full rounded-full bg-surface-elevated">
+              <div
+                className="h-full rounded-full bg-sage transition-all duration-500"
+                style={{ width: `${standings.overallCompletionPct}%` }}
+              />
+              {!isCompleted && (
+                <span
+                  title={`Repère temps écoulé : ${timePct}%`}
+                  aria-hidden="true"
+                  className="absolute -top-0.5 h-3 w-0.5 rounded-full bg-ink"
+                  style={{ left: `calc(${timePct}% - 1px)` }}
+                />
+              )}
+            </div>
+          </div>
         </section>
       )}
 
       {/* Alerte fin du compte à rebours global */}
       {isTimeUp && !countdownDismissed && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/50 bg-amber-500/15 px-4 py-3.5">
-          <div className="flex items-center gap-3 text-sm text-amber-100">
-            <Flag className="h-5 w-5 text-amber-300 shrink-0" />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-copper/45 bg-copper-soft px-4 py-3.5">
+          <div className="flex items-center gap-3 text-sm text-ink">
+            <Flag className="h-5 w-5 text-copper shrink-0" />
             <div>
-              <p className="font-semibold">Temps écoulé (00:00:00) !</p>
-              <p className="text-xs text-amber-200/80">
+              <p className="font-display font-bold">Temps écoulé (00:00:00)</p>
+              <p className="text-xs text-ink-secondary">
                 {isHost
                   ? 'Souhaites-tu clôturer la session et générer le bilan final ?'
                   : 'Le chrono est terminé. En attente de la clôture par l’hôte.'}
@@ -1044,7 +1168,7 @@ export function SessionPage() {
               <button
                 type="button"
                 onClick={() => void handleStatusChange('complete')}
-                className="rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-bold text-zinc-950 hover:bg-amber-300 cursor-pointer"
+                className="h-9 rounded-lg bg-ink px-3.5 font-display text-xs font-bold text-canvas hover:bg-white cursor-pointer"
               >
                 Clôturer la session
               </button>
@@ -1052,7 +1176,7 @@ export function SessionPage() {
             <button
               type="button"
               onClick={() => setCountdownDismissed(true)}
-              className="rounded-xl border border-amber-500/40 px-3 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/15 cursor-pointer"
+              className="h-9 rounded-lg border border-copper/35 px-3 text-xs font-semibold text-copper hover:bg-copper/10 cursor-pointer"
             >
               Plus tard
             </button>
@@ -1062,12 +1186,15 @@ export function SessionPage() {
 
       {/* Rappel photo horaire */}
       {missingPhotoReminder && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-3">
-          <div className="flex items-center gap-2.5 text-sm text-amber-200">
-            <BellRing className="h-4 w-4 text-amber-400 shrink-0 animate-bounce" />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-copper/35 bg-copper-soft px-4 py-3">
+          <div className="flex items-center gap-2.5 text-sm text-ink">
+            <BellRing className="h-4 w-4 text-copper shrink-0" />
             <span>
-              <strong>Rappel photo (H{missingPhotoReminder.slot})</strong> — Pensez à poster la photo de cette heure pour{' '}
-              <em>{missingPhotoReminder.challenge.title}</em> !
+              <strong className="font-semibold text-copper">
+                Photo H{missingPhotoReminder.slot}
+              </strong>{' '}
+              — Pensez à poster la photo de cette heure pour{' '}
+              <em className="not-italic font-medium">{missingPhotoReminder.challenge.title}</em>.
             </span>
           </div>
           <button
@@ -1079,54 +1206,67 @@ export function SessionPage() {
               setHideCompleted(false);
               setSearchQuery(missingPhotoReminder.challenge.title);
             }}
-            className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-zinc-950 hover:bg-amber-300 cursor-pointer"
+            className="h-9 rounded-lg bg-ink px-3.5 font-display text-xs font-bold text-canvas hover:bg-white cursor-pointer shrink-0"
           >
             Prendre la photo
           </button>
         </div>
       )}
 
-      {/* Navigation Tabs (masqués en salle d'attente pour éviter les onglets vides/doublons) */}
+      {/* Onglets soulignés (remplace la rangée de pilules) */}
       {!isWaiting ? (
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+        <div
+          role="tablist"
+          aria-label="Sections de la session"
+          className="flex items-center gap-6 overflow-x-auto no-scrollbar border-b border-hairline"
+        >
           {[
             { key: 'challenges' as TabKey, label: 'Défis', icon: CheckCircle2, count: challenges.length },
             { key: 'leaderboard' as TabKey, label: 'Équipe', icon: Trophy, count: participants.length },
             { key: 'feed' as TabKey, label: 'Fil Live', icon: Activity, count: activeLogs.length },
             { key: 'photos' as TabKey, label: 'Photos', icon: Camera, count: photoLogs.length },
             { key: 'recap' as TabKey, label: 'Stats', icon: BarChart3 },
-          ].map(({ key, label, icon: Icon, count }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setActiveTab(key)}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                activeTab === key
-                  ? 'bg-zinc-100 text-zinc-950'
-                  : 'border border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {label}
-              {typeof count === 'number' && (
-                <span
-                  className={`rounded-md px-1.5 py-0.5 font-mono-num text-[10px] ${
-                    activeTab === key ? 'bg-zinc-950/15 text-zinc-900' : 'bg-zinc-800 text-zinc-400'
-                  }`}
-                >
-                  {count}
-                </span>
-              )}
-            </button>
-          ))}
+          ].map(({ key, label, icon: Icon, count }) => {
+            const active = activeTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(key)}
+                className={`relative inline-flex items-center gap-1.5 pb-3 pt-1 px-0.5 font-display text-xs sm:text-sm font-bold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper/60 focus-visible:rounded-sm ${
+                  active ? 'text-ink' : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                <Icon className={`h-3.5 w-3.5 ${active ? 'text-copper' : 'text-ink-muted'}`} />
+                {label}
+                {typeof count === 'number' && (
+                  <span
+                    className={`font-mono-num text-[11px] font-medium ${
+                      active ? 'text-ink-secondary' : 'text-ink-muted'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-copper"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex items-center gap-2">
-            <h2 className="font-display text-base font-bold text-zinc-100">
+          <div className="flex items-center gap-2.5">
+            <h2 className="font-display text-base font-bold text-ink">
               Aperçu des défis ({challenges.length})
             </h2>
-            <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-300">
+            <span className="inline-flex items-center gap-1 font-mono-num text-[11px] font-medium text-steel">
               <Lock className="h-3 w-3" />
               Verrouillés avant le départ
             </span>
@@ -1136,27 +1276,27 @@ export function SessionPage() {
 
       {/* TAB 1: CHALLENGES (toujours visible en waiting pour préparer/éditer la liste) */}
       {(isWaiting || activeTab === 'challenges') && (
-        <div className="space-y-3">
-          {/* Barre sticky de recherche & filtres (reste immobile sous le pouce sur mobile) */}
-          <div className="sticky top-16 z-20 -mx-4 px-4 py-2.5 bg-zinc-950/92 backdrop-blur-md border-y border-zinc-800/70 space-y-2">
+        <div className="space-y-4">
+          {/* Barre sticky de recherche & filtres */}
+          <div className="sticky top-14 sm:top-16 z-20 -mx-4 px-4 py-2.5 bg-canvas/95 backdrop-blur-sm border-b border-hairline space-y-2.5">
             {/* Ligne 1 : Recherche + actions hôte */}
             <div className="flex items-center gap-2">
               <div className="relative flex-1 min-w-0">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   disabled={manageMode}
                   placeholder="Rechercher un défi..."
-                  className="h-9 w-full rounded-xl border border-zinc-800 bg-zinc-900/90 pl-8 pr-8 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none disabled:opacity-50"
+                  className="h-10 w-full rounded-lg border border-hairline bg-surface pl-9 pr-8 text-xs text-ink placeholder:text-ink-muted focus:border-ink/45 focus:outline-none disabled:opacity-50"
                 />
                 {searchQuery && !manageMode && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
                     aria-label="Effacer la recherche"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-muted hover:text-ink cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -1168,10 +1308,10 @@ export function SessionPage() {
                   <button
                     type="button"
                     onClick={() => setManageMode((v) => !v)}
-                    className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors cursor-pointer ${
                       manageMode
-                        ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-200'
-                        : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700'
+                        ? 'border-steel/50 bg-steel-soft text-steel'
+                        : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
                     }`}
                   >
                     <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -1183,7 +1323,7 @@ export function SessionPage() {
                       setEditingChallenge(null);
                       setChallengeModalOpen(true);
                     }}
-                    className="inline-flex h-9 items-center gap-1 rounded-xl bg-emerald-500 px-2.5 sm:px-3.5 text-xs font-bold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
+                    className="inline-flex h-10 items-center gap-1 rounded-lg bg-ink px-3 sm:px-3.5 font-display text-xs font-bold text-canvas hover:bg-white cursor-pointer"
                   >
                     <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
                     <span className="hidden sm:inline">Nouveau défi</span>
@@ -1193,7 +1333,7 @@ export function SessionPage() {
               )}
             </div>
 
-            {/* Ligne 2 : Rangée horizontale unique et stable de filtres (zéro reflow vertical) */}
+            {/* Ligne 2 : Filtres horizontaux tendus (zéro reflow vertical) */}
             {!manageMode && (
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 {visibleCategoryChips.map((cat) => {
@@ -1203,16 +1343,16 @@ export function SessionPage() {
                       key={cat.key}
                       type="button"
                       onClick={() => setFilterCategory(cat.key)}
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                      className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs whitespace-nowrap transition-colors cursor-pointer ${
                         active
-                          ? 'bg-zinc-100 text-zinc-950 font-semibold'
-                          : 'border border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
+                          ? 'bg-ink text-canvas font-semibold'
+                          : 'border border-hairline bg-surface text-ink-secondary hover:text-ink'
                       }`}
                     >
                       <span>{cat.label}</span>
                       <span
                         className={`font-mono-num text-[10px] ${
-                          active ? 'text-zinc-700' : 'text-zinc-500'
+                          active ? 'text-canvas/70' : 'text-ink-muted'
                         }`}
                       >
                         {cat.count}
@@ -1221,7 +1361,7 @@ export function SessionPage() {
                   );
                 })}
 
-                <span className="mx-0.5 h-4 w-px shrink-0 bg-zinc-800" aria-hidden="true" />
+                <span className="mx-0.5 h-4 w-px shrink-0 bg-hairline" aria-hidden="true" />
 
                 {(
                   [
@@ -1235,10 +1375,10 @@ export function SessionPage() {
                       key={scopeOpt.key}
                       type="button"
                       onClick={() => setFilterScope(active ? 'all' : scopeOpt.key)}
-                      className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                      className={`inline-flex h-8 shrink-0 items-center rounded-md px-2.5 text-xs whitespace-nowrap transition-colors cursor-pointer ${
                         active
-                          ? 'border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 font-semibold'
-                          : 'border border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
+                          ? 'border border-copper/50 bg-copper-soft text-copper font-semibold'
+                          : 'border border-hairline bg-surface text-ink-secondary hover:text-ink'
                       }`}
                     >
                       {scopeOpt.label}
@@ -1250,10 +1390,10 @@ export function SessionPage() {
                   <button
                     type="button"
                     onClick={() => setHideCompleted((v) => !v)}
-                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2.5 text-xs whitespace-nowrap transition-colors cursor-pointer ${
                       hideCompleted
-                        ? 'border border-emerald-500/50 bg-emerald-500/15 text-emerald-300 font-semibold'
-                        : 'border border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200'
+                        ? 'border border-copper/50 bg-copper-soft text-copper font-semibold'
+                        : 'border border-hairline bg-surface text-ink-secondary hover:text-ink'
                     }`}
                   >
                     <EyeOff className="h-3 w-3" />
@@ -1270,7 +1410,7 @@ export function SessionPage() {
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 hover:text-zinc-100 whitespace-nowrap cursor-pointer"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-hairline-strong bg-surface-elevated px-2.5 text-[11px] font-medium text-ink hover:bg-surface-hover whitespace-nowrap cursor-pointer"
                   >
                     <X className="h-3 w-3" />
                     Effacer
@@ -1281,32 +1421,32 @@ export function SessionPage() {
           </div>
 
           {manageMode && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3.5 py-2.5 text-xs text-indigo-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-steel/35 bg-steel-soft px-3.5 py-2.5 text-xs text-ink">
               <span>
                 Mode gestion actif : utilise les flèches pour réorganiser l’ordre, ou modifie / supprime un défi.
               </span>
               <button
                 type="button"
                 onClick={() => setManageMode(false)}
-                className="rounded-lg bg-indigo-500 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-400 cursor-pointer"
+                className="rounded-md bg-ink px-3 py-1 font-display text-[11px] font-bold text-canvas hover:bg-white cursor-pointer"
               >
                 Terminer
               </button>
             </div>
           )}
 
-          {/* Zone de liste à hauteur minimale stable (évite le saut de scroll mobile quand un filtre réduit la liste) */}
+          {/* Zone de liste à hauteur minimale stable */}
           <div className="min-h-[65dvh] space-y-3">
             {hasActiveFilters && !manageMode && filteredChallenges.length > 0 && (
-              <p className="text-[11px] text-zinc-500">
+              <p className="font-mono-num text-[11px] text-ink-muted">
                 {filteredChallenges.length} défi{filteredChallenges.length > 1 ? 's' : ''} affiché
                 {filteredChallenges.length > 1 ? 's' : ''} sur {challenges.length}
               </p>
             )}
 
             {filteredChallenges.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-8 text-center">
-                <p className="text-sm text-zinc-300">
+              <div className="rounded-xl border border-dashed border-hairline-strong bg-surface/60 p-8 text-center">
+                <p className="text-sm text-ink-secondary">
                   {challenges.length === 0
                     ? 'Aucun défi dans cette session pour le moment.'
                     : 'Aucun défi ne correspond aux filtres sélectionnés.'}
@@ -1315,16 +1455,16 @@ export function SessionPage() {
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="mt-3 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                    className="mt-3 rounded-lg border border-hairline-strong bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-hover cursor-pointer"
                   >
                     Réinitialiser les filtres
                   </button>
                 )}
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-5">
                 {activeFilteredChallenges.length > 0 && (
-                  <div className="grid gap-3.5 md:grid-cols-2">
+                  <div className="grid gap-3 md:grid-cols-2">
                     {activeFilteredChallenges.map((c, idx) => (
                       <ChallengeCard
                         key={c.id}
@@ -1354,16 +1494,15 @@ export function SessionPage() {
 
                 {completedFilteredChallenges.length > 0 && (
                   <div className={activeFilteredChallenges.length > 0 ? 'pt-2 space-y-3' : 'space-y-3'}>
-                    <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400/90">
+                    <div className="flex items-center gap-2 font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-sage">
                       <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                       <span>
-                        Défi{completedFilteredChallenges.length > 1 ? 's' : ''} terminé
-                        {completedFilteredChallenges.length > 1 ? 's' : ''} (
+                        Terminé{completedFilteredChallenges.length > 1 ? 's' : ''} (
                         {completedFilteredChallenges.length})
                       </span>
-                      <span className="h-px flex-1 bg-zinc-800/80" aria-hidden="true" />
+                      <span className="h-px flex-1 bg-hairline" aria-hidden="true" />
                     </div>
-                    <div className="grid gap-3.5 md:grid-cols-2">
+                    <div className="grid gap-3 md:grid-cols-2">
                       {completedFilteredChallenges.map((c) => (
                         <ChallengeCard
                           key={c.id}
@@ -1453,13 +1592,13 @@ export function SessionPage() {
 
       {/* Floating Undo Toast */}
       {toast && (
-        <div className="fixed bottom-20 md:bottom-6 left-1/2 z-40 -translate-x-1/2 flex items-center gap-3 rounded-2xl border border-zinc-700 bg-zinc-900/95 px-4 py-3 shadow-2xl backdrop-blur-md max-w-[calc(100vw-2rem)]">
-          <span className="text-xs font-medium text-zinc-100">{toast.text}</span>
+        <div className="fixed bottom-20 md:bottom-6 left-1/2 z-40 -translate-x-1/2 flex items-center gap-3 rounded-xl border border-hairline-strong bg-surface-elevated px-4 py-3 shadow-2xl max-w-[calc(100vw-2rem)]">
+          <span className="text-xs font-medium text-ink">{toast.text}</span>
           {toast.log && (
             <button
               type="button"
               onClick={() => void handleUndo(toast.log!)}
-              className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 px-2.5 py-1 text-xs font-semibold text-amber-300 hover:bg-zinc-700 cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 rounded-md bg-copper-soft border border-copper/35 px-2.5 py-1 text-xs font-semibold text-copper hover:bg-copper/20 cursor-pointer shrink-0"
             >
               <Undo2 className="h-3.5 w-3.5" />
               Annuler

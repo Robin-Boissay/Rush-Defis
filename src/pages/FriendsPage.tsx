@@ -144,63 +144,72 @@ export function FriendsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-zinc-100">Mes Amis</h1>
-          <p className="text-sm text-zinc-400">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1.5">
+          <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+            {loading
+              ? 'RÉSEAU'
+              : `RÉSEAU · ${accepted.length} AMI${accepted.length > 1 ? 'S' : ''}`}
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
+            Mes Amis
+          </h1>
+          <p className="text-sm text-ink-secondary">
             Ajoute tes amis, suis votre bilan en duo et lance une session en 1 clic.
           </p>
         </div>
 
         {/* Mon code ami + QR */}
-        <div className="flex items-center gap-2 self-start">
+        <div className="flex items-center gap-2 self-start sm:self-end">
           <button
             type="button"
             onClick={() => void copyMyCode()}
-            className="inline-flex items-center gap-2.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-sm hover:border-zinc-700 transition-colors cursor-pointer"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-hairline-strong bg-surface px-3.5 text-sm transition-colors hover:bg-surface-elevated cursor-pointer"
           >
-            <span className="text-xs text-zinc-400">Mon code :</span>
-            <span className="font-mono-num font-bold text-emerald-400">{profile.friend_code}</span>
+            <span className="text-xs text-ink-secondary">Mon code :</span>
+            <span className="font-mono-num font-bold text-ink">{profile.friend_code}</span>
             {copiedCode ? (
-              <Check className="h-4 w-4 text-emerald-400" />
+              <Check className="h-4 w-4 text-sage" />
             ) : (
-              <Copy className="h-4 w-4 text-zinc-500" />
+              <Copy className="h-4 w-4 text-ink-muted" />
             )}
           </button>
           <button
             type="button"
             onClick={() => setQrOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-200 hover:border-emerald-500/40 hover:text-emerald-300 cursor-pointer"
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-surface-elevated cursor-pointer"
             title="Afficher mon QR code ami"
             aria-label="Afficher mon QR code ami"
           >
-            <QrCode className="h-4 w-4 text-emerald-400" />
+            <QrCode className="h-4 w-4 text-copper" />
             <span className="hidden sm:inline">QR</span>
           </button>
         </div>
-      </div>
+      </header>
 
       {/* Formulaire ajout par code ami */}
       <form
         onSubmit={(e) => void handleAddFriend(e)}
-        className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 sm:p-5"
+        className="rounded-xl border border-hairline bg-surface p-4 sm:p-5"
       >
-        <label className="block text-sm font-medium text-zinc-200">Ajouter un ami par Code Ami</label>
+        <label className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+          Ajouter un ami par Code Ami
+        </label>
         <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
             <input
               type="text"
               value={codeInput}
               onChange={(e) => setCodeInput(e.target.value)}
               placeholder="Ex : CHLOE#5590"
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 py-2.5 pl-10 pr-4 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+              className="w-full rounded-lg border border-hairline bg-canvas py-2.5 pl-10 pr-4 font-mono-num text-sm text-ink placeholder:font-sans placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={submitting || !codeInput.trim()}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-ink px-5 py-2.5 font-display text-sm font-bold text-canvas transition-colors hover:bg-white disabled:opacity-40 cursor-pointer"
           >
             <UserPlus className="h-4 w-4" />
             Ajouter
@@ -210,7 +219,7 @@ export function FriendsPage() {
         {feedback && (
           <p
             className={`mt-2.5 text-xs ${
-              feedback.type === 'ok' ? 'text-emerald-400' : 'text-rose-400'
+              feedback.type === 'ok' ? 'text-sage' : 'text-coral'
             }`}
           >
             {feedback.text}
@@ -220,30 +229,30 @@ export function FriendsPage() {
 
       {/* Demandes reçues */}
       {incoming.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-amber-400">
+        <section className="space-y-2.5">
+          <h2 className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-steel">
             Demandes reçues ({incoming.length})
           </h2>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="divide-y divide-hairline overflow-hidden rounded-xl border border-steel/35 bg-surface">
             {incoming.map((f) => (
               <div
                 key={f.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-zinc-900/70 p-3.5"
+                className="flex items-center justify-between gap-3 px-4 py-3.5"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <Avatar name={f.friend?.display_name || 'Ami'} src={f.friend?.avatar_url} />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-zinc-100">
+                    <p className="truncate font-display text-sm font-bold text-ink">
                       {f.friend?.display_name || 'Joueur'}
                     </p>
-                    <p className="font-mono-num text-xs text-zinc-500">{f.friend?.friend_code}</p>
+                    <p className="font-mono-num text-xs text-ink-muted">{f.friend?.friend_code}</p>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => void handleRespond(f.id, true)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-ink px-3 py-1.5 font-display text-xs font-bold text-canvas transition-colors hover:bg-white cursor-pointer"
                   >
                     <Check className="h-3.5 w-3.5" />
                     Accepter
@@ -251,7 +260,7 @@ export function FriendsPage() {
                   <button
                     type="button"
                     onClick={() => void handleRespond(f.id, false)}
-                    className="rounded-lg border border-zinc-800 p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-rose-400 cursor-pointer"
+                    className="rounded-lg border border-hairline p-1.5 text-ink-secondary transition-colors hover:border-coral/35 hover:bg-coral-soft hover:text-coral cursor-pointer"
                     title="Refuser"
                     aria-label="Refuser la demande"
                   >
@@ -267,48 +276,48 @@ export function FriendsPage() {
       {/* Liste des amis confirmés */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+          <h2 className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
             Amis enregistrés ({accepted.length})
           </h2>
 
           {accepted.length >= 3 && (
             <div className="relative w-full sm:w-56">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
               <input
                 type="text"
                 value={friendSearch}
                 onChange={(e) => setFriendSearch(e.target.value)}
                 placeholder="Filtrer mes amis..."
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-1.5 pl-8 pr-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
+                className="w-full rounded-lg border border-hairline bg-surface py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
               />
             </div>
           )}
         </div>
 
         {loading ? (
-          <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/40 p-8 text-center text-sm text-zinc-500">
+          <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-sm text-ink-muted">
             Chargement...
           </div>
         ) : accepted.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 p-8 text-center">
-            <Users className="mx-auto h-8 w-8 text-zinc-600" />
-            <p className="mt-2 text-sm font-medium text-zinc-300">Aucun ami enregistré pour l’instant</p>
-            <p className="mt-1 text-xs text-zinc-500">
-              Partage ton code <span className="font-mono-num text-emerald-400">{profile.friend_code}</span> ou invite-les par lien de session.
+          <div className="rounded-xl border border-dashed border-hairline-strong bg-surface/50 p-8 text-center">
+            <Users className="mx-auto h-8 w-8 text-ink-muted" />
+            <p className="mt-2 text-sm font-medium text-ink">Aucun ami enregistré pour l’instant</p>
+            <p className="mt-1 text-xs text-ink-muted">
+              Partage ton code <span className="font-mono-num font-semibold text-ink">{profile.friend_code}</span> ou invite-les par lien de session.
             </p>
           </div>
         ) : filteredAccepted.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 p-8 text-center text-xs text-zinc-400">
+          <div className="rounded-xl border border-dashed border-hairline-strong bg-surface/50 p-8 text-center text-xs text-ink-secondary">
             Aucun ami ne correspond à « {friendSearch} ».
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="divide-y divide-hairline border-y border-hairline">
             {filteredAccepted.map((f) => {
               const duo = f.friend ? friendStatsMap.get(f.friend.id) : undefined;
               return (
                 <div
                   key={f.id}
-                  className="rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-4 space-y-3"
+                  className="-mx-2 rounded-lg px-2 py-4 transition-colors hover:bg-surface/60 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-3">
                     {f.friend ? (
@@ -319,39 +328,39 @@ export function FriendsPage() {
                         <Avatar name={f.friend.display_name} src={f.friend.avatar_url} />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <p className="truncate text-sm font-semibold text-zinc-100 group-hover:text-emerald-300 transition-colors">
+                            <p className="truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-white">
                               {f.friend.display_name}
                             </p>
-                            <UserCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                            <UserCheck className="h-3.5 w-3.5 text-sage shrink-0" />
                           </div>
-                          <p className="font-mono-num text-xs text-zinc-500">{f.friend.friend_code}</p>
+                          <p className="font-mono-num text-xs text-ink-muted">{f.friend.friend_code}</p>
                         </div>
                       </Link>
                     ) : (
                       <div className="flex items-center gap-3 min-w-0">
                         <Avatar name="Ami" src={null} />
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-zinc-100">Joueur</p>
+                          <p className="truncate font-display text-sm font-bold text-ink">Joueur</p>
                         </div>
                       </div>
                     )}
 
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       {f.friend && (
                         <button
                           type="button"
                           onClick={() => navigate(`/sessions/new?invite=${encodeURIComponent(f.friend!.id)}`)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-2.5 py-1.5 font-display text-xs font-bold text-ink transition-colors hover:bg-surface-elevated cursor-pointer"
                           title={`Créer une session avec ${f.friend.display_name}`}
                         >
-                          <Swords className="h-3.5 w-3.5" />
+                          <Swords className="h-3.5 w-3.5 text-copper" />
                           Défier
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => setFriendToRemove(f)}
-                        className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400 transition-colors cursor-pointer"
+                        className="rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-coral-soft hover:text-coral cursor-pointer"
                         title="Retirer des amis"
                         aria-label={`Retirer ${f.friend?.display_name || 'cet ami'}`}
                       >
@@ -360,37 +369,39 @@ export function FriendsPage() {
                     </div>
                   </div>
 
-                  {/* Mini bilan duo */}
-                  {duo ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/70 px-3 py-2 text-[11px]">
-                      <span className="inline-flex items-center gap-1 text-zinc-300">
-                        <Trophy className="h-3 w-3 text-amber-400" />
-                        <strong>{duo.sessionsTogether}</strong> session
-                        {duo.sessionsTogether > 1 ? 's' : ''} ensemble ·{' '}
-                        <strong className="font-mono-num text-emerald-400">
-                          {duo.avgCompletionTogether}%
-                        </strong>{' '}
-                        réussite
-                      </span>
-                      <span className="text-zinc-500">
-                        Dernière : {formatShortDate(duo.lastPlayedAt)}
-                      </span>
-                    </div>
-                  ) : (
-                    <p className="rounded-xl border border-zinc-800/60 bg-zinc-950/40 px-3 py-2 text-[11px] text-zinc-500">
-                      Aucune session jouée ensemble pour le moment.
-                    </p>
-                  )}
+                  {/* Mini bilan duo + accès profil */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pl-[52px] text-xs">
+                    {duo ? (
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-ink-secondary">
+                        <span className="inline-flex items-center gap-1">
+                          <Trophy className="h-3 w-3 text-copper" />
+                          <strong className="font-mono-num text-ink">{duo.sessionsTogether}</strong> session
+                          {duo.sessionsTogether > 1 ? 's' : ''} ensemble ·{' '}
+                          <strong className="font-mono-num text-sage">
+                            {duo.avgCompletionTogether}%
+                          </strong>{' '}
+                          réussite
+                        </span>
+                        <span className="font-mono-num text-[11px] text-ink-muted">
+                          · Dernière : {formatShortDate(duo.lastPlayedAt)}
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-ink-muted">
+                        Aucune session jouée ensemble pour le moment.
+                      </p>
+                    )}
 
-                  {f.friend && (
-                    <Link
-                      to={`/friends/${encodeURIComponent(f.friend.id)}`}
-                      className="flex items-center justify-between rounded-xl border border-zinc-800/80 bg-zinc-950/60 px-3 py-2 text-xs font-medium text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300 transition-colors"
-                    >
-                      <span>Voir le profil</span>
-                      <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />
-                    </Link>
-                  )}
+                    {f.friend && (
+                      <Link
+                        to={`/friends/${encodeURIComponent(f.friend.id)}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary transition-colors hover:text-ink"
+                      >
+                        <span>Voir le profil</span>
+                        <ChevronRight className="h-3.5 w-3.5 text-ink-muted" />
+                      </Link>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -400,29 +411,29 @@ export function FriendsPage() {
 
       {/* Demandes envoyées */}
       {outgoing.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+        <section className="space-y-2.5">
+          <h2 className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
             Demandes envoyées ({outgoing.length})
           </h2>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="divide-y divide-hairline border-y border-hairline">
             {outgoing.map((f) => (
               <div
                 key={f.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800/60 bg-zinc-900/40 p-3.5"
+                className="flex items-center justify-between gap-3 py-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <Avatar name={f.friend?.display_name || 'Ami'} src={f.friend?.avatar_url} size="sm" />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-zinc-300">
+                    <p className="truncate text-sm font-medium text-ink">
                       {f.friend?.display_name || 'Joueur'}
                     </p>
-                    <p className="text-xs text-zinc-500">En attente de réponse</p>
+                    <p className="text-xs text-steel">En attente de réponse</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleRespond(f.id, false)}
-                  className="text-xs text-zinc-500 hover:text-rose-400 cursor-pointer"
+                  className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:bg-coral-soft hover:text-coral cursor-pointer"
                 >
                   Annuler
                 </button>

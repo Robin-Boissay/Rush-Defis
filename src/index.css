@@ -2,24 +2,44 @@
 
 @theme {
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --font-display: 'Archivo', 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Nocturne Ardoise × Chrono Suisse — Tokens sémantiques centralisés */
+  --color-canvas: #141517;
+  --color-surface: #1b1d21;
+  --color-surface-elevated: #22252b;
+  --color-surface-hover: #292d34;
+
+  --color-hairline: #282b32;
+  --color-hairline-strong: #373b44;
+
+  --color-ink: #f3efe7;
+  --color-ink-secondary: #a19e97;
+  --color-ink-muted: #706e69;
+
+  --color-copper: #e09145;
+  --color-copper-soft: #2b231b;
+  --color-sage: #6bbf8e;
+  --color-sage-soft: #1b2822;
+  --color-coral: #e26d5c;
+  --color-coral-soft: #2b1e1d;
+  --color-steel: #88a4c7;
+  --color-steel-soft: #1d242e;
 }
 
 @layer base {
   html {
     color-scheme: dark;
-    background-color: #09090b;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
     font-family: var(--font-sans);
   }
 
   body {
     min-height: 100dvh;
-    background-color: #09090b;
-    background-image:
-      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(16, 185, 129, 0.08), transparent),
-      radial-gradient(ellipse 60% 40% at 100% 0%, rgba(99, 102, 241, 0.06), transparent);
-    background-attachment: fixed;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
   }
 
   /* Custom subtle scrollbars */
@@ -31,16 +51,17 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #27272a;
+    background: var(--color-hairline-strong);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #3f3f46;
+    background: var(--color-ink-muted);
   }
 }
 
 .font-display {
   font-family: var(--font-display);
+  letter-spacing: -0.02em;
 }
 
 .font-mono-num {
@@ -63,18 +84,18 @@
 @keyframes home-enter {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.985);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 @keyframes home-morph {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(0.98);
   }
   to {
     opacity: 1;
@@ -87,23 +108,23 @@
     transform: scale(1);
   }
   45% {
-    transform: scale(0.96);
+    transform: scale(0.97);
   }
   100% {
-    transform: scale(1.015);
+    transform: scale(1.01);
   }
 }
 
 .animate-home-enter {
-  animation: home-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: home-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-home-morph {
-  animation: home-morph 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: home-morph 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-home-cta-pop {
-  animation: home-cta-pop 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: home-cta-pop 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

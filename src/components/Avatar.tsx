@@ -1,12 +1,11 @@
 import { getInitials } from '../lib/format';
 
 const PALETTE = [
-  'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
-  'bg-indigo-500/20 text-indigo-300 border-indigo-500/30',
-  'bg-amber-500/20 text-amber-300 border-amber-500/30',
-  'bg-sky-500/20 text-sky-300 border-sky-500/30',
-  'bg-rose-500/20 text-rose-300 border-rose-500/30',
-  'bg-violet-500/20 text-violet-300 border-violet-500/30',
+  'bg-copper-soft text-copper border-copper/25',
+  'bg-sage-soft text-sage border-sage/25',
+  'bg-steel-soft text-steel border-steel/25',
+  'bg-coral-soft text-coral border-coral/25',
+  'bg-surface-elevated text-ink border-hairline-strong',
 ];
 
 function colorFor(seed: string): string {
@@ -38,13 +37,13 @@ export function Avatar({ name, src, size = 'md', className = '' }: AvatarProps) 
         src={src}
         alt={name}
         referrerPolicy="no-referrer"
-        className={`${SIZES[size]} rounded-full object-cover border border-zinc-700/80 shrink-0 ${className}`}
+        className={`${SIZES[size]} rounded-full object-cover border border-hairline-strong shrink-0 ${className}`}
       />
     );
   }
   return (
     <div
-      className={`${SIZES[size]} ${colorFor(name)} rounded-full border font-semibold flex items-center justify-center shrink-0 select-none ${className}`}
+      className={`${SIZES[size]} ${colorFor(name)} rounded-full border font-mono-num font-semibold flex items-center justify-center shrink-0 select-none ${className}`}
       aria-label={name}
     >
       {getInitials(name)}

@@ -73,28 +73,30 @@ export function JoinPage() {
   };
 
   return (
-    <div className="mx-auto max-w-md py-6 space-y-4">
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+    <div className="mx-auto max-w-md py-6 space-y-5">
+      <div className="rounded-xl border border-hairline bg-surface p-6">
+        <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-hairline-strong bg-surface-elevated text-ink">
           <Users className="h-5 w-5" />
         </div>
-        <h1 className="mt-4 font-display text-xl font-bold text-zinc-100">Rejoindre une session</h1>
-        <p className="mt-1 text-sm text-zinc-400">
-          Colle le code (ex : <span className="font-mono-num text-zinc-200">10H0</span>) ou le lien
+        <h1 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-ink">
+          Rejoindre une session
+        </h1>
+        <p className="mt-1 text-sm text-ink-secondary">
+          Colle le code (ex : <span className="font-mono-num text-ink">10H0</span>) ou le lien
           complet partagé par ton ami.
         </p>
 
         <form onSubmit={(e) => void handleJoin(e)} className="mt-5 space-y-4">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400">
+              <label className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                 Code ou lien d’invitation
               </label>
               {canPaste && (
                 <button
                   type="button"
                   onClick={() => void handlePaste()}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-copper hover:text-ink transition-colors cursor-pointer"
                 >
                   <ClipboardPaste className="h-3.5 w-3.5" />
                   Coller
@@ -109,17 +111,17 @@ export function JoinPage() {
                 setError(null);
               }}
               placeholder="Ex : 10H0 ou lien https://..."
-              className="mt-1.5 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-3 font-mono-num text-base tracking-wider text-zinc-100 placeholder:font-sans placeholder:tracking-normal placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-canvas px-4 py-3 font-mono-num text-base tracking-wider text-ink placeholder:font-sans placeholder:tracking-normal placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
             />
             {showDetectedHint && (
-              <p className="mt-1.5 text-xs text-emerald-400">
+              <p className="mt-1.5 text-xs text-sage">
                 Code détecté : <strong className="font-mono-num">{parsedCode}</strong>
               </p>
             )}
           </div>
 
           <div className="space-y-2">
-            <label className="block text-xs font-medium uppercase tracking-wider text-zinc-400">
+            <label className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
               Équipe (optionnel, si mode équipes)
             </label>
             <div className="flex flex-wrap gap-1.5">
@@ -130,10 +132,10 @@ export function JoinPage() {
                     key={team}
                     type="button"
                     onClick={() => setTeamName(selected ? '' : team)}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
                       selected
-                        ? 'border-indigo-500/60 bg-indigo-500/15 text-indigo-300'
-                        : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                        ? 'border-steel/45 bg-steel-soft text-steel'
+                        : 'border-hairline bg-canvas text-ink-secondary hover:border-hairline-strong hover:text-ink'
                     }`}
                   >
                     {team}
@@ -146,12 +148,15 @@ export function JoinPage() {
               value={teamName}
               onChange={(e) => setTeamName(e.target.value)}
               placeholder="Ou un nom d’équipe personnalisé..."
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500/60 focus:outline-none"
+              className="w-full rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none"
             />
           </div>
 
           {error && (
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300">
+            <div
+              role="alert"
+              className="rounded-lg border border-coral/35 bg-coral-soft px-3.5 py-2.5 text-xs text-coral"
+            >
               {error}
             </div>
           )}
@@ -159,7 +164,7 @@ export function JoinPage() {
           <button
             type="submit"
             disabled={busy || !parsedCode}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-ink px-4 py-3 font-display text-sm font-bold text-canvas transition-all hover:bg-white active:scale-[0.99] disabled:opacity-40 cursor-pointer"
           >
             {busy ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -172,9 +177,9 @@ export function JoinPage() {
       </div>
 
       {isDemoMode && (
-        <div className="rounded-2xl border border-zinc-800/80 bg-zinc-900/45 p-4 space-y-2.5">
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
-            <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+        <div className="rounded-xl border border-hairline bg-surface p-4 space-y-3">
+          <p className="flex items-center gap-1.5 font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+            <Sparkles className="h-3.5 w-3.5 text-copper" />
             Codes disponibles en Mode Démo
           </p>
           <div className="flex flex-wrap gap-2">
@@ -186,10 +191,10 @@ export function JoinPage() {
                   setInviteCode(item.code);
                   setError(null);
                 }}
-                className="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-left hover:border-emerald-500/40 cursor-pointer"
+                className="rounded-lg border border-hairline bg-canvas px-3 py-2 text-left transition-colors hover:border-hairline-strong hover:bg-surface-elevated cursor-pointer"
               >
-                <p className="font-mono-num text-xs font-bold text-emerald-400">{item.code}</p>
-                <p className="text-[10px] text-zinc-500">{item.label}</p>
+                <p className="font-mono-num text-xs font-bold text-ink">{item.code}</p>
+                <p className="text-[11px] text-ink-muted">{item.label}</p>
               </button>
             ))}
           </div>

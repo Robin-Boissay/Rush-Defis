@@ -65,7 +65,7 @@ export function SessionTemplateActions({
       <button
         type="button"
         onClick={handleRelaunch}
-        className={`inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 font-semibold text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer ${sizeClasses}`}
+        className={`inline-flex items-center gap-1.5 rounded-lg border border-sage/35 bg-sage-soft font-semibold text-sage hover:bg-sage/20 transition-colors cursor-pointer ${sizeClasses}`}
         title="Pré-remplir une nouvelle session avec ces défis et paramètres"
       >
         <RotateCcw className="h-3.5 w-3.5 shrink-0" />
@@ -78,10 +78,10 @@ export function SessionTemplateActions({
           disabled={saving}
           aria-pressed={isTemplate}
           onClick={(e) => void handleToggleTemplate(e)}
-          className={`inline-flex items-center gap-1.5 rounded-xl border font-semibold transition-colors cursor-pointer disabled:opacity-50 ${sizeClasses} ${
+          className={`inline-flex items-center gap-1.5 rounded-lg border font-semibold transition-colors cursor-pointer disabled:opacity-50 ${sizeClasses} ${
             isTemplate
-              ? 'border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
-              : 'border-zinc-800 bg-zinc-950/80 text-zinc-300 hover:border-amber-500/40 hover:text-amber-300'
+              ? 'border-copper/45 bg-copper-soft text-copper hover:bg-copper/20'
+              : 'border-hairline-strong bg-surface text-ink-secondary hover:border-copper/45 hover:text-copper'
           }`}
           title={
             isTemplate
@@ -186,14 +186,14 @@ export function SessionTemplateBookmarkButton({
             : 'Enregistrer comme modèle'
         }
         onClick={(e) => void handleToggleTemplate(e)}
-        className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-all cursor-pointer disabled:opacity-50 active:scale-95 ${
+        className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-all cursor-pointer disabled:opacity-50 active:scale-95 ${
           isTemplate
-            ? 'border-amber-500/45 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
-            : 'border-zinc-800 bg-zinc-950/80 text-zinc-400 hover:border-amber-500/40 hover:text-amber-300'
+            ? 'border-copper/45 bg-copper-soft text-copper hover:bg-copper-soft/80'
+            : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
         }`}
       >
         {isTemplate ? (
-          <BookmarkCheck className="h-4 w-4 fill-amber-400/25" />
+          <BookmarkCheck className="h-4 w-4 fill-copper/20" />
         ) : (
           <Bookmark className="h-4 w-4" />
         )}
@@ -205,11 +205,11 @@ export function SessionTemplateBookmarkButton({
           aria-live="polite"
           className={`pointer-events-none absolute right-0 top-full z-20 mt-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-semibold shadow-xl ${
             feedback === 'saved'
-              ? 'border-amber-500/50 bg-zinc-950 text-amber-300 ring-1 ring-amber-500/20'
-              : 'border-zinc-700 bg-zinc-950 text-zinc-200'
+              ? 'border-copper/40 bg-surface-elevated text-copper'
+              : 'border-hairline-strong bg-surface-elevated text-ink'
           }`}
         >
-          {feedback === 'saved' && <Check className="h-3 w-3 shrink-0 text-emerald-400" />}
+          {feedback === 'saved' && <Check className="h-3 w-3 shrink-0 text-sage" />}
           {feedback === 'saved' ? 'Modèle enregistré' : 'Modèle retiré'}
         </span>
       )}

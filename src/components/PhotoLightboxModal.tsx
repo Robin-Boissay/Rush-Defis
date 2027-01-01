@@ -114,21 +114,21 @@ export function PhotoLightboxModal({
       role="dialog"
       aria-modal="true"
       aria-label="Visionneuse photo souvenir"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3 sm:p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className="relative max-w-4xl w-full overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl"
+        className="relative max-w-4xl w-full overflow-hidden rounded-xl border border-hairline-strong bg-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 px-4 py-2.5 bg-zinc-950/90">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2.5 bg-surface">
           <div className="flex items-center gap-2">
-            <span className="rounded-lg bg-zinc-900 border border-zinc-800 px-2 py-0.5 font-mono-num text-xs font-semibold text-zinc-200">
+            <span className="rounded-md bg-canvas border border-hairline px-2 py-0.5 font-mono-num text-xs font-semibold text-ink">
               {currentIndex + 1} / {photos.length}
             </span>
             {activeLog.slot_index && (
-              <span className="rounded-lg bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 font-mono-num text-xs font-bold text-emerald-300">
+              <span className="rounded-md bg-sage-soft border border-sage/35 px-2 py-0.5 font-mono-num text-xs font-bold text-sage">
                 Heure {activeLog.slot_index}
               </span>
             )}
@@ -140,25 +140,25 @@ export function PhotoLightboxModal({
                 <button
                   type="button"
                   onClick={() => setPlaying((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     playing
-                      ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
-                      : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                      ? 'border-copper/45 bg-copper-soft text-copper'
+                      : 'border-sage/35 bg-sage-soft text-sage hover:bg-sage/20'
                   }`}
                 >
                   {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}
                   {playing ? 'Pause' : 'Timelapse'}
                 </button>
-                <div className="hidden sm:inline-flex items-center rounded-xl border border-zinc-800 bg-zinc-900 p-0.5">
+                <div className="hidden sm:inline-flex items-center rounded-lg border border-hairline bg-canvas p-0.5">
                   {SPEED_OPTIONS.map((opt) => (
                     <button
                       key={opt.ms}
                       type="button"
                       onClick={() => setSpeedMs(opt.ms)}
-                      className={`rounded-lg px-2 py-1 font-mono-num text-[11px] font-medium cursor-pointer ${
+                      className={`rounded-md px-2 py-1 font-mono-num text-[11px] font-medium transition-colors cursor-pointer ${
                         speedMs === opt.ms
-                          ? 'bg-zinc-800 text-zinc-100'
-                          : 'text-zinc-500 hover:text-zinc-300'
+                          ? 'bg-surface-elevated text-ink'
+                          : 'text-ink-muted hover:text-ink-secondary'
                       }`}
                     >
                       {opt.label}
@@ -172,7 +172,7 @@ export function PhotoLightboxModal({
               type="button"
               onClick={onClose}
               aria-label="Fermer la visionneuse"
-              className="rounded-xl p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer"
+              className="rounded-lg p-1.5 text-ink-secondary hover:bg-surface-elevated hover:text-ink transition-colors cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
@@ -180,7 +180,7 @@ export function PhotoLightboxModal({
         </div>
 
         {/* Main Image + Prev/Next */}
-        <div className="relative bg-black flex items-center justify-center">
+        <div className="relative bg-canvas flex items-center justify-center">
           <img
             src={activeLog.photo_url || activeLog.photo_path || ''}
             alt={activeLog.note || 'Photo souvenir'}
@@ -193,7 +193,7 @@ export function PhotoLightboxModal({
                 type="button"
                 onClick={goPrev}
                 aria-label="Photo précédente"
-                className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full border border-zinc-700/80 bg-zinc-950/75 p-2 text-zinc-100 hover:bg-zinc-900 backdrop-blur-sm cursor-pointer"
+                className="absolute left-3 top-1/2 -translate-y-1/2 rounded-lg border border-hairline-strong bg-surface/85 p-2 text-ink hover:bg-surface-elevated backdrop-blur-xs transition-colors cursor-pointer"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
@@ -201,7 +201,7 @@ export function PhotoLightboxModal({
                 type="button"
                 onClick={goNext}
                 aria-label="Photo suivante"
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full border border-zinc-700/80 bg-zinc-950/75 p-2 text-zinc-100 hover:bg-zinc-900 backdrop-blur-sm cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg border border-hairline-strong bg-surface/85 p-2 text-ink hover:bg-surface-elevated backdrop-blur-xs transition-colors cursor-pointer"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>
@@ -210,12 +210,12 @@ export function PhotoLightboxModal({
         </div>
 
         {/* Caption & Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-zinc-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-hairline">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-zinc-100">
+            <p className="text-sm font-semibold text-ink">
               {activeLog.note || `Photo H${activeLog.slot_index || ''}`}
             </p>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-ink-secondary">
               Postée par {getParticipantName(participants, activeLog.user_id)} ·{' '}
               {formatRelativeTime(activeLog.created_at)}
             </p>
@@ -224,7 +224,7 @@ export function PhotoLightboxModal({
             <a
               href={activeLog.photo_url || activeLog.photo_path || '#'}
               download={`rushdefis-h${activeLog.slot_index || 'photo'}.webp`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-800 px-3 py-2 text-xs font-semibold text-zinc-100 hover:bg-zinc-700"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface-elevated px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-hover transition-colors"
             >
               <Download className="h-3.5 w-3.5" />
               Télécharger
@@ -236,7 +236,7 @@ export function PhotoLightboxModal({
                   setPlaying(false);
                   setDeleteTarget(activeLog);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-coral/35 bg-coral-soft px-3 py-2 text-xs font-semibold text-coral hover:bg-coral/20 transition-colors cursor-pointer"
                 title="Supprimer cette photo"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -248,7 +248,7 @@ export function PhotoLightboxModal({
 
         {/* Filmstrip thumbnails */}
         {hasMultiple && (
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-t border-zinc-800/80 bg-zinc-950 px-4 py-2.5">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-t border-hairline bg-canvas px-4 py-2.5">
             {photos.map((photo) => {
               const selected = photo.id === activeLog.id;
               return (
@@ -259,10 +259,10 @@ export function PhotoLightboxModal({
                     setPlaying(false);
                     onSelectPhoto(photo);
                   }}
-                  className={`relative h-12 w-16 shrink-0 overflow-hidden rounded-lg border-2 transition-all cursor-pointer ${
+                  className={`relative h-12 w-16 shrink-0 overflow-hidden rounded-md border-2 transition-all cursor-pointer ${
                     selected
-                      ? 'border-emerald-400 scale-105'
-                      : 'border-zinc-800 opacity-60 hover:opacity-100'
+                      ? 'border-sage scale-105'
+                      : 'border-hairline opacity-60 hover:opacity-100'
                   }`}
                 >
                   <img
@@ -271,7 +271,7 @@ export function PhotoLightboxModal({
                     className="h-full w-full object-cover"
                   />
                   {photo.slot_index && (
-                    <span className="absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 font-mono-num text-[9px] font-bold text-emerald-300">
+                    <span className="absolute bottom-0.5 right-0.5 rounded bg-canvas/85 px-1 font-mono-num text-[9px] font-bold text-sage">
                       H{photo.slot_index}
                     </span>
                   )}

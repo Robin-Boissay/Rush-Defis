@@ -15,8 +15,8 @@ export default defineConfig({
         short_name: 'RushDéfis',
         description:
           'Lancez des marathons de défis sport & gaming chronométrés entre amis avec suivi en temps réel, photos et statistiques.',
-        theme_color: '#09090b',
-        background_color: '#09090b',
+        theme_color: '#141517',
+        background_color: '#141517',
         display: 'standalone',
         orientation: 'portrait-primary',
         start_url: '/',
