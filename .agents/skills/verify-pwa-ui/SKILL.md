@@ -8,7 +8,7 @@ description: >-
 
 # Vérification UI & PWA (RushDéfis)
 
-RushDéfis est une PWA mobile-first en français (thème sombre `zinc-950`) qui fonctionne sans configuration Supabase grâce au Mode Démo local.
+RushDéfis est une PWA mobile-first en français (design system Nocturne Ardoise `#141517` × Chrono Suisse) qui fonctionne sans configuration Supabase grâce au Mode Démo local.
 
 ## Procédure
 
