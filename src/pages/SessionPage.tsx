@@ -938,9 +938,9 @@ export function SessionPage() {
         <section className="space-y-3.5 border-b border-hairline pb-4">
           {/* Ligne compacte : statut à gauche, utilitaires discrets à droite */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em]">
               <span
-                className={`inline-flex items-center gap-1.5 ${
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap ${
                   session.status === 'active'
                     ? 'text-ink-secondary'
                     : session.status === 'paused'
@@ -964,9 +964,11 @@ export function SessionPage() {
                     : 'Terminée'}
               </span>
 
-              <span className="text-ink-muted">·</span>
+              <span className="hidden sm:inline text-ink-muted" aria-hidden="true">
+                ·
+              </span>
 
-              <span className="inline-flex items-center gap-1 text-ink-muted">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-ink-muted">
                 {session.mode === 'coop' ? (
                   <Users className="h-3 w-3" />
                 ) : (
