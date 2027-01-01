@@ -354,25 +354,26 @@ export function ChallengeCard({
   );
 
   return (
-    <div
-      className={`rounded-2xl border p-4 transition-all ${
+    <article
+      className={`rounded-xl border p-4 transition-colors ${
         isDone
-          ? 'border-emerald-500/40 bg-emerald-950/15'
+          ? 'border-sage/30 bg-sage-soft/45'
           : swRunning
-            ? 'border-emerald-500/45 bg-zinc-900/80 shadow-lg shadow-emerald-950/30'
-            : 'border-zinc-800/90 bg-zinc-900/65 hover:border-zinc-700/90'
+            ? 'border-copper/60 bg-surface'
+            : 'border-hairline bg-surface hover:border-hairline-strong'
       }`}
     >
-      {/* Manage mode bar for host */}
+      {/* Barre de gestion hôte */}
       {manageMode && (
-        <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1.5">
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-steel/30 bg-steel-soft px-2.5 py-1.5">
           <div className="flex items-center gap-1">
             <button
               type="button"
               disabled={!canMoveUp}
               onClick={() => onMoveUp?.(challenge)}
               title="Monter"
-              className="rounded-lg p-1 text-zinc-300 hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
+              aria-label={`Monter ${challenge.title}`}
+              className="rounded-md p-1.5 text-ink hover:bg-surface-elevated disabled:opacity-30 cursor-pointer"
             >
               <ArrowUp className="h-3.5 w-3.5" />
             </button>
@@ -381,18 +382,21 @@ export function ChallengeCard({
               disabled={!canMoveDown}
               onClick={() => onMoveDown?.(challenge)}
               title="Descendre"
-              className="rounded-lg p-1 text-zinc-300 hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
+              aria-label={`Descendre ${challenge.title}`}
+              className="rounded-md p-1.5 text-ink hover:bg-surface-elevated disabled:opacity-30 cursor-pointer"
             >
               <ArrowDown className="h-3.5 w-3.5" />
             </button>
-            <span className="ml-1 text-[11px] font-medium text-indigo-200">Ordre</span>
+            <span className="ml-1 font-mono-num text-[10px] font-semibold uppercase tracking-wider text-steel">
+              Ordre
+            </span>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => onEdit?.(challenge)}
-              className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-semibold text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-300 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-md border border-hairline-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-surface-elevated cursor-pointer"
             >
               <Pencil className="h-3 w-3" />
               Modifier
@@ -400,7 +404,7 @@ export function ChallengeCard({
             <button
               type="button"
               onClick={() => onDelete?.(challenge)}
-              className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-md border border-coral/35 bg-coral-soft px-2.5 py-1 text-[11px] font-semibold text-coral hover:bg-coral/20 cursor-pointer"
             >
               <Trash2 className="h-3 w-3" />
               Supprimer
@@ -409,159 +413,153 @@ export function ChallengeCard({
         </div>
       )}
 
-      {/* Header */}
+      {/* En-tête épuré sans boîte d'icône ni empilement de pilules */}
       <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <div
-            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
-              isDone
-                ? 'border-emerald-500/40 bg-emerald-500/20 text-emerald-300'
-                : 'border-zinc-800 bg-zinc-950 text-zinc-400'
-            }`}
-          >
-            {isDone ? <Check className="h-4 w-4 stroke-[2.5]" /> : <CatIcon className="h-4 w-4" />}
-          </div>
-
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-                  challenge.scope === 'collective'
-                    ? 'bg-indigo-500/15 text-indigo-300'
-                    : isPooledPerPerson
-                      ? 'bg-emerald-500/15 text-emerald-300'
-                      : 'bg-zinc-800 text-zinc-300'
-                }`}
-              >
-                {challenge.scope === 'collective' ? (
-                  <>
-                    <Users className="h-2.5 w-2.5" /> Collectif
-                  </>
-                ) : isPooledPerPerson ? (
-                  <>
-                    <Users className="h-2.5 w-2.5" /> Par pers. (×{Math.max(1, scopedParticipants.length)})
-                  </>
-                ) : (
-                  <>
-                    <User className="h-2.5 w-2.5" /> Perso
-                  </>
-                )}
-              </span>
-              {session.mode !== 'coop' && (
-                <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-mono-num font-semibold text-amber-300">
-                  {challenge.points} pts
-                </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-num text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
+            <span className="inline-flex items-center gap-1 text-ink-secondary">
+              {isDone ? (
+                <Check className="h-3 w-3 text-sage stroke-[2.75]" />
+              ) : (
+                <CatIcon className="h-3 w-3 text-ink-muted" />
               )}
-            </div>
-            <h3 className="mt-1 font-display text-base font-bold text-zinc-100 leading-snug">
-              {challenge.title}
-            </h3>
-            {isPooledPerPerson && challenge.type !== 'boolean' && (
-              <p className="text-[11px] text-zinc-500">
-                Base {formatChallengeValue(challenge.type, challenge.target_value, challenge.unit)}/pers. · Total à partager
-              </p>
+              {challenge.scope === 'collective' ? (
+                <>
+                  <Users className="h-2.5 w-2.5" /> Collectif
+                </>
+              ) : isPooledPerPerson ? (
+                <>
+                  <Users className="h-2.5 w-2.5" /> Par pers. ×{Math.max(1, scopedParticipants.length)}
+                </>
+              ) : (
+                <>
+                  <User className="h-2.5 w-2.5" /> Perso
+                </>
+              )}
+            </span>
+
+            {session.mode !== 'coop' && (
+              <span className="text-copper">· {challenge.points} pts</span>
             )}
           </div>
+
+          <h3 className="mt-1 font-display text-base font-bold leading-snug text-ink">
+            {challenge.title}
+          </h3>
+
+          {isPooledPerPerson && challenge.type !== 'boolean' && (
+            <p className="mt-0.5 text-[11px] text-ink-muted">
+              Base {formatChallengeValue(challenge.type, challenge.target_value, challenge.unit)}/pers. · Total partagé
+            </p>
+          )}
         </div>
 
-        {/* Right progress indicator */}
-        <div className="text-right shrink-0">
-          <p className="font-mono-num text-sm font-bold text-zinc-100">
+        {/* Compteur chiffré aligné à droite */}
+        <div className="shrink-0 text-right">
+          <p className="font-mono-num text-sm font-bold text-ink">
             {formatChallengeValue(challenge.type, currentVal, '')}
             {challenge.type !== 'boolean' && (
-              <span className="text-zinc-500 font-normal">
+              <span className="font-normal text-ink-muted">
                 {' '}
                 / {formatChallengeValue(challenge.type, effectiveTarget, challenge.unit)}
               </span>
             )}
           </p>
-          <p className={`font-mono-num text-xs font-semibold ${isDone ? 'text-emerald-400' : 'text-zinc-500'}`}>
+          <p
+            className={`font-mono-num text-xs font-semibold ${
+              isDone ? 'text-sage' : 'text-ink-secondary'
+            }`}
+          >
             {pct}%
           </p>
         </div>
       </div>
 
-      {/* Progress bar */}
+      {/* Barre de progression fine */}
       {challenge.type !== 'boolean' && (
-        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-zinc-800/90">
+        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated">
           <div
-            className={`h-full rounded-full transition-all duration-300 ${
-              isDone ? 'bg-emerald-400' : 'bg-emerald-500'
-            }`}
+            className="h-full rounded-full bg-sage transition-all duration-300"
             style={{ width: `${pct}%` }}
           />
         </div>
       )}
 
-      {/* Target pace hint */}
-      {targetPace && (
-        <div
-          className={`mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] ${
-            targetPace.status === 'paused'
-              ? 'text-amber-300/90'
-              : targetPace.status === 'waiting'
-                ? 'text-indigo-300/90'
-                : targetPace.isUnderOneHour
-                  ? 'text-amber-200/90'
-                  : 'text-zinc-400'
-          }`}
-        >
-          <span className="inline-flex items-center gap-1.5">
-            {targetPace.status === 'paused' ? (
-              <Pause className="h-3 w-3 shrink-0 text-amber-400" />
-            ) : targetPace.status === 'waiting' ? (
-              <Clock className="h-3 w-3 shrink-0 text-indigo-400" />
-            ) : (
-              <TrendingUp
-                className={`h-3 w-3 shrink-0 ${
-                  targetPace.isUnderOneHour ? 'text-amber-400' : 'text-emerald-400/80'
-                }`}
-              />
-            )}
-            <span>{targetPace.label}</span>
-          </span>
-          {targetPace.perPersonLabel && (
-            <span className="rounded-md border border-zinc-800 bg-zinc-950/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
-              {targetPace.perPersonLabel}
-            </span>
+      {/* Rythme cible & répartition inline (zéro boîte superflue) */}
+      {(targetPace ||
+        (challenge.type !== 'boolean' &&
+          session.mode !== 'competitive_solo' &&
+          (myPersonalVal > 0 || contributions.some((c) => c.value > 0)))) && (
+        <div className="mt-2.5 space-y-1.5 text-xs">
+          {targetPace && (
+            <div
+              className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] ${
+                targetPace.status === 'paused'
+                  ? 'text-copper'
+                  : targetPace.status === 'waiting'
+                    ? 'text-steel'
+                    : targetPace.isUnderOneHour
+                      ? 'text-copper'
+                      : 'text-ink-secondary'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                {targetPace.status === 'paused' ? (
+                  <Pause className="h-3 w-3 shrink-0" />
+                ) : targetPace.status === 'waiting' ? (
+                  <Clock className="h-3 w-3 shrink-0" />
+                ) : (
+                  <TrendingUp
+                    className={`h-3 w-3 shrink-0 ${
+                      targetPace.isUnderOneHour ? 'text-copper' : 'text-sage'
+                    }`}
+                  />
+                )}
+                <span>{targetPace.label}</span>
+              </span>
+              {targetPace.perPersonLabel && (
+                <span className="font-mono-num text-[11px] text-ink-muted">
+                  · {targetPace.perPersonLabel}
+                </span>
+              )}
+            </div>
           )}
+
+          {challenge.type !== 'boolean' &&
+            session.mode !== 'competitive_solo' &&
+            (myPersonalVal > 0 || contributions.some((c) => c.value > 0)) && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-muted">
+                {contributions.map((c) => (
+                  <span
+                    key={c.userId}
+                    className={`inline-flex items-baseline gap-1 ${
+                      c.userId === currentUserId ? 'text-ink font-semibold' : ''
+                    }`}
+                  >
+                    <span>{c.name}</span>
+                    <span className="font-mono-num font-bold">
+                      {formatChallengeValue(challenge.type, c.value, '')}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
         </div>
       )}
 
-      {/* Répartition par joueur (visible dès qu'on partage l'objectif en groupe/équipe) */}
-      {challenge.type !== 'boolean' &&
-        session.mode !== 'competitive_solo' &&
-        (myPersonalVal > 0 || contributions.some((c) => c.value > 0)) && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            {contributions.map((c) => (
-              <span
-                key={c.userId}
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-mono-num ${
-                  c.userId === currentUserId
-                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
-                    : 'bg-zinc-950 text-zinc-400 border border-zinc-800'
-                }`}
-              >
-                <span className="font-sans font-medium">{c.name}</span>
-                <span className="font-bold">{formatChallengeValue(challenge.type, c.value, '')}</span>
-              </span>
-            ))}
-          </div>
-        )}
-
-      {/* Controls by Type */}
+      {/* Contrôles tactiles par type (zones >= 44px pour les actions principales) */}
       {!disabled && !manageMode && (
-        <div className="mt-3.5 pt-3 border-t border-zinc-800/70">
+        <div className="mt-3.5 border-t border-hairline pt-3">
           {/* 1. BOOLEAN */}
           {challenge.type === 'boolean' && (
             <button
               type="button"
               disabled={busy}
               onClick={() => void handleBooleanToggle()}
-              className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all cursor-pointer ${
+              className={`flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 font-display text-sm font-bold transition-all active:scale-[0.985] cursor-pointer ${
                 isDone
-                  ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
-                  : 'bg-zinc-100 text-zinc-950 hover:bg-white'
+                  ? 'border border-sage/35 bg-sage-soft text-sage hover:bg-sage/20'
+                  : 'bg-ink text-canvas hover:bg-white'
               }`}
             >
               {busy ? (
@@ -569,7 +567,7 @@ export function ChallengeCard({
               ) : (
                 <Check className="h-4 w-4 stroke-[2.5]" />
               )}
-              {isDone ? 'Défi validé ! (cliquer pour annuler)' : 'Marquer comme réussi'}
+              {isDone ? 'Défi validé (cliquer pour annuler)' : 'Marquer comme réussi'}
             </button>
           )}
 
@@ -590,21 +588,21 @@ export function ChallengeCard({
                       setShowCounterNote(false);
                       void triggerLog(step, noteToSend);
                     }}
-                    className="flex-1 min-w-[54px] rounded-xl border border-zinc-700/80 bg-zinc-950 px-3 py-2 font-mono-num text-sm font-bold text-emerald-400 hover:border-emerald-500/50 hover:bg-emerald-500/10 active:scale-95 transition-all cursor-pointer"
+                    className="flex-1 min-w-[56px] h-11 rounded-lg border border-hairline-strong bg-surface-elevated px-3 font-mono-num text-sm font-bold text-ink hover:border-ink/40 hover:bg-surface-hover active:scale-[0.97] transition-all cursor-pointer"
                   >
                     +{step}
                   </button>
                 ))}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <input
                   type="number"
                   min={1}
                   value={customVal}
                   onChange={(e) => setCustomVal(e.target.value)}
                   placeholder="Autre quantité..."
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono-num text-xs text-zinc-100 placeholder:font-sans placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-hairline bg-canvas px-3 font-mono-num text-xs text-ink placeholder:font-sans placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
                 />
                 <button
                   type="button"
@@ -612,10 +610,10 @@ export function ChallengeCard({
                   title="Ajouter une note à cette entrée"
                   aria-label="Ajouter une note"
                   aria-pressed={showCounterNote}
-                  className={`rounded-xl border p-1.5 transition-colors cursor-pointer shrink-0 ${
+                  className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
                     showCounterNote || counterNote.trim()
-                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                      : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'
+                      ? 'border-copper/50 bg-copper-soft text-copper'
+                      : 'border-hairline bg-canvas text-ink-secondary hover:text-ink'
                   }`}
                 >
                   <MessageSquarePlus className="h-4 w-4" />
@@ -633,7 +631,7 @@ export function ChallengeCard({
                       void triggerLog(v, noteToSend);
                     }
                   }}
-                  className="inline-flex items-center gap-1 rounded-xl bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 cursor-pointer shrink-0"
+                  className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-surface-elevated px-3 text-xs font-semibold text-ink hover:bg-surface-hover disabled:opacity-35 cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Ajouter
@@ -644,7 +642,7 @@ export function ChallengeCard({
                     disabled={busy}
                     onClick={() => void onUndo(myLastLog)}
                     title={`Annuler +${myLastLog.delta_value}`}
-                    className="inline-flex items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-400 hover:border-rose-500/40 hover:text-rose-300 cursor-pointer shrink-0"
+                    className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-hairline bg-canvas px-2.5 font-mono-num text-xs text-ink-secondary hover:border-coral/40 hover:text-coral cursor-pointer"
                   >
                     <Undo2 className="h-3.5 w-3.5" />
                     -{myLastLog.delta_value}
@@ -659,7 +657,7 @@ export function ChallengeCard({
                   onChange={(e) => setCounterNote(e.target.value)}
                   maxLength={120}
                   placeholder="Note rapide (ex : Série de 50 non-stop !)"
-                  className="w-full rounded-xl border border-emerald-500/35 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-copper/40 bg-canvas px-3 text-xs text-ink placeholder:text-ink-muted focus:border-copper focus:outline-none"
                 />
               )}
             </div>
@@ -669,30 +667,34 @@ export function ChallengeCard({
           {challenge.type === 'timer' && (
             <div className="space-y-2.5">
               <div
-                className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 transition-colors ${
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 transition-colors ${
                   beepFlash
-                    ? 'border-amber-400/70 bg-amber-500/15'
+                    ? 'border-copper bg-copper-soft'
                     : swRunning
-                      ? 'border-emerald-500/40 bg-zinc-950'
-                      : 'border-zinc-800 bg-zinc-950'
+                      ? 'border-copper/50 bg-canvas'
+                      : 'border-hairline bg-canvas'
                 }`}
               >
                 <div className="flex items-center gap-2.5">
                   <span
                     className={`h-2 w-2 rounded-full ${
-                      swRunning ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-600'
+                      swRunning ? 'bg-copper' : 'bg-ink-muted'
                     }`}
                   />
-                  <span className="font-mono-num text-2xl font-bold text-zinc-100">
+                  <span
+                    className={`font-mono-num text-2xl font-bold tracking-tight ${
+                      swRunning ? 'text-copper' : 'text-ink'
+                    }`}
+                  >
                     {formatMinutesSeconds(swSeconds)}
                   </span>
                   {swRunning && wakeLock.active && (
                     <span
-                      className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"
+                      className="inline-flex items-center gap-1 rounded bg-copper-soft px-1.5 py-0.5 text-[10px] font-medium text-copper"
                       title="L’écran reste allumé pendant l’effort"
                     >
                       <Sun className="h-2.5 w-2.5" />
-                      Écran actif
+                      Actif
                     </span>
                   )}
                 </div>
@@ -701,13 +703,17 @@ export function ChallengeCard({
                   <button
                     type="button"
                     onClick={handleStopwatchToggle}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 font-display text-xs font-bold transition-colors cursor-pointer ${
                       swRunning
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                        : 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400'
+                        ? 'border border-copper/45 bg-copper-soft text-copper hover:bg-copper/20'
+                        : 'bg-ink text-canvas hover:bg-white'
                     }`}
                   >
-                    {swRunning ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}
+                    {swRunning ? (
+                      <Pause className="h-3.5 w-3.5" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                    )}
                     {swRunning ? 'Pause' : swSeconds > 0 ? 'Reprendre' : 'Chrono'}
                   </button>
 
@@ -717,7 +723,7 @@ export function ChallengeCard({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleStopwatchSave()}
-                        className="inline-flex items-center gap-1 rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 cursor-pointer"
+                        className="inline-flex h-9 items-center gap-1 rounded-lg bg-sage px-3 font-display text-xs font-bold text-canvas hover:opacity-90 cursor-pointer"
                       >
                         <Square className="h-3 w-3 fill-current" />
                         Valider
@@ -725,8 +731,9 @@ export function ChallengeCard({
                       <button
                         type="button"
                         onClick={handleStopwatchReset}
-                        className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200 cursor-pointer"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-elevated hover:text-ink cursor-pointer"
                         title="Remettre à zéro"
+                        aria-label="Remettre à zéro"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                       </button>
@@ -735,7 +742,7 @@ export function ChallengeCard({
                   <button
                     type="button"
                     onClick={() => setFocusOpen(true)}
-                    className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-400 hover:border-emerald-500/40 hover:text-emerald-300 cursor-pointer"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink cursor-pointer"
                     title="Ouvrir en plein écran (Mode Focus)"
                     aria-label={`Ouvrir le chrono plein écran pour ${challenge.title}`}
                   >
@@ -763,12 +770,12 @@ export function ChallengeCard({
                 onClose={() => setFocusOpen(false)}
               />
 
-              {/* Interval beep selector */}
+              {/* Intervalle bip + ajouts rapides */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div className="flex items-center gap-1 text-zinc-400">
-                  <Bell className="h-3 w-3 text-zinc-500" />
-                  <span>Bip chrono :</span>
-                  <div className="inline-flex items-center gap-1 ml-1">
+                <div className="flex items-center gap-1.5 text-ink-secondary">
+                  <Bell className="h-3 w-3 text-ink-muted" />
+                  <span>Bip :</span>
+                  <div className="inline-flex items-center gap-1">
                     {STOPWATCH_BEEP_OPTIONS.map((opt) => (
                       <button
                         key={opt.value}
@@ -776,8 +783,8 @@ export function ChallengeCard({
                         onClick={() => handleBeepIntervalChange(opt.value)}
                         className={`rounded-md px-2 py-0.5 font-mono-num text-[11px] font-medium border transition-colors cursor-pointer ${
                           swState.intervalBeepSeconds === opt.value
-                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                            : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300'
+                            ? 'border-copper/45 bg-copper-soft text-copper'
+                            : 'border-hairline bg-canvas text-ink-muted hover:text-ink'
                         }`}
                       >
                         {opt.label}
@@ -795,7 +802,7 @@ export function ChallengeCard({
                       type="button"
                       disabled={busy}
                       onClick={() => void triggerLog(sec)}
-                      className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 font-mono-num text-xs text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300 cursor-pointer"
+                      className="h-8 rounded-md border border-hairline bg-canvas px-2.5 font-mono-num text-xs font-semibold text-ink-secondary hover:border-hairline-strong hover:text-ink cursor-pointer"
                     >
                       +{sec < 60 ? `${sec}s` : `${sec / 60}m`}
                     </button>
@@ -806,7 +813,7 @@ export function ChallengeCard({
                     type="button"
                     disabled={busy}
                     onClick={() => void onUndo(myLastLog)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-400 hover:border-rose-500/40 hover:text-rose-300 cursor-pointer"
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-hairline bg-canvas px-2.5 text-xs text-ink-secondary hover:border-coral/40 hover:text-coral cursor-pointer"
                   >
                     <Undo2 className="h-3 w-3" />
                     Annuler ({formatMinutesSeconds(myLastLog.delta_value)})
@@ -830,13 +837,13 @@ export function ChallengeCard({
                       key={slot}
                       type="button"
                       onClick={() => setSelectedSlotOverride(slot)}
-                      className={`rounded-lg px-2.5 py-1 font-mono-num text-xs font-semibold border transition-all cursor-pointer ${
+                      className={`rounded-md px-2.5 py-1 font-mono-num text-xs font-semibold border transition-colors cursor-pointer ${
                         filled
-                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                          ? 'border-sage/35 bg-sage-soft text-sage'
                           : isCurrent
-                            ? 'border-amber-500/60 bg-amber-500/15 text-amber-300 animate-pulse'
-                            : 'border-zinc-800 bg-zinc-950 text-zinc-500 hover:text-zinc-300'
-                      } ${isSelected ? 'ring-2 ring-zinc-300/60' : ''}`}
+                            ? 'border-copper/55 bg-copper-soft text-copper'
+                            : 'border-hairline bg-canvas text-ink-muted hover:text-ink'
+                      } ${isSelected ? 'ring-1 ring-ink' : ''}`}
                     >
                       H{slot} {filled ? '✓' : ''}
                     </button>
@@ -850,7 +857,7 @@ export function ChallengeCard({
                   value={photoNote}
                   onChange={(e) => setPhotoNote(e.target.value)}
                   placeholder={`Légende pour H${selectedSlot} (optionnel)...`}
-                  className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500/60 focus:outline-none"
+                  className="h-10 flex-1 rounded-lg border border-hairline bg-canvas px-3 text-xs text-ink placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
                 />
                 <input
                   ref={fileInputRef}
@@ -863,17 +870,21 @@ export function ChallengeCard({
                   type="button"
                   disabled={busy}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer shrink-0"
+                  className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-ink px-4 font-display text-xs font-bold text-canvas hover:bg-white disabled:opacity-45 cursor-pointer"
                 >
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+                  {busy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Camera className="h-4 w-4" />
+                  )}
                   Photo H{selectedSlot}
                 </button>
               </div>
-              {photoError && <p className="text-xs text-rose-400">{photoError}</p>}
+              {photoError && <p className="text-xs text-coral">{photoError}</p>}
             </div>
           )}
         </div>
       )}
-    </div>
+    </article>
   );
 }
