@@ -409,7 +409,7 @@ export function FriendProfilePage() {
               </p>
 
               {counterExercises.length > 0 && (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {counterExercises.map((item) => {
                     const widthPct = Math.max(8, Math.round((item.total / maxCounter) * 100));
                     return (
@@ -433,7 +433,7 @@ export function FriendProfilePage() {
               )}
 
               {timerExercises.length > 0 && (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {timerExercises.map((item) => {
                     const widthPct = Math.max(8, Math.round((item.total / maxTimer) * 100));
                     return (
@@ -487,7 +487,7 @@ export function FriendProfilePage() {
           />
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {sortedAchievements.map((ach) => {
             const style = TIER_STYLES[ach.tier];
             return (
@@ -633,7 +633,7 @@ export function FriendProfilePage() {
                     <Link
                       key={item.session.id}
                       to={`/sessions/${item.session.id}`}
-                      className="group -mx-2 block rounded-lg px-2 py-3.5 transition-colors hover:bg-surface-elevated/60"
+                      className="group block rounded-lg px-2 py-3.5 transition-colors hover:bg-surface-elevated/60"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 space-y-1">

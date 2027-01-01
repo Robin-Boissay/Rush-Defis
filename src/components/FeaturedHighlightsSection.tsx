@@ -503,7 +503,7 @@ export function FeaturedHighlightsEditor({
           </button>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {(activeTab === 'stat' ? statOptions : achievementOptions).map((opt) => {
             const candidate: FeaturedHighlight = { kind: opt.kind, id: opt.id };
             const selectedIdx = draft.findIndex((d) => isSameHighlight(d, candidate));

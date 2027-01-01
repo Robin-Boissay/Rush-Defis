@@ -317,7 +317,7 @@ export function FriendsPage() {
               return (
                 <div
                   key={f.id}
-                  className="-mx-2 rounded-lg px-2 py-4 transition-colors hover:bg-surface/60 space-y-2.5"
+                  className="rounded-lg px-2 py-4 transition-colors hover:bg-surface/60 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-3">
                     {f.friend ? (

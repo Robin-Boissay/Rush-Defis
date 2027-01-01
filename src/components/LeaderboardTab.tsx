@@ -102,7 +102,7 @@ export function LeaderboardTab({
             );
           })()}
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {teams.map((team, idx) => (
               <div
                 key={team.teamName}

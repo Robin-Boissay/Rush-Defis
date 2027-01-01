@@ -123,7 +123,7 @@ export function SessionComparator({ bundles }: SessionComparatorProps) {
       </div>
 
       {/* Sélecteurs */}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="min-w-0 space-y-1">
           <label className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-sage">
             Session A

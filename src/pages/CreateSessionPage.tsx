@@ -431,7 +431,7 @@ export function CreateSessionPage() {
             Aucun modèle enregistré pour le moment. Coche « Sauvegarder comme modèle réutilisable » ci-dessous ou marque une session depuis l’historique.
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {customTemplates.map((tpl) => {
               const isRemoving = removingTemplateId === tpl.session.id;
               return (
@@ -483,7 +483,7 @@ export function CreateSessionPage() {
           <Sparkles className="h-3.5 w-3.5 text-sage" />
           Modèles prêts à jouer
         </p>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {SESSION_PRESETS.map((preset) => (
             <button
               key={preset.id}
@@ -503,7 +503,7 @@ export function CreateSessionPage() {
 
       {/* Paramètres principaux */}
       <section className="border-t border-hairline pt-6 space-y-5">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
               Nom de la session
@@ -535,7 +535,7 @@ export function CreateSessionPage() {
           <label className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
             Mode de jeu
           </label>
-          <div className="mt-2 grid gap-2.5 sm:grid-cols-3">
+          <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             {[
               {
                 value: 'coop' as SessionMode,
@@ -650,7 +650,7 @@ export function CreateSessionPage() {
             Tu pourras inviter n’importe qui via le code de session dès qu’elle sera créée.
           </p>
         ) : (
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {friends.map((f) => {
               const friend = f.friend;
               if (!friend) return null;
@@ -872,7 +872,7 @@ export function CreateSessionPage() {
             />
           )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <input
               type="text"
               value={newTitle}
@@ -912,7 +912,7 @@ export function CreateSessionPage() {
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <select
               value={newType}
               onChange={(e) => {

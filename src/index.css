@@ -5,27 +5,27 @@
   --font-display: 'Archivo', 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-  /* Nocturne Ardoise × Chrono Suisse — Tokens sémantiques centralisés */
-  --color-canvas: #141517;
-  --color-surface: #1b1d21;
-  --color-surface-elevated: #22252b;
-  --color-surface-hover: #292d34;
+  /* Nocturne Ardoise × Chrono Suisse — Tokens sémantiques centralisés (contraste renforcé) */
+  --color-canvas: #0f1114;
+  --color-surface: #1a1d23;
+  --color-surface-elevated: #242832;
+  --color-surface-hover: #2d323e;
 
-  --color-hairline: #282b32;
-  --color-hairline-strong: #373b44;
+  --color-hairline: #323744;
+  --color-hairline-strong: #474e5e;
 
-  --color-ink: #f3efe7;
-  --color-ink-secondary: #a19e97;
-  --color-ink-muted: #706e69;
+  --color-ink: #f7f4ec;
+  --color-ink-secondary: #b8b4ab;
+  --color-ink-muted: #8b877f;
 
-  --color-copper: #e09145;
-  --color-copper-soft: #2b231b;
-  --color-sage: #6bbf8e;
-  --color-sage-soft: #1b2822;
-  --color-coral: #e26d5c;
-  --color-coral-soft: #2b1e1d;
-  --color-steel: #88a4c7;
-  --color-steel-soft: #1d242e;
+  --color-copper: #eb9846;
+  --color-copper-soft: #302418;
+  --color-sage: #5ad08e;
+  --color-sage-soft: #162e23;
+  --color-coral: #ee7463;
+  --color-coral-soft: #321e1d;
+  --color-steel: #8cb2df;
+  --color-steel-soft: #1c2635;
 }
 
 @layer base {
@@ -34,12 +34,14 @@
     background-color: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
+    overflow-x: clip;
   }
 
   body {
     min-height: 100dvh;
     background-color: var(--color-canvas);
     color: var(--color-ink);
+    overflow-x: clip;
   }
 
   /* Custom subtle scrollbars */

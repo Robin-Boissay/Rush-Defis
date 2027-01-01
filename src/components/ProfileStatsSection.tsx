@@ -250,7 +250,7 @@ export function ProfileStatsSection({
                 </button>
               </div>
 
-              <div className="grid gap-px overflow-hidden rounded-lg border border-hairline bg-hairline sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-hairline bg-hairline sm:grid-cols-3">
                 {nextTrophies.map((ach) => {
                   const tier = TIER_PILL[ach.tier];
                   return (
@@ -292,7 +292,7 @@ export function ProfileStatsSection({
           <section className="space-y-3">
             <h2 className="font-display text-base font-bold text-ink">Records personnels</h2>
 
-            <div className="grid gap-3.5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
               <div className="min-w-0 rounded-xl border border-hairline bg-surface p-5 flex items-start gap-4">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-sage/35 bg-sage-soft text-sage">
                   <Award className="h-5 w-5" />
@@ -348,7 +348,7 @@ export function ProfileStatsSection({
                 <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
                   Meilleure performance par défi
                 </p>
-                <div className="grid gap-px overflow-hidden rounded-lg border border-hairline bg-hairline sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-hairline bg-hairline sm:grid-cols-2 lg:grid-cols-3">
                   {exerciseRecords.slice(0, 6).map((rec) => (
                     <div
                       key={rec.key}
@@ -377,7 +377,7 @@ export function ProfileStatsSection({
           </section>
 
           {/* Cumuls à vie par exercice + Répartition par catégorie */}
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <section className="rounded-xl border border-hairline bg-surface p-5 space-y-4">
               <div>
                 <h2 className="font-display text-base font-bold text-ink">
@@ -556,7 +556,7 @@ export function ProfileStatsSection({
                 Invite des amis dans une session pour débloquer les duels !
               </p>
             ) : (
-              <div className="grid gap-px overflow-hidden rounded-lg border border-hairline bg-hairline md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-hairline bg-hairline md:grid-cols-2">
                 {stats.friendStats.map((fs) => {
                   const totalPts = Math.max(1, fs.myPointsTotal + fs.friendPointsTotal);
                   const mySharePct = Math.round((fs.myPointsTotal / totalPts) * 100);
