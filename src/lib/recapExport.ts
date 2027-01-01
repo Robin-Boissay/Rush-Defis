@@ -1,4 +1,4 @@
-import type { SessionBundle, SessionMode } from '../types';
+import type { SessionBundle, SessionMode, SessionSummary } from '../types';
 import {
   computeSessionBadges,
   computeStandings,
@@ -215,6 +215,59 @@ export function filterAndSortHistory(
         const photosB = getActiveLogs(b.logs).filter((l) => Boolean(l.photo_path || l.photo_url)).length;
         return photosB - photosA || dateOf(b) - dateOf(a);
       }
+      case 'newest':
+      default:
+        return dateOf(b) - dateOf(a);
+    }
+  });
+}
+
+export function filterAndSortSessionSummaries(
+  summaries: SessionSummary[],
+  options: HistoryFilterOptions,
+): SessionSummary[] {
+  const query = options.searchQuery.trim().toLowerCase();
+
+  const filtered = summaries.filter((s) => {
+    if (options.modeFilter !== 'all' && s.session.mode !== options.modeFilter) return false;
+    if (
+      options.friendFilter !== 'all' &&
+      !s.participants.some((p) => p.user_id === options.friendFilter)
+    ) {
+      return false;
+    }
+    if (options.templatesOnly && !s.session.is_template) return false;
+    if (query) {
+      const hay = [
+        s.session.title,
+        s.session.description || '',
+        s.session.invite_code,
+        ...s.challengeTitles,
+        ...s.participants.map((p) => p.profile?.display_name || ''),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  const dateOf = (s: SessionSummary) =>
+    new Date(s.session.started_at || s.session.created_at).getTime();
+
+  return [...filtered].sort((a, b) => {
+    switch (options.sortBy) {
+      case 'oldest':
+        return dateOf(a) - dateOf(b);
+      case 'completion_desc':
+        return b.overallCompletionPct - a.overallCompletionPct || dateOf(b) - dateOf(a);
+      case 'duration_desc':
+        return (
+          getSessionElapsedSeconds(b.session) - getSessionElapsedSeconds(a.session) ||
+          dateOf(b) - dateOf(a)
+        );
+      case 'photos_desc':
+        return b.photoCount - a.photoCount || dateOf(b) - dateOf(a);
       case 'newest':
       default:
         return dateOf(b) - dateOf(a);

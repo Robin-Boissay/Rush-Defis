@@ -118,6 +118,20 @@ export interface SessionBundle {
   reactions?: ProgressLogReaction[];
 }
 
+export interface SessionSummary {
+  session: Session;
+  participants: SessionParticipant[];
+  overallCompletionPct: number;
+  completedChallengesCount: number;
+  totalChallengeInstances: number;
+  challengesCount: number;
+  challengeTitles: string[];
+  photoCount: number;
+  activePhotoChallenges: Challenge[];
+  filledPhotoSlotsByChallenge: Record<string, number[]>;
+  mvpName?: string | null;
+}
+
 export interface CreateChallengeDraft {
   id?: string;
   exercise_id?: string | null;

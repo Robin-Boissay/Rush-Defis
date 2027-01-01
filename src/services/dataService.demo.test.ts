@@ -1,6 +1,37 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { computeStandings, getActiveLogs } from '../lib/stats';
 import { dataService } from './dataService';
 import { resetDemoDb } from './demoStore';
+import { REALTIME_DEBOUNCE_MS } from './repositories/helpers';
+
+type EventListenerFn = (event: unknown) => void;
+
+function createEventHub() {
+  const listeners = new Map<string, Set<EventListenerFn>>();
+  return {
+    addEventListener(type: string, listener: EventListenerFn) {
+      let bucket = listeners.get(type);
+      if (!bucket) {
+        bucket = new Set();
+        listeners.set(type, bucket);
+      }
+      bucket.add(listener);
+    },
+    removeEventListener(type: string, listener: EventListenerFn) {
+      listeners.get(type)?.delete(listener);
+    },
+    dispatchEvent(event: { type: string }) {
+      const bucket = listeners.get(event.type);
+      if (!bucket) return true;
+      for (const fn of Array.from(bucket)) {
+        fn(event);
+      }
+      return true;
+    },
+  };
+}
+
+let mockDocumentVisibilityState: DocumentVisibilityState = 'visible';
 
 function installBrowserStorageMocks() {
   const store = new Map<string, string>();
@@ -27,17 +58,25 @@ function installBrowserStorageMocks() {
     writable: true,
   });
 
-  if (typeof globalThis.window === 'undefined') {
-    Object.defineProperty(globalThis, 'window', {
-      value: {
-        dispatchEvent: () => true,
-        addEventListener: () => {},
-        removeEventListener: () => {},
+  const windowHub = createEventHub();
+  Object.defineProperty(globalThis, 'window', {
+    value: windowHub,
+    configurable: true,
+    writable: true,
+  });
+
+  mockDocumentVisibilityState = 'visible';
+  const documentHub = createEventHub();
+  Object.defineProperty(globalThis, 'document', {
+    value: {
+      ...documentHub,
+      get visibilityState() {
+        return mockDocumentVisibilityState;
       },
-      configurable: true,
-      writable: true,
-    });
-  }
+    },
+    configurable: true,
+    writable: true,
+  });
 
   if (typeof globalThis.CustomEvent === 'undefined') {
     class MockCustomEvent<T = unknown> {
@@ -60,6 +99,10 @@ describe('dataService (Demo Mode end-to-end)', () => {
   beforeEach(() => {
     installBrowserStorageMocks();
     resetDemoDb();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('creates a session in waiting mode, blocks premature logging, then logs & undoes after start', async () => {
@@ -298,5 +341,93 @@ describe('dataService (Demo Mode end-to-end)', () => {
 
     const bundle = await dataService.getSessionBundle('demo-session-live');
     expect(bundle?.participants.some((p) => p.user_id === 'demo-user-chloe')).toBe(true);
+  });
+
+  it('computes lightweight listSessionSummaries matching full bundles and ignoring soft-deleted logs', async () => {
+    const profile = await dataService.getCurrentProfile();
+    const [bundles, summaries] = await Promise.all([
+      dataService.listMySessions(profile!.id),
+      dataService.listSessionSummaries(profile!.id),
+    ]);
+
+    expect(summaries).toHaveLength(bundles.length);
+
+    for (let i = 0; i < bundles.length; i += 1) {
+      const bundle = bundles[i];
+      const summary = summaries[i];
+      const standings = computeStandings(bundle);
+      const activeLogs = getActiveLogs(bundle.logs);
+      const expectedPhotos = activeLogs.filter((l) => Boolean(l.photo_path || l.photo_url)).length;
+
+      expect(summary.session.id).toBe(bundle.session.id);
+      expect(summary.participants).toHaveLength(bundle.participants.length);
+      expect(summary.overallCompletionPct).toBe(standings.overallCompletionPct);
+      expect(summary.completedChallengesCount).toBe(standings.completedChallengesCount);
+      expect(summary.totalChallengeInstances).toBe(standings.totalChallengeInstances);
+      expect(summary.challengesCount).toBe(bundle.challenges.length);
+      expect(summary.challengeTitles).toEqual(bundle.challenges.map((c) => c.title));
+      expect(summary.photoCount).toBe(expectedPhotos);
+    }
+
+    const liveSummary = summaries.find((s) => s.session.id === 'demo-session-live');
+    expect(liveSummary).toBeDefined();
+    expect(liveSummary!.activePhotoChallenges).toHaveLength(1);
+    const photoChallengeId = liveSummary!.activePhotoChallenges[0].id;
+    expect(liveSummary!.filledPhotoSlotsByChallenge[photoChallengeId]).toEqual([1, 2, 3]);
+    expect(liveSummary!.photoCount).toBe(3);
+
+    // Soft-delete slot 3 photo log -> photoCount & filledPhotoSlotsByChallenge must exclude it
+    await dataService.undoProgressLog('log-7');
+    const refreshedSummaries = await dataService.listSessionSummaries(profile!.id);
+    const refreshedLive = refreshedSummaries.find((s) => s.session.id === 'demo-session-live');
+    expect(refreshedLive!.photoCount).toBe(2);
+    expect(refreshedLive!.filledPhotoSlotsByChallenge[photoChallengeId]).toEqual([1, 2]);
+  });
+
+  it('debounces burst updates in subscribeSession, resyncs on visibilitychange/online, and cleans up on unsubscribe', () => {
+    vi.useFakeTimers();
+    const onChange = vi.fn();
+
+    const unsubscribe = dataService.subscribeSession('demo-session-live', onChange);
+
+    // Rafale de 5 événements rapprochés -> 1 seul callback après debounce
+    for (let i = 0; i < 5; i += 1) {
+      window.dispatchEvent(new CustomEvent('rush-defis-demo-update'));
+      vi.advanceTimersByTime(50);
+    }
+    expect(onChange).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(REALTIME_DEBOUNCE_MS);
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    // visibilitychange en mode 'hidden' ne doit PAS déclencher de resync
+    mockDocumentVisibilityState = 'hidden';
+    document.dispatchEvent(new CustomEvent('visibilitychange'));
+    vi.advanceTimersByTime(REALTIME_DEBOUNCE_MS + 50);
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    // visibilitychange en mode 'visible' déclenche un resync
+    mockDocumentVisibilityState = 'visible';
+    document.dispatchEvent(new CustomEvent('visibilitychange'));
+    vi.advanceTimersByTime(REALTIME_DEBOUNCE_MS);
+    expect(onChange).toHaveBeenCalledTimes(2);
+
+    // Retour réseau ('online') déclenche un resync
+    window.dispatchEvent(new CustomEvent('online'));
+    vi.advanceTimersByTime(REALTIME_DEBOUNCE_MS);
+    expect(onChange).toHaveBeenCalledTimes(3);
+
+    // Nettoyage : un événement programmé puis annulé par unsubscribe ne doit jamais se déclencher
+    window.dispatchEvent(new CustomEvent('rush-defis-demo-update'));
+    unsubscribe();
+    vi.advanceTimersByTime(REALTIME_DEBOUNCE_MS + 50);
+    expect(onChange).toHaveBeenCalledTimes(3);
+
+    // Plus aucun listener actif après unsubscribe
+    document.dispatchEvent(new CustomEvent('visibilitychange'));
+    window.dispatchEvent(new CustomEvent('online'));
+    window.dispatchEvent(new CustomEvent('rush-defis-demo-update'));
+    vi.advanceTimersByTime(REALTIME_DEBOUNCE_MS + 50);
+    expect(onChange).toHaveBeenCalledTimes(3);
   });
 });
