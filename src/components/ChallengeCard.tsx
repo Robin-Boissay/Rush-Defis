@@ -6,11 +6,11 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Dumbbell,
   Gamepad2,
   Loader2,
-  MessageSquarePlus,
   Maximize2,
   Pause,
   Pencil,
@@ -49,6 +49,7 @@ import {
 } from '../lib/stopwatch';
 import { useWakeLock } from '../lib/wakeLock';
 import { playIntervalBeep } from '../lib/alerts';
+import { AnimatedNumber } from './AnimatedNumber';
 import { StopwatchFocusModal } from './StopwatchFocusModal';
 
 interface ChallengeCardProps {
@@ -103,7 +104,7 @@ export function ChallengeCard({
 }: ChallengeCardProps) {
   const [busy, setBusy] = useState(false);
   const [customVal, setCustomVal] = useState('');
-  const [showCounterNote, setShowCounterNote] = useState(false);
+  const [counterDetailsOpen, setCounterDetailsOpen] = useState(false);
   const [counterNote, setCounterNote] = useState('');
 
   // Persisted stopwatch state for timer challenges (gainage, chaise...)
@@ -255,7 +256,10 @@ export function ChallengeCard({
         const anyValLog = logs
           .filter((l) => !l.deleted_at && l.challenge_id === challenge.id && l.delta_value > 0)
           .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
-        if (anyValLog && (anyValLog.user_id === currentUserId || session.host_id === currentUserId)) {
+        if (
+          anyValLog &&
+          (anyValLog.user_id === currentUserId || session.host_id === currentUserId)
+        ) {
           await onUndo(anyValLog);
         }
       } else {
@@ -353,6 +357,14 @@ export function ChallengeCard({
       .map((l) => l.slot_index!),
   );
 
+  const isCounterDetailsOpen = counterDetailsOpen || counterNote.trim().length > 0;
+  const hasContributions =
+    challenge.type !== 'boolean' &&
+    session.mode !== 'competitive_solo' &&
+    (myPersonalVal > 0 || contributions.some((c) => c.value > 0));
+  const showInlineContributions =
+    hasContributions && (challenge.type !== 'counter' || disabled || manageMode);
+
   return (
     <article
       className={`min-w-0 max-w-full rounded-xl border p-4 transition-colors ${
@@ -429,7 +441,8 @@ export function ChallengeCard({
                 </>
               ) : isPooledPerPerson ? (
                 <>
-                  <Users className="h-2.5 w-2.5" /> Par pers. ×{Math.max(1, scopedParticipants.length)}
+                  <Users className="h-2.5 w-2.5" /> Par pers. ×
+                  {Math.max(1, scopedParticipants.length)}
                 </>
               ) : (
                 <>
@@ -438,9 +451,9 @@ export function ChallengeCard({
               )}
             </span>
 
-            {challenge.type !== 'photo_periodic' && challenge.points > 0 && (
-              <span className="text-copper">· {challenge.points} pts</span>
-            )}
+            {session.mode !== 'coop' &&
+              challenge.type !== 'photo_periodic' &&
+              challenge.points > 0 && <span className="text-copper">· {challenge.points} pts</span>}
           </div>
 
           <h3 className="mt-1 break-words font-display text-base font-bold leading-snug text-ink">
@@ -449,7 +462,8 @@ export function ChallengeCard({
 
           {isPooledPerPerson && challenge.type !== 'boolean' && (
             <p className="mt-0.5 text-[11px] text-ink-muted">
-              Base {formatChallengeValue(challenge.type, challenge.target_value, challenge.unit)}/pers. · Total partagé
+              Base {formatChallengeValue(challenge.type, challenge.target_value, challenge.unit)}
+              /pers. · Total partagé
             </p>
           )}
         </div>
@@ -457,7 +471,14 @@ export function ChallengeCard({
         {/* Compteur chiffré aligné à droite */}
         <div className="shrink-0 text-right">
           <p className="font-mono-num text-sm font-bold text-ink">
-            {formatChallengeValue(challenge.type, currentVal, '')}
+            {challenge.type === 'boolean' ? (
+              formatChallengeValue(challenge.type, currentVal, '')
+            ) : (
+              <AnimatedNumber
+                value={currentVal}
+                format={(v) => formatChallengeValue(challenge.type, v, '')}
+              />
+            )}
             {challenge.type !== 'boolean' && (
               <span className="font-normal text-ink-muted">
                 {' '}
@@ -485,11 +506,8 @@ export function ChallengeCard({
         </div>
       )}
 
-      {/* Rythme cible & répartition inline (zéro boîte superflue) */}
-      {(targetPace ||
-        (challenge.type !== 'boolean' &&
-          session.mode !== 'competitive_solo' &&
-          (myPersonalVal > 0 || contributions.some((c) => c.value > 0)))) && (
+      {/* Rythme cible & répartition inline (repliée dans le tiroir pour les compteurs actifs) */}
+      {(targetPace || showInlineContributions) && (
         <div className="mt-2.5 space-y-1.5 text-xs">
           {targetPace && (
             <div
@@ -525,25 +543,23 @@ export function ChallengeCard({
             </div>
           )}
 
-          {challenge.type !== 'boolean' &&
-            session.mode !== 'competitive_solo' &&
-            (myPersonalVal > 0 || contributions.some((c) => c.value > 0)) && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-muted">
-                {contributions.map((c) => (
-                  <span
-                    key={c.userId}
-                    className={`inline-flex items-baseline gap-1 ${
-                      c.userId === currentUserId ? 'text-ink font-semibold' : ''
-                    }`}
-                  >
-                    <span>{c.name}</span>
-                    <span className="font-mono-num font-bold">
-                      {formatChallengeValue(challenge.type, c.value, '')}
-                    </span>
+          {showInlineContributions && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-muted">
+              {contributions.map((c) => (
+                <span
+                  key={c.userId}
+                  className={`inline-flex items-baseline gap-1 ${
+                    c.userId === currentUserId ? 'text-ink font-semibold' : ''
+                  }`}
+                >
+                  <span>{c.name}</span>
+                  <span className="font-mono-num font-bold">
+                    {formatChallengeValue(challenge.type, c.value, '')}
                   </span>
-                ))}
-              </div>
-            )}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -556,10 +572,10 @@ export function ChallengeCard({
               type="button"
               disabled={busy}
               onClick={() => void handleBooleanToggle()}
-              className={`flex h-11 w-full items-center justify-center gap-2 rounded-lg px-4 font-display text-sm font-bold transition-all active:scale-[0.985] cursor-pointer ${
+              className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-display text-sm font-bold transition-all active:scale-[0.985] cursor-pointer ${
                 isDone
                   ? 'border border-sage/35 bg-sage-soft text-sage hover:bg-sage/20'
-                  : 'bg-ink text-canvas hover:bg-white'
+                  : 'bg-ink text-canvas hover:opacity-90'
               }`}
             >
               {busy ? (
@@ -573,7 +589,7 @@ export function ChallengeCard({
 
           {/* 2. COUNTER */}
           {challenge.type === 'counter' && (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {Array.from(
                   new Set(challenge.quick_steps?.length ? challenge.quick_steps : [1, 5, 10, 25]),
@@ -585,81 +601,117 @@ export function ChallengeCard({
                     onClick={() => {
                       const noteToSend = counterNote.trim() || null;
                       setCounterNote('');
-                      setShowCounterNote(false);
+                      setCounterDetailsOpen(false);
                       void triggerLog(step, noteToSend);
                     }}
-                    className="flex-1 basis-14 h-11 rounded-lg border border-hairline-strong bg-surface-elevated px-2.5 font-mono-num text-sm font-bold text-ink hover:border-ink/40 hover:bg-surface-hover active:scale-[0.97] transition-all cursor-pointer"
+                    className="flex-1 basis-14 min-h-11 rounded-lg border border-hairline-strong bg-surface-elevated px-2.5 py-2 font-mono-num text-sm font-bold text-ink hover:border-ink/40 hover:bg-surface-hover active:scale-[0.97] transition-all cursor-pointer"
                   >
                     +{step}
                   </button>
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <input
-                  type="number"
-                  min={1}
-                  value={customVal}
-                  onChange={(e) => setCustomVal(e.target.value)}
-                  placeholder="Quantité..."
-                  aria-label="Quantité personnalisée"
-                  className="h-9 min-w-0 flex-1 basis-24 rounded-lg border border-hairline bg-canvas px-3 font-mono-num text-xs text-ink placeholder:font-sans placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
-                />
+              {/* Barre secondaire : tiroir 1-tap + Annuler immédiat */}
+              <div className="flex items-center justify-between gap-2 pt-0.5">
                 <button
                   type="button"
-                  onClick={() => setShowCounterNote((v) => !v)}
-                  title="Ajouter une note à cette entrée"
-                  aria-label="Ajouter une note"
-                  aria-pressed={showCounterNote}
-                  className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
-                    showCounterNote || counterNote.trim()
-                      ? 'border-copper/50 bg-copper-soft text-copper'
-                      : 'border-hairline bg-canvas text-ink-secondary hover:text-ink'
+                  onClick={() => setCounterDetailsOpen((v) => !v)}
+                  aria-expanded={isCounterDetailsOpen}
+                  className={`inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                    isCounterDetailsOpen
+                      ? 'bg-surface-elevated text-ink'
+                      : 'text-ink-muted hover:bg-surface-elevated/60 hover:text-ink-secondary'
                   }`}
                 >
-                  <MessageSquarePlus className="h-4 w-4" />
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+                      isCounterDetailsOpen ? 'rotate-180 text-copper' : ''
+                    }`}
+                  />
+                  <span className="truncate">Détails · saisie libre / note</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={busy || !Number(customVal)}
-                  onClick={() => {
-                    const v = Number(customVal);
-                    if (v > 0) {
-                      const noteToSend = counterNote.trim() || null;
-                      setCustomVal('');
-                      setCounterNote('');
-                      setShowCounterNote(false);
-                      void triggerLog(v, noteToSend);
-                    }
-                  }}
-                  className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-surface-elevated px-3 text-xs font-semibold text-ink hover:bg-surface-hover disabled:opacity-35 cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Ajouter
-                </button>
+
                 {myLastLog && (
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void onUndo(myLastLog)}
                     title={`Annuler +${myLastLog.delta_value}`}
-                    className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-hairline bg-canvas px-2.5 font-mono-num text-xs text-ink-secondary hover:border-coral/40 hover:text-coral cursor-pointer"
+                    className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-hairline bg-canvas px-2.5 font-mono-num text-xs font-semibold text-ink-secondary hover:border-coral/40 hover:text-coral transition-colors cursor-pointer"
                   >
-                    <Undo2 className="h-3.5 w-3.5" />
-                    -{myLastLog.delta_value}
+                    <Undo2 className="h-3.5 w-3.5" />-{myLastLog.delta_value}
                   </button>
                 )}
               </div>
 
-              {showCounterNote && (
-                <input
-                  type="text"
-                  value={counterNote}
-                  onChange={(e) => setCounterNote(e.target.value)}
-                  maxLength={120}
-                  placeholder="Note rapide (ex : Série de 50 non-stop !)"
-                  className="h-9 w-full rounded-lg border border-copper/40 bg-canvas px-3 text-xs text-ink placeholder:text-ink-muted focus:border-copper focus:outline-none"
-                />
+              {/* Tiroir dépliable : saisie personnalisée, note et répartition par joueur */}
+              {isCounterDetailsOpen && (
+                <div className="space-y-2.5 rounded-lg border border-hairline bg-canvas/70 p-2.5">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={1}
+                      value={customVal}
+                      onChange={(e) => setCustomVal(e.target.value)}
+                      placeholder="Quantité personnalisée..."
+                      aria-label="Quantité personnalisée"
+                      className="h-9 min-w-0 flex-1 rounded-lg border border-hairline bg-surface px-3 font-mono-num text-xs text-ink placeholder:font-sans placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy || !Number(customVal)}
+                      onClick={() => {
+                        const v = Number(customVal);
+                        if (v > 0) {
+                          const noteToSend = counterNote.trim() || null;
+                          setCustomVal('');
+                          setCounterNote('');
+                          setCounterDetailsOpen(false);
+                          void triggerLog(v, noteToSend);
+                        }
+                      }}
+                      className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-surface-elevated px-3 text-xs font-semibold text-ink hover:bg-surface-hover disabled:opacity-35 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Ajouter
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={counterNote}
+                    onChange={(e) => setCounterNote(e.target.value)}
+                    maxLength={120}
+                    placeholder="Note rapide (ex : Série de 50 non-stop !)"
+                    aria-label="Note rapide"
+                    className={`h-9 w-full rounded-lg border bg-surface px-3 text-xs text-ink placeholder:text-ink-muted focus:outline-none ${
+                      counterNote.trim()
+                        ? 'border-copper/50 focus:border-copper'
+                        : 'border-hairline focus:border-ink/45'
+                    }`}
+                  />
+
+                  {hasContributions && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-hairline pt-2 text-[11px] text-ink-muted">
+                      <span className="font-mono-num text-[10px] uppercase tracking-wider text-ink-muted">
+                        Répartition :
+                      </span>
+                      {contributions.map((c) => (
+                        <span
+                          key={c.userId}
+                          className={`inline-flex items-baseline gap-1 ${
+                            c.userId === currentUserId ? 'text-ink font-semibold' : ''
+                          }`}
+                        >
+                          <span>{c.name}</span>
+                          <span className="font-mono-num font-bold">
+                            {formatChallengeValue(challenge.type, c.value, '')}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -678,9 +730,7 @@ export function ChallengeCard({
               >
                 <div className="flex items-center gap-2">
                   <span
-                    className={`h-2 w-2 rounded-full ${
-                      swRunning ? 'bg-copper' : 'bg-ink-muted'
-                    }`}
+                    className={`h-2 w-2 rounded-full ${swRunning ? 'bg-copper' : 'bg-ink-muted'}`}
                   />
                   <span
                     className={`font-mono-num text-2xl font-bold tracking-tight ${
@@ -704,10 +754,10 @@ export function ChallengeCard({
                   <button
                     type="button"
                     onClick={handleStopwatchToggle}
-                    className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 font-display text-xs font-bold transition-colors cursor-pointer ${
+                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3.5 font-display text-xs font-bold transition-colors cursor-pointer ${
                       swRunning
                         ? 'border border-copper/45 bg-copper-soft text-copper hover:bg-copper/20'
-                        : 'bg-ink text-canvas hover:bg-white'
+                        : 'bg-ink text-canvas hover:opacity-90'
                     }`}
                   >
                     {swRunning ? (
@@ -724,7 +774,7 @@ export function ChallengeCard({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleStopwatchSave()}
-                        className="inline-flex h-9 items-center gap-1 rounded-lg bg-sage px-3 font-display text-xs font-bold text-canvas hover:opacity-90 cursor-pointer"
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-sage px-3 font-display text-xs font-bold text-canvas hover:opacity-90 cursor-pointer"
                       >
                         <Square className="h-3 w-3 fill-current" />
                         Valider
@@ -873,7 +923,7 @@ export function ChallengeCard({
                   type="button"
                   disabled={busy}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex h-11 sm:h-auto shrink-0 items-center justify-center gap-2 rounded-lg bg-ink px-4 font-display text-xs font-bold text-canvas hover:bg-white disabled:opacity-45 cursor-pointer"
+                  className="inline-flex min-h-11 sm:h-auto shrink-0 items-center justify-center gap-2 rounded-lg bg-ink px-4 font-display text-xs font-bold text-canvas hover:opacity-90 disabled:opacity-45 cursor-pointer"
                 >
                   {busy ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

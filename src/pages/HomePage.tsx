@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Camera, ChevronRight, Hash, Loader2, Plus, X } from 'lucide-react';
+import { ArrowRight, Camera, ChevronRight, Hash, Loader2, Plus, QrCode, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import type { SessionStatus } from '../types';
@@ -14,6 +14,7 @@ import { formatClock, formatShortDate } from '../lib/format';
 import { parseInviteCode } from '../lib/inviteCode';
 import { queryKeys } from '../lib/queryClient';
 import { Avatar } from '../components/Avatar';
+import { QrScannerModal } from '../components/QrScannerModal';
 
 const MAX_HOME_HISTORY = 3;
 const MOBILE_BREAKPOINT_PX = 768;
@@ -68,6 +69,7 @@ export function HomePage() {
   const [joinCode, setJoinCode] = useState('');
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [creatingAnim, setCreatingAnim] = useState(false);
 
   const joinInputRef = useRef<HTMLInputElement>(null);
@@ -155,13 +157,12 @@ export function HomePage() {
     }, 150);
   };
 
-  const handleJoinSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!parsedJoinCode || joining) return;
+  const joinSessionWithCode = async (targetCode: string) => {
+    if (!targetCode || joining) return;
     setJoining(true);
     setJoinError(null);
     try {
-      const sessionId = await dataService.joinSessionByCode(profile.id, parsedJoinCode);
+      const sessionId = await dataService.joinSessionByCode(profile.id, targetCode);
       setJoinCode('');
       setJoinMode(false);
       void Promise.all([
@@ -174,6 +175,19 @@ export function HomePage() {
     } finally {
       setJoining(false);
     }
+  };
+
+  const handleJoinSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!parsedJoinCode) return;
+    await joinSessionWithCode(parsedJoinCode);
+  };
+
+  const handleQrDetected = (code: string) => {
+    setQrScannerOpen(false);
+    setJoinCode(code);
+    setJoinMode(true);
+    void joinSessionWithCode(code);
   };
 
   return (
@@ -409,6 +423,16 @@ export function HomePage() {
                   className="min-w-0 flex-1 bg-transparent font-mono-num text-sm font-semibold tracking-wider text-ink placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-ink-muted focus:outline-none"
                 />
                 <button
+                  type="button"
+                  onClick={() => setQrScannerOpen(true)}
+                  disabled={joining}
+                  aria-label="Scanner un QR code de session"
+                  title="Scanner un QR code"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-surface-elevated hover:text-copper disabled:opacity-40 cursor-pointer"
+                >
+                  <QrCode className="h-4 w-4" />
+                </button>
+                <button
                   type="submit"
                   disabled={joining || !parsedJoinCode}
                   aria-label="Rejoindre la partie"
@@ -536,6 +560,13 @@ export function HomePage() {
           )}
         </>
       )}
+
+      <QrScannerModal
+        mode="session"
+        open={qrScannerOpen}
+        onClose={() => setQrScannerOpen(false)}
+        onDetected={handleQrDetected}
+      />
     </div>
   );
 }

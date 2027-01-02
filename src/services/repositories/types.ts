@@ -48,8 +48,11 @@ export interface DataRepository {
   // Auth & Profile
   getCurrentProfile(): Promise<Profile | null>;
   signInWithGoogle(): Promise<void>;
+  signInAsGuest(displayName: string): Promise<Profile>;
+  linkGoogleAccount(): Promise<void>;
   signOut(): Promise<void>;
   updateProfile(userId: string, displayName: string): Promise<Profile>;
+  updateAvatar(userId: string, avatar: CompressedImage | string | null): Promise<Profile>;
   updateFeaturedHighlights(userId: string, highlights: FeaturedHighlight[]): Promise<Profile>;
 
   // Friends

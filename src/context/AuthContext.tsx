@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import type { CompressedImage } from '../lib/imageCompression';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { dataService } from '../services/dataService';
 import type { FeaturedHighlight, Profile } from '../types';
@@ -7,10 +8,14 @@ interface AuthContextValue {
   profile: Profile | null;
   loading: boolean;
   isDemoMode: boolean;
+  isGuest: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInAsGuest: (displayName: string) => Promise<void>;
+  linkGoogleAccount: () => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   updateDisplayName: (name: string) => Promise<void>;
+  updateAvatar: (avatar: CompressedImage | string | null) => Promise<void>;
   updateFeaturedHighlights: (highlights: FeaturedHighlight[]) => Promise<void>;
 }
 
@@ -62,6 +67,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [refreshProfile]);
 
+  const signInAsGuest = useCallback(async (displayName: string) => {
+    const guestProfile = await dataService.signInAsGuest(displayName);
+    setProfile(guestProfile);
+    setLoading(false);
+  }, []);
+
+  const linkGoogleAccount = useCallback(async () => {
+    await dataService.linkGoogleAccount();
+    if (!isSupabaseConfigured) {
+      await refreshProfile();
+    }
+  }, [refreshProfile]);
+
   const signOut = useCallback(async () => {
     await dataService.signOut();
     setProfile(null);
@@ -71,7 +89,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (name: string) => {
       if (!profile) return;
       const updated = await dataService.updateProfile(profile.id, name);
-      setProfile({ ...updated, email: updated.email ?? profile.email });
+      setProfile({
+        ...updated,
+        email: updated.email ?? profile.email,
+        is_guest: updated.is_guest ?? profile.is_guest,
+      });
+    },
+    [profile],
+  );
+
+  const updateAvatar = useCallback(
+    async (avatar: CompressedImage | string | null) => {
+      if (!profile) return;
+      const updated = await dataService.updateAvatar(profile.id, avatar);
+      setProfile({
+        ...updated,
+        email: updated.email ?? profile.email,
+        is_guest: updated.is_guest ?? profile.is_guest,
+      });
     },
     [profile],
   );
@@ -80,7 +115,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (highlights: FeaturedHighlight[]) => {
       if (!profile) return;
       const updated = await dataService.updateFeaturedHighlights(profile.id, highlights);
-      setProfile({ ...updated, email: updated.email ?? profile.email });
+      setProfile({
+        ...updated,
+        email: updated.email ?? profile.email,
+        is_guest: updated.is_guest ?? profile.is_guest,
+      });
     },
     [profile],
   );
@@ -91,10 +130,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         loading,
         isDemoMode: !isSupabaseConfigured,
+        isGuest: Boolean(profile?.is_guest),
         signInWithGoogle,
+        signInAsGuest,
+        linkGoogleAccount,
         signOut,
         refreshProfile,
         updateDisplayName,
+        updateAvatar,
         updateFeaturedHighlights,
       }}
     >

@@ -28,6 +28,36 @@
   --color-steel-soft: #1b283b;
 }
 
+/* Plein Soleil × Chrono Suisse — Mode clair extérieur haute lisibilité */
+html.light {
+  color-scheme: light;
+  --color-canvas: #f6f4ef;
+  --color-surface: #ffffff;
+  --color-surface-elevated: #ece8df;
+  --color-surface-hover: #e2ddd2;
+
+  --color-hairline: #d5cfc3;
+  --color-hairline-strong: #b8b0a1;
+
+  --color-ink: #11151d;
+  --color-ink-secondary: #434b5a;
+  --color-ink-muted: #667082;
+
+  --color-copper: #c4680e;
+  --color-copper-soft: #fdf0e0;
+  --color-sage: #147d43;
+  --color-sage-soft: #e6f6ec;
+  --color-coral: #c63b2d;
+  --color-coral-soft: #fdebe9;
+  --color-steel: #1d5d9e;
+  --color-steel-soft: #e7f0fb;
+}
+
+/* Évite que hover:bg-white blanchisse un bouton principal sombre en mode Plein Soleil */
+html.light .bg-ink:hover {
+  background-color: #1f2633;
+}
+
 @layer base {
   html {
     color-scheme: dark;
@@ -139,6 +169,18 @@
   }
 }
 
+@keyframes counter-pop {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 .animate-home-enter {
   animation: home-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -151,10 +193,27 @@
   animation: home-cta-pop 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.animate-counter-pop {
+  animation: counter-pop 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: center bottom;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-home-enter,
   .animate-home-morph,
-  .animate-home-cta-pop {
+  .animate-home-cta-pop,
+  .animate-counter-pop {
     animation: none;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.01ms !important;
   }
 }

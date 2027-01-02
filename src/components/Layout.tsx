@@ -1,12 +1,24 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CloudUpload, Flame, History, Plus, RefreshCw, User, Users, WifiOff } from 'lucide-react';
+import {
+  CloudUpload,
+  Flame,
+  History,
+  Moon,
+  Plus,
+  RefreshCw,
+  Sun,
+  User,
+  Users,
+  WifiOff,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePwa } from '../context/pwaContextStore';
 import { dataService } from '../services/dataService';
 import { useOfflineQueueCount } from '../lib/offlineQueue';
 import { flushPendingOfflineActions, queryKeys } from '../lib/queryClient';
+import { useTheme } from '../lib/theme';
 import { Avatar } from './Avatar';
 
 const NAV_ITEMS = [
@@ -19,6 +31,7 @@ const NAV_ITEMS = [
 export function Layout() {
   const { profile, isDemoMode } = useAuth();
   const { isOnline } = usePwa();
+  const { resolved: resolvedTheme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -59,6 +72,31 @@ export function Layout() {
       setSyncingOffline(false);
     }
   };
+
+  const handleToggleTheme = () => {
+    const doc = document as Document & {
+      startViewTransition?: (callback: () => void) => unknown;
+    };
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (typeof doc.startViewTransition === 'function' && !prefersReduced) {
+      try {
+        doc.startViewTransition(() => {
+          toggleTheme();
+        });
+        return;
+      } catch {
+        // Fallback synchrone si startViewTransition échoue
+      }
+    }
+    toggleTheme();
+  };
+
+  const themeToggleLabel =
+    resolvedTheme === 'dark' ? 'Passer en mode Plein Soleil' : 'Passer en mode Nocturne';
 
   const isHome = location.pathname === '/';
 
@@ -129,6 +167,19 @@ export function Layout() {
                 <span className="sm:hidden">Créer</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              aria-label={themeToggleLabel}
+              title={themeToggleLabel}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-secondary hover:bg-surface-elevated hover:text-ink active:scale-[0.97] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper/60"
+            >
+              {resolvedTheme === 'dark' ? (
+                <Sun className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
             {profile && (
               <button
                 type="button"
