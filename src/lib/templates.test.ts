@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildDuplicateSessionInput,
   challengeToDraft,
+  resolveQuickStartTab,
   sessionBundleToDraft,
   sortUserTemplates,
 } from './templates';
@@ -294,5 +295,21 @@ describe('dataService templates & duplication (Demo Mode)', () => {
       source!.participants.map((p) => p.user_id).sort(),
     );
     expect(dupBundle?.logs).toEqual([]);
+  });
+});
+
+describe('resolveQuickStartTab', () => {
+  it('defaults to presets when user has no favorite templates', () => {
+    expect(resolveQuickStartTab(0, null)).toBe('presets');
+  });
+
+  it('defaults to templates when user has at least one favorite template', () => {
+    expect(resolveQuickStartTab(1, null)).toBe('templates');
+    expect(resolveQuickStartTab(4, null)).toBe('templates');
+  });
+
+  it('honors manual tab selection regardless of favorites count', () => {
+    expect(resolveQuickStartTab(3, 'presets')).toBe('presets');
+    expect(resolveQuickStartTab(0, 'templates')).toBe('templates');
   });
 });

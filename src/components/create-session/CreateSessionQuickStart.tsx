@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Bookmark, BookmarkX, ChevronDown, Loader2, Sparkles, Zap } from 'lucide-react';
 import { SESSION_PRESETS, type SessionPreset } from '../../lib/presets';
 import { formatHumanDuration } from '../../lib/format';
+import { resolveQuickStartTab, type QuickStartTab } from '../../lib/templates';
 import type { SessionBundle } from '../../types';
 import { MODE_LABELS } from './wizardTypes';
 
@@ -34,13 +35,23 @@ export function CreateSessionQuickStart({
   onExpressLaunchTemplate,
   onRemoveTemplate,
 }: CreateSessionQuickStartProps) {
-  const [quickStartTab, setQuickStartTab] = useState<'presets' | 'templates'>('presets');
+  const [manualTab, setManualTab] = useState<QuickStartTab | null>(null);
+
+  const activeTab = resolveQuickStartTab(customTemplates.length, manualTab);
+  const showLoadingBeforeResolve = templatesLoading && manualTab === null;
+
+  const handleToggle = () => {
+    if (!open) {
+      setManualTab(null);
+    }
+    onToggleOpen();
+  };
 
   return (
     <section className="rounded-xl border border-hairline-strong bg-surface overflow-hidden">
       <button
         type="button"
-        onClick={onToggleOpen}
+        onClick={handleToggle}
         aria-expanded={open}
         className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-surface-elevated/50 cursor-pointer"
       >
@@ -68,9 +79,10 @@ export function CreateSessionQuickStart({
           <div className="inline-flex rounded-lg border border-hairline bg-canvas p-0.5">
             <button
               type="button"
-              onClick={() => setQuickStartTab('presets')}
+              onClick={() => setManualTab('presets')}
+              aria-pressed={activeTab === 'presets'}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                quickStartTab === 'presets'
+                activeTab === 'presets'
                   ? 'bg-surface-elevated text-ink'
                   : 'text-ink-muted hover:text-ink-secondary'
               }`}
@@ -80,9 +92,10 @@ export function CreateSessionQuickStart({
             </button>
             <button
               type="button"
-              onClick={() => setQuickStartTab('templates')}
+              onClick={() => setManualTab('templates')}
+              aria-pressed={activeTab === 'templates'}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                quickStartTab === 'templates'
+                activeTab === 'templates'
                   ? 'bg-surface-elevated text-ink'
                   : 'text-ink-muted hover:text-ink-secondary'
               }`}
@@ -92,7 +105,11 @@ export function CreateSessionQuickStart({
             </button>
           </div>
 
-          {quickStartTab === 'presets' ? (
+          {showLoadingBeforeResolve ? (
+            <div className="rounded-xl border border-hairline bg-canvas/60 px-4 py-3 text-xs text-ink-muted">
+              Chargement de tes modèles...
+            </div>
+          ) : activeTab === 'presets' ? (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               {SESSION_PRESETS.map((preset) => {
                 const launching = expressLaunchingId === preset.id;

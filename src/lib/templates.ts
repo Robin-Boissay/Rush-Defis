@@ -104,11 +104,7 @@ export function buildDuplicateSessionInput(
   const includeParticipants = Boolean(options?.includeParticipants);
   const invitedFriendIds = includeParticipants
     ? Array.from(
-        new Set(
-          source.participants
-            .filter((p) => p.user_id !== hostId)
-            .map((p) => p.user_id),
-        ),
+        new Set(source.participants.filter((p) => p.user_id !== hostId).map((p) => p.user_id)),
       )
     : [];
 
@@ -116,10 +112,7 @@ export function buildDuplicateSessionInput(
   if (source.session.mode === 'competitive_teams') {
     const map: Record<string, string> = {};
     for (const participant of source.participants) {
-      if (
-        (participant.user_id === hostId || includeParticipants) &&
-        participant.team_name
-      ) {
+      if ((participant.user_id === hostId || includeParticipants) && participant.team_name) {
         map[participant.user_id] = participant.team_name;
       }
     }
@@ -151,7 +144,22 @@ export function sortUserTemplates(bundles: SessionBundle[], userId: string): Ses
   return bundles
     .filter((b) => b.session.host_id === userId && Boolean(b.session.is_template))
     .sort(
-      (a, b) =>
-        new Date(b.session.created_at).getTime() - new Date(a.session.created_at).getTime(),
+      (a, b) => new Date(b.session.created_at).getTime() - new Date(a.session.created_at).getTime(),
     );
+}
+
+export type QuickStartTab = 'presets' | 'templates';
+
+/**
+ * Détermine l'onglet actif à l'ouverture du panneau Lancement express :
+ * - si l'utilisateur a choisi un onglet manuellement -> cet onglet
+ * - sinon, s'il a au moins un modèle favori enregistré -> « templates »
+ * - sinon -> « presets » (les 3 presets prêts à jouer de l'application)
+ */
+export function resolveQuickStartTab(
+  customTemplatesCount: number,
+  manualTab: QuickStartTab | null,
+): QuickStartTab {
+  if (manualTab !== null) return manualTab;
+  return customTemplatesCount > 0 ? 'templates' : 'presets';
 }

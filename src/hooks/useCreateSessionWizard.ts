@@ -33,8 +33,8 @@ export function useCreateSessionWizard() {
   const [challenges, setChallenges] = useState<CreateChallengeDraft[]>([]);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
 
-  // Panneau démarrage rapide (Presets & Modèles) sur l'étape 1
-  const [quickStartOpen, setQuickStartOpen] = useState(() => !fromSessionId);
+  // Panneau démarrage rapide (Presets & Modèles) sur l'étape 1 — fermé par défaut
+  const [quickStartOpen, setQuickStartOpen] = useState(false);
   const [expressLaunchingId, setExpressLaunchingId] = useState<string | null>(null);
 
   // Modales bibliothèque & édition de défi
