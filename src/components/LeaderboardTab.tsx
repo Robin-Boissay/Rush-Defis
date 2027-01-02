@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Camera, ChevronRight, Crown, Flame, Swords, Timer, UserPlus } from 'lucide-react';
 import type { Session } from '../types';
 import type { ParticipantStanding, TeamStanding } from '../lib/stats';
+import { computeCoopContributionShares } from '../lib/stats';
 import { formatHumanDuration } from '../lib/format';
 import { dataService } from '../services/dataService';
 import { Avatar } from './Avatar';
@@ -51,20 +52,33 @@ export function LeaderboardTab({
     };
   }, [currentUserId]);
 
-  const topPoints = Math.max(1, participants[0]?.points ?? 0);
-  const totalGroupPoints = participants.reduce((acc, p) => acc + Math.max(0, p.points), 0);
-  const hasScorers = participants.length >= 2 && (participants[0]?.points ?? 0) > 0;
+  const isCoop = session.mode === 'coop';
+  const coopShares = isCoop ? computeCoopContributionShares(participants) : null;
+  const orderedParticipants = isCoop
+    ? [...participants].sort(
+        (a, b) =>
+          (coopShares?.get(b.userId)?.sharePct ?? 0) - (coopShares?.get(a.userId)?.sharePct ?? 0),
+      )
+    : participants;
+
+  const topPoints = Math.max(1, orderedParticipants[0]?.points ?? 0);
+  const topCoopSharePct = isCoop
+    ? Math.max(0, ...orderedParticipants.map((p) => coopShares?.get(p.userId)?.sharePct ?? 0))
+    : 0;
+  const hasScorers =
+    orderedParticipants.length >= 2 &&
+    (isCoop ? topCoopSharePct > 0 : (orderedParticipants[0]?.points ?? 0) > 0);
   const podiumOrder =
-    participants.length >= 3
+    orderedParticipants.length >= 3
       ? [
-          { standing: participants[1], rank: 2 },
-          { standing: participants[0], rank: 1 },
-          { standing: participants[2], rank: 3 },
+          { standing: orderedParticipants[1], rank: 2 },
+          { standing: orderedParticipants[0], rank: 1 },
+          { standing: orderedParticipants[2], rank: 3 },
         ]
-      : participants.length === 2
+      : orderedParticipants.length === 2
         ? [
-            { standing: participants[0], rank: 1 },
-            { standing: participants[1], rank: 2 },
+            { standing: orderedParticipants[0], rank: 1 },
+            { standing: orderedParticipants[1], rank: 2 },
           ]
         : [];
 
@@ -155,6 +169,7 @@ export function LeaderboardTab({
           {podiumOrder.map(({ standing, rank }) => {
             const isFirst = rank === 1;
             const isSecond = rank === 2;
+            const coopEntry = coopShares?.get(standing.userId);
             return (
               <div
                 key={standing.userId}
@@ -189,12 +204,28 @@ export function LeaderboardTab({
                 <p className="mt-1.5 w-full truncate font-display text-xs sm:text-sm font-bold text-ink">
                   {standing.profile.display_name.split(' ')[0]}
                 </p>
-                <p className="font-mono-num text-sm sm:text-base font-bold text-sage">
-                  {standing.points} pts
-                </p>
-                <p className="font-mono-num text-[10px] text-ink-muted">
-                  {standing.completionPct}% perso
-                </p>
+                {isCoop ? (
+                  <>
+                    <p className="font-mono-num text-sm sm:text-base font-bold text-sage">
+                      {coopEntry?.sharePct ?? 0}%
+                    </p>
+                    <p className="text-[10px] text-ink-muted">contrib. équipe</p>
+                    {coopEntry && (
+                      <p className="mt-0.5 w-full truncate font-mono-num text-[10px] text-ink-secondary">
+                        {coopEntry.volumeLabel}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p className="font-mono-num text-sm sm:text-base font-bold text-sage">
+                      {standing.points} pts
+                    </p>
+                    <p className="font-mono-num text-[10px] text-ink-muted">
+                      {standing.completionPct}% perso
+                    </p>
+                  </>
+                )}
               </div>
             );
           })}
@@ -203,15 +234,20 @@ export function LeaderboardTab({
 
       {/* Liste détaillée de tous les participants */}
       <div className="space-y-2.5">
-        {participants.map((p, idx) => {
+        {orderedParticipants.map((p, idx) => {
           const isMe = p.userId === currentUserId;
           const canViewProfile = isMe || acceptedFriendIds.has(p.userId);
           const canAddFriend =
             !isMe && !addedFriendIds.has(p.userId) && !knownFriendIds.has(p.userId);
-          const barWidthPct =
-            p.points > 0 ? Math.max(6, Math.round((p.points / topPoints) * 100)) : 0;
-          const sharePct =
-            totalGroupPoints > 0 ? Math.round((p.points / totalGroupPoints) * 100) : 0;
+          const coopEntry = coopShares?.get(p.userId);
+          const sharePct = coopEntry?.sharePct ?? 0;
+          const barWidthPct = isCoop
+            ? sharePct > 0 && topCoopSharePct > 0
+              ? Math.max(6, Math.round((sharePct / topCoopSharePct) * 100))
+              : 0
+            : p.points > 0
+              ? Math.max(6, Math.round((p.points / topPoints) * 100))
+              : 0;
 
           const identityContent = (
             <>
@@ -236,14 +272,22 @@ export function LeaderboardTab({
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-ink-secondary">
-                  <span className="font-mono-num">
-                    {p.completedIndividual}/{p.totalIndividual}
-                  </span>{' '}
-                  défis perso · <span className="font-mono-num">{p.actionsCount}</span> action
-                  {p.actionsCount > 1 ? 's' : ''}
-                  {session.mode === 'coop' && sharePct > 0 ? ` · ${sharePct}% des pts` : ''}
-                </p>
+                {isCoop ? (
+                  <p className="text-xs text-ink-secondary">
+                    <span className="font-mono-num">
+                      {coopEntry?.volumeLabel ?? 'Aucune action'}
+                    </span>
+                    {sharePct > 0 ? ` · ${sharePct}% de l'effort` : ''}
+                  </p>
+                ) : (
+                  <p className="text-xs text-ink-secondary">
+                    <span className="font-mono-num">
+                      {p.completedIndividual}/{p.totalIndividual}
+                    </span>{' '}
+                    défis perso · <span className="font-mono-num">{p.actionsCount}</span> action
+                    {p.actionsCount > 1 ? 's' : ''}
+                  </p>
+                )}
               </div>
             </>
           );
@@ -312,10 +356,10 @@ export function LeaderboardTab({
                   )}
                   <div className="text-right">
                     <p className="font-mono-num text-base font-bold text-sage">
-                      {session.mode === 'coop' ? `${p.completionPct}%` : `${p.points} pts`}
+                      {isCoop ? `${sharePct}%` : `${p.points} pts`}
                     </p>
                     <p className="font-mono-num text-[11px] text-ink-muted">
-                      {session.mode === 'coop' ? `${p.points} pts` : `${p.completionPct}% perso`}
+                      {isCoop ? 'contrib. équipe' : `${p.completionPct}% perso`}
                     </p>
                   </div>
                 </div>

@@ -34,8 +34,6 @@ const LEGACY_LINE_LIMITS = {
   'src/components/ShareCardButton.tsx': 682,
   'src/pages/FriendProfilePage.tsx': 687,
   'src/lib/stats/standings.ts': 689,
-  'src/components/ChallengeFormModal.tsx': 728,
-  'src/pages/SessionPage.tsx': 731,
   'src/lib/profileHighlights.ts': 810,
   'src/services/repositories/demoRepository.ts': 828,
   'src/components/ProfileSettingsSection.tsx': 868,

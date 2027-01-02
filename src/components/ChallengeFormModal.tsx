@@ -1,15 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  Camera,
-  CheckSquare,
-  ChevronDown,
-  Hash,
-  Info,
-  Loader2,
-  Timer,
-  X,
-} from 'lucide-react';
+import { AlertTriangle, Info, Loader2, X } from 'lucide-react';
 import type {
   ChallengeScope,
   ChallengeType,
@@ -27,6 +17,10 @@ import {
 } from '../lib/exercises';
 import { validateChallengeForm } from '../lib/challengeValidation';
 import { ExercisePicker } from './ExercisePicker';
+import {
+  ChallengeFormatFields,
+  type ChallengeCategory,
+} from './challengeForm/ChallengeFormatFields';
 
 interface ChallengeFormModalProps {
   open: boolean;
@@ -41,16 +35,12 @@ interface ChallengeFormModalProps {
   onSubmit: (draft: CreateChallengeDraft) => Promise<void>;
 }
 
-const TYPE_OPTIONS: { value: ChallengeType; label: string; icon: typeof CheckSquare }[] = [
-  { value: 'counter', label: 'Compteur', icon: Hash },
-  { value: 'timer', label: 'Chrono', icon: Timer },
-  { value: 'boolean', label: 'Validation', icon: CheckSquare },
-  { value: 'photo_periodic', label: 'Photo / h', icon: Camera },
-];
-
-function getTypeLabel(type: ChallengeType): string {
-  return TYPE_OPTIONS.find((opt) => opt.value === type)?.label ?? type;
-}
+const TYPE_LABELS: Record<ChallengeType, string> = {
+  counter: 'Compteur',
+  timer: 'Chrono',
+  boolean: 'Validation',
+  photo_periodic: 'Photo / h',
+};
 
 function getInitialTargetInput(initialChallenge?: CreateChallengeDraft | null): string {
   if (!initialChallenge) return '100';
@@ -93,7 +83,7 @@ export function ChallengeFormModal({
     () => initialChallenge?.exercise_id ?? null,
   );
   const [title, setTitle] = useState(() => initialChallenge?.title ?? '');
-  const [category, setCategory] = useState<'sport' | 'gaming' | 'fun' | 'other'>(
+  const [category, setCategory] = useState<ChallengeCategory>(
     () => initialChallenge?.category ?? 'sport',
   );
   const [scope, setScope] = useState<ChallengeScope>(() => initialChallenge?.scope ?? 'individual');
@@ -109,6 +99,7 @@ export function ChallengeFormModal({
   const [intervalInput, setIntervalInput] = useState(() =>
     String(initialChallenge?.interval_minutes ?? 60),
   );
+  const [formatExpanded, setFormatExpanded] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -169,12 +160,11 @@ export function ChallengeFormModal({
 
   const isTypeChangedWithLogs =
     isEditing && existingLogsCount > 0 && initialChallenge && type !== initialChallenge.type;
-
   const isSportUnified = category === 'sport' && (type === 'counter' || type === 'timer');
+  const canCollapseFormat = exerciseId !== null && isSportUnified;
 
   const handleClose = () => {
-    if (submitting) return;
-    onClose();
+    if (!submitting) onClose();
   };
 
   const handleSelectExercise = (exercise: ExerciseDefinition) => {
@@ -182,17 +172,24 @@ export function ChallengeFormModal({
     setError(null);
     setExerciseId(exercise.id);
     setTitle(exercise.name);
+    setCategory('sport');
     setType(exercise.default_type);
     setUnit(exercise.default_unit);
     setQuickSteps(exercise.default_quick_steps.join(', '));
+    setFormatExpanded(false);
     if (exercise.default_type === 'timer') {
       if (type !== 'timer') setTargetInput('15');
     } else if (type !== 'counter') {
       setTargetInput('100');
     }
-    if (pointsInput.trim() === '' || pointsInput.trim() === '0' || Number(pointsInput) <= 0) {
+    if (!pointsInput.trim() || pointsInput.trim() === '0' || Number(pointsInput) <= 0) {
       setPointsInput('100');
     }
+  };
+
+  const handleCategoryChange = (nextCategory: ChallengeCategory) => {
+    setCategory(nextCategory);
+    if (nextCategory !== 'sport') setExerciseId(null);
   };
 
   const handleTypeChange = (next: ChallengeType) => {
@@ -200,9 +197,7 @@ export function ChallengeFormModal({
     setError(null);
     setType(next);
 
-    if (next === 'boolean' || next === 'photo_periodic') {
-      setExerciseId(null);
-    }
+    if (next === 'boolean' || next === 'photo_periodic') setExerciseId(null);
 
     if (initialChallenge && next === initialChallenge.type) {
       setTargetInput(getInitialTargetInput(initialChallenge));
@@ -221,12 +216,7 @@ export function ChallengeFormModal({
 
     if (next !== 'photo_periodic') {
       const parsedPts = Number(pointsInput.trim());
-      if (
-        !pointsInput.trim() ||
-        pointsInput.trim() === '0' ||
-        !Number.isFinite(parsedPts) ||
-        parsedPts <= 0
-      ) {
+      if (!pointsInput.trim() || !Number.isFinite(parsedPts) || parsedPts <= 0) {
         setPointsInput('100');
       }
     }
@@ -270,9 +260,8 @@ export function ChallengeFormModal({
 
     if (!validation.ok) {
       const lower = validation.error.toLowerCase();
-      if (lower.includes('bouton') || (isCoopMode && lower.includes('points'))) {
-        setAdvancedOpen(true);
-      }
+      if (lower.includes('bouton') || lower.includes('points')) setAdvancedOpen(true);
+      if (lower.includes('intervalle')) setFormatExpanded(true);
       setError(validation.error);
       return;
     }
@@ -300,7 +289,6 @@ export function ChallengeFormModal({
         className="flex w-full max-w-lg max-h-[90dvh] flex-col overflow-hidden rounded-xl border border-hairline-strong bg-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Sticky header */}
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline px-5 py-4">
           <div>
             <h2 id={titleId} className="font-display text-lg font-bold tracking-tight text-ink">
@@ -309,7 +297,7 @@ export function ChallengeFormModal({
             <p className="text-xs text-ink-secondary">
               {isEditing
                 ? 'Ajuste les paramètres du défi en direct.'
-                : 'Choisis un compteur, un chrono, une validation ou un suivi photo.'}
+                : 'Choisis un exercice puis ajuste l’objectif, ou crée un défi libre.'}
             </p>
           </div>
           <button
@@ -323,42 +311,12 @@ export function ChallengeFormModal({
           </button>
         </div>
 
-        {/* Scrollable form body + sticky footer */}
         <form
           onSubmit={(e) => void handleSubmit(e)}
           noValidate
           className="flex min-h-0 flex-1 flex-col"
         >
           <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-4">
-            {/* Type selector */}
-            <div>
-              <label className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
-                Type de défi
-              </label>
-              <div className="mt-1.5 grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {TYPE_OPTIONS.map(({ value, label, icon: Icon }) => {
-                  const active = type === value;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => handleTypeChange(value)}
-                      className={`flex flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
-                        active
-                          ? 'border-sage/45 bg-sage-soft text-sage'
-                          : 'border-hairline bg-canvas text-ink-secondary hover:border-hairline-strong hover:text-ink'
-                      }`}
-                    >
-                      <Icon className="h-4 w-4" />
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Warning if changing type on a challenge that already has logs */}
             {isTypeChangedWithLogs && initialChallenge && (
               <div className="flex items-start gap-2.5 rounded-lg border border-copper/45 bg-copper-soft px-3.5 py-2.5 text-xs text-ink">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-copper" />
@@ -368,7 +326,7 @@ export function ChallengeFormModal({
                     {existingLogsCount > 1 ? 's' : ''}
                   </p>
                   <p className="text-[11px] leading-relaxed text-ink-secondary">
-                    Passer de « {getTypeLabel(initialChallenge.type)} » à « {getTypeLabel(type)} »
+                    Passer de « {TYPE_LABELS[initialChallenge.type]} » à « {TYPE_LABELS[type]} »
                     conserve les entrées existantes, mais leurs valeurs seront interprétées dans le
                     nouveau format.
                   </p>
@@ -376,7 +334,6 @@ export function ChallengeFormModal({
               </div>
             )}
 
-            {/* Reassurance info when editing a challenge with logs without changing type */}
             {isEditing && existingLogsCount > 0 && !isTypeChangedWithLogs && (
               <div className="flex items-center gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 text-[11px] text-ink-secondary">
                 <Info className="h-3.5 w-3.5 shrink-0 text-sage" />
@@ -387,7 +344,6 @@ export function ChallengeFormModal({
               </div>
             )}
 
-            {/* Exercice sport unifié ou Titre classique */}
             <div>
               <label
                 htmlFor="challenge-title-input"
@@ -448,249 +404,44 @@ export function ChallengeFormModal({
               </div>
             </div>
 
-            {/* Scope + Category */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label
-                  htmlFor="challenge-scope-select"
-                  className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
-                >
-                  Portée
-                </label>
-                <select
-                  id="challenge-scope-select"
-                  value={scope}
-                  disabled={submitting}
-                  onChange={(e) => setScope(e.target.value as ChallengeScope)}
-                  className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-canvas px-3 py-2.5 text-xs text-ink focus:border-copper/60 focus:outline-none disabled:opacity-60"
-                >
-                  <option value="individual">Par personne</option>
-                  <option value="collective">Collectif</option>
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="challenge-category-select"
-                  className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
-                >
-                  Catégorie
-                </label>
-                <select
-                  id="challenge-category-select"
-                  value={category}
-                  disabled={submitting}
-                  onChange={(e) => {
-                    const nextCategory = e.target.value as 'sport' | 'gaming' | 'fun' | 'other';
-                    setCategory(nextCategory);
-                    if (nextCategory !== 'sport') {
-                      setExerciseId(null);
-                    }
-                  }}
-                  className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-canvas px-3 py-2.5 text-xs text-ink focus:border-copper/60 focus:outline-none disabled:opacity-60"
-                >
-                  <option value="sport">Sport</option>
-                  <option value="gaming">Gaming</option>
-                  <option value="fun">Fun / Photo</option>
-                  <option value="other">Autre</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Type-specific fields */}
-            {type !== 'boolean' && (
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="challenge-target-input"
-                    className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
-                  >
-                    {type === 'timer'
-                      ? 'Objectif (minutes)'
-                      : type === 'photo_periodic'
-                        ? 'Nombre de photos'
-                        : 'Objectif'}
-                  </label>
-                  <input
-                    id="challenge-target-input"
-                    type="text"
-                    inputMode={type === 'photo_periodic' ? 'numeric' : 'decimal'}
-                    value={targetInput}
-                    disabled={submitting}
-                    onChange={(e) => {
-                      setTargetInput(e.target.value);
-                      if (error) setError(null);
-                    }}
-                    placeholder={type === 'timer' ? '15' : type === 'photo_periodic' ? '10' : '100'}
-                    className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2.5 font-mono-num text-sm text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-60"
-                  />
-                </div>
-
-                {type === 'counter' && (
-                  <div>
-                    <label
-                      htmlFor="challenge-unit-input"
-                      className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
-                    >
-                      Unité
-                    </label>
-                    <input
-                      id="challenge-unit-input"
-                      type="text"
-                      maxLength={32}
-                      value={unit}
-                      disabled={submitting}
-                      onChange={(e) => setUnit(e.target.value)}
-                      placeholder="pompes, wins, km..."
-                      className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-60"
-                    />
-                  </div>
-                )}
-
-                {type === 'photo_periodic' && (
-                  <div>
-                    <label
-                      htmlFor="challenge-interval-input"
-                      className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
-                    >
-                      Intervalle (min)
-                    </label>
-                    <input
-                      id="challenge-interval-input"
-                      type="text"
-                      inputMode="numeric"
-                      value={intervalInput}
-                      disabled={submitting}
-                      onChange={(e) => {
-                        setIntervalInput(e.target.value);
-                        if (error) setError(null);
-                      }}
-                      placeholder="60"
-                      className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2.5 font-mono-num text-sm text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-60"
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
-            {type !== 'photo_periodic' && !isCoopMode && (
-              <div>
-                <label
-                  htmlFor="challenge-points-input"
-                  className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
-                >
-                  Points attribués
-                </label>
-                <input
-                  id="challenge-points-input"
-                  type="text"
-                  inputMode="numeric"
-                  value={pointsInput}
-                  disabled={submitting}
-                  onChange={(e) => {
-                    setPointsInput(e.target.value);
-                    if (error) setError(null);
-                  }}
-                  placeholder="100"
-                  className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2 font-mono-num text-sm text-copper placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-60"
-                />
-              </div>
-            )}
-
-            {type === 'photo_periodic' && (
-              <div className="flex items-start gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 text-[11px] text-ink-secondary">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-muted" />
-                <span>
-                  Les défis photo/heure ne rapportent pas de points et ne bloquent pas la fin de
-                  session.
-                </span>
-              </div>
-            )}
-
-            {(type === 'counter' || (isCoopMode && type !== 'photo_periodic')) && (
-              <div className="rounded-lg border border-hairline bg-canvas/55">
-                <button
-                  type="button"
-                  onClick={() => setAdvancedOpen((v) => !v)}
-                  aria-expanded={advancedOpen}
-                  className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-ink-secondary transition-colors hover:text-ink cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <span>Options avancées</span>
-                    <span className="font-mono-num text-[10px] font-normal text-ink-muted">
-                      {type === 'counter' && isCoopMode
-                        ? 'Boutons rapides · points'
-                        : type === 'counter'
-                          ? 'Boutons rapides'
-                          : 'Points (optionnel en coop)'}
-                    </span>
-                  </span>
-                  <ChevronDown
-                    className={`h-4 w-4 shrink-0 text-ink-muted transition-transform duration-200 ${
-                      advancedOpen ? 'rotate-180 text-copper' : ''
-                    }`}
-                  />
-                </button>
-
-                {advancedOpen && (
-                  <div className="space-y-3 border-t border-hairline px-3.5 py-3">
-                    {type === 'counter' && (
-                      <div>
-                        <label
-                          htmlFor="challenge-steps-input"
-                          className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
-                        >
-                          Boutons rapides (séparés par des virgules)
-                        </label>
-                        <input
-                          id="challenge-steps-input"
-                          type="text"
-                          value={quickSteps}
-                          disabled={submitting}
-                          onChange={(e) => {
-                            setQuickSteps(e.target.value);
-                            if (error) setError(null);
-                          }}
-                          placeholder="5, 10, 20, 50"
-                          className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-surface px-3.5 py-2 font-mono-num text-xs text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-60"
-                        />
-                        <p className="mt-1 text-[11px] text-ink-muted">
-                          Max 6 valeurs positives. Laisse vide pour utiliser 1, 5, 10, 25.
-                        </p>
-                      </div>
-                    )}
-
-                    {isCoopMode && (
-                      <div>
-                        <label
-                          htmlFor="challenge-points-input"
-                          className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
-                        >
-                          Points attribués (masqués en Coop)
-                        </label>
-                        <input
-                          id="challenge-points-input"
-                          type="text"
-                          inputMode="numeric"
-                          value={pointsInput}
-                          disabled={submitting}
-                          onChange={(e) => {
-                            setPointsInput(e.target.value);
-                            if (error) setError(null);
-                          }}
-                          placeholder="100"
-                          className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-surface px-3.5 py-2 font-mono-num text-sm text-copper placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-60"
-                        />
-                        <p className="mt-1 text-[11px] text-ink-muted">
-                          En mode coopératif seul le 100 % collectif compte. Ces points serviront si
-                          tu bascules en compétitif.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            <ChallengeFormatFields
+              idPrefix="challenge"
+              canCollapse={canCollapseFormat}
+              formatExpanded={formatExpanded}
+              onToggleFormatExpanded={() => setFormatExpanded((v) => !v)}
+              type={type}
+              category={category}
+              unit={unit}
+              targetInput={targetInput}
+              scope={scope}
+              intervalInput={intervalInput}
+              isCoopMode={isCoopMode}
+              advancedOpen={advancedOpen}
+              onToggleAdvancedOpen={() => setAdvancedOpen((v) => !v)}
+              quickSteps={quickSteps}
+              pointsInput={pointsInput}
+              disabled={submitting}
+              onTypeChange={handleTypeChange}
+              onCategoryChange={handleCategoryChange}
+              onUnitChange={setUnit}
+              onTargetChange={(val) => {
+                setTargetInput(val);
+                if (error) setError(null);
+              }}
+              onScopeChange={setScope}
+              onIntervalChange={(val) => {
+                setIntervalInput(val);
+                if (error) setError(null);
+              }}
+              onQuickStepsChange={(val) => {
+                setQuickSteps(val);
+                if (error) setError(null);
+              }}
+              onPointsChange={(val) => {
+                setPointsInput(val);
+                if (error) setError(null);
+              }}
+            />
 
             {error && (
               <div
@@ -702,7 +453,6 @@ export function ChallengeFormModal({
             )}
           </div>
 
-          {/* Sticky footer */}
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-hairline bg-surface px-5 py-3.5">
             <button
               type="button"

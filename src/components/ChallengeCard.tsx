@@ -3,42 +3,21 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
-  CheckCircle2,
-  Clock,
-  Dumbbell,
-  Gamepad2,
+  ChevronDown,
+  ChevronUp,
   Loader2,
-  Pause,
   Pencil,
-  Sparkles,
   Trash2,
   TrendingUp,
-  User,
-  Users,
 } from 'lucide-react';
 import { formatChallengeValue } from '../lib/format';
-import {
-  computeChallengeTargetPace,
-  getChallengePooledValue,
-  getCompletionRatio,
-  getEffectiveChallengeTarget,
-  getSessionRemainingSeconds,
-  getUserContributionForChallenge,
-  isPooledPerPersonChallenge,
-} from '../lib/stats';
 import { AnimatedNumber } from './AnimatedNumber';
 import { ChallengeCounterControls } from './challengeCard/ChallengeCounterControls';
+import { ChallengeDetailsMeta } from './challengeCard/ChallengeDetailsMeta';
 import { ChallengePhotoControls } from './challengeCard/ChallengePhotoControls';
 import { ChallengeTimerControls } from './challengeCard/ChallengeTimerControls';
-import type { ChallengeCardProps, ChallengeContribution } from './challengeCard/types';
+import { computeChallengeCardMetrics, type ChallengeCardProps } from './challengeCard/types';
 import { useChallengeStopwatch } from './challengeCard/useChallengeStopwatch';
-
-const CATEGORY_ICON = {
-  sport: Dumbbell,
-  gaming: Gamepad2,
-  fun: Sparkles,
-  other: CheckCircle2,
-};
 
 export function ChallengeCard({
   session,
@@ -57,8 +36,10 @@ export function ChallengeCard({
   onMoveDown,
   onLog,
   onUndo,
+  onCollapseCompact,
 }: ChallengeCardProps) {
   const [busy, setBusy] = useState(false);
+  const [cardDetailsOpen, setCardDetailsOpen] = useState(false);
 
   const triggerLog = async (delta: number, note?: string | null) => {
     if (disabled || busy || delta <= 0) return;
@@ -79,61 +60,29 @@ export function ChallengeCard({
     onSaveSeconds: triggerLog,
   });
 
-  // Déterminer le groupe concerné (toute la session en coop, ou l'équipe du joueur en mode équipes)
-  const myParticipant = participants.find((p) => p.user_id === currentUserId);
-  const scopedParticipants =
-    session.mode === 'competitive_teams' && myParticipant?.team_name
-      ? participants.filter((p) => p.team_name === myParticipant.team_name)
-      : participants;
-  const scopedMemberIds =
-    session.mode === 'competitive_teams' && myParticipant?.team_name
-      ? new Set(scopedParticipants.map((p) => p.user_id))
-      : undefined;
-
-  const isPooledPerPerson = isPooledPerPersonChallenge(challenge, session.mode);
-  const isSharedGoal = challenge.scope === 'collective' || isPooledPerPerson;
-  const effectiveTarget = getEffectiveChallengeTarget(
-    challenge,
-    session.mode,
-    scopedParticipants.length,
-  );
-
-  const currentVal =
-    session.mode === 'competitive_solo' && challenge.scope === 'individual'
-      ? getUserContributionForChallenge(challenge, logs, currentUserId)
-      : getChallengePooledValue(challenge, logs, scopedMemberIds);
-
-  const myPersonalVal = getUserContributionForChallenge(challenge, logs, currentUserId);
-  const ratio = getCompletionRatio(currentVal, effectiveTarget);
-  const pct = Math.round(ratio * 100);
-  const isDone = ratio >= 1;
-
-  const remainingSeconds = getSessionRemainingSeconds(session, nowMs);
-  const targetPace = computeChallengeTargetPace({
-    challenge,
-    currentValue: currentVal,
+  const {
+    scopedParticipants,
+    isPooledPerPerson,
     effectiveTarget,
-    remainingSeconds,
-    sessionStatus: session.status,
-    groupSize: isSharedGoal ? scopedParticipants.length : 1,
+    currentVal,
+    pct,
+    isDone,
+    targetPace,
+    showPaceAlert,
+    contributions,
+    hasContributions,
+    myLastLog,
+  } = computeChallengeCardMetrics({
+    session,
+    challenge,
+    participants,
+    logs,
+    currentUserId,
+    nowMs,
   });
 
-  // Contributions par joueur dans le groupe concerné (pour afficher ex: "Toi : 600 · Lucas : 200")
-  const contributions: ChallengeContribution[] = scopedParticipants
-    .map((p) => ({
-      userId: p.user_id,
-      name: p.user_id === currentUserId ? 'Toi' : p.profile?.display_name.split(' ')[0] || 'Ami',
-      value: getUserContributionForChallenge(challenge, logs, p.user_id),
-    }))
-    .filter((c) => c.value > 0 || c.userId === currentUserId)
-    .sort((a, b) => b.value - a.value);
-
-  // Dernier log actif de l'utilisateur sur ce défi (pour Undo rapide)
-  const myLastLog = logs
-    .filter((l) => !l.deleted_at && l.challenge_id === challenge.id && l.user_id === currentUserId)
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
-
-  const CatIcon = CATEGORY_ICON[challenge.category] || CheckCircle2;
+  const showPoints =
+    session.mode !== 'coop' && challenge.type !== 'photo_periodic' && challenge.points > 0;
 
   const handleBooleanToggle = async () => {
     if (disabled || busy) return;
@@ -157,12 +106,19 @@ export function ChallengeCard({
     }
   };
 
-  const hasContributions =
-    challenge.type !== 'boolean' &&
-    session.mode !== 'competitive_solo' &&
-    (myPersonalVal > 0 || contributions.some((c) => c.value > 0));
-  const showInlineContributions =
-    hasContributions && (challenge.type !== 'counter' || disabled || manageMode);
+  const detailsMetaNode = (
+    <ChallengeDetailsMeta
+      challenge={challenge}
+      isPooledPerPerson={isPooledPerPerson}
+      scopedParticipantsCount={scopedParticipants.length}
+      targetPace={targetPace}
+      showTargetPace={!showPaceAlert}
+      hasContributions={hasContributions}
+      contributions={contributions}
+      currentUserId={currentUserId}
+      withTopBorder={!disabled && !manageMode && challenge.type !== 'boolean'}
+    />
+  );
 
   return (
     <article
@@ -224,47 +180,40 @@ export function ChallengeCard({
         </div>
       )}
 
-      {/* En-tête épuré sans boîte d'icône ni empilement de pilules */}
+      {/* Bouton discret « Réduire » quand la carte est dépliée depuis la vue compacte */}
+      {onCollapseCompact && !manageMode && (
+        <div className="mb-2 flex justify-end">
+          <button
+            type="button"
+            onClick={onCollapseCompact}
+            aria-expanded={true}
+            className="inline-flex min-h-7 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:bg-surface-elevated hover:text-ink transition-colors cursor-pointer"
+          >
+            <ChevronUp className="h-3.5 w-3.5" />
+            Réduire
+          </button>
+        </div>
+      )}
+
+      {/* Zone 1 : En-tête ultra-scannable (titre + progression chiffrée alignée à droite) */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-num text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-muted">
-            <span className="inline-flex items-center gap-1 text-ink-secondary">
-              {isDone ? (
-                <Check className="h-3 w-3 text-sage stroke-[2.75]" />
-              ) : (
-                <CatIcon className="h-3 w-3 text-ink-muted" />
-              )}
-              {challenge.scope === 'collective' ? (
-                <>
-                  <Users className="h-2.5 w-2.5" /> Collectif
-                </>
-              ) : isPooledPerPerson ? (
-                <>
-                  <Users className="h-2.5 w-2.5" /> Par pers. ×
-                  {Math.max(1, scopedParticipants.length)}
-                </>
-              ) : (
-                <>
-                  <User className="h-2.5 w-2.5" /> Perso
-                </>
-              )}
-            </span>
-
-            {session.mode !== 'coop' &&
-              challenge.type !== 'photo_periodic' &&
-              challenge.points > 0 && <span className="text-copper">· {challenge.points} pts</span>}
+          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            {isDone && (
+              <Check
+                className="h-4 w-4 shrink-0 self-center text-sage stroke-[2.75]"
+                aria-hidden="true"
+              />
+            )}
+            <h3 className="break-words font-display text-base font-bold leading-snug text-ink">
+              {challenge.title}
+            </h3>
+            {showPoints && (
+              <span className="shrink-0 font-mono-num text-[11px] font-semibold text-copper">
+                · {challenge.points} pts
+              </span>
+            )}
           </div>
-
-          <h3 className="mt-1 break-words font-display text-base font-bold leading-snug text-ink">
-            {challenge.title}
-          </h3>
-
-          {isPooledPerPerson && challenge.type !== 'boolean' && (
-            <p className="mt-0.5 text-[11px] text-ink-muted">
-              Base {formatChallengeValue(challenge.type, challenge.target_value, challenge.unit)}
-              /pers. · Total partagé
-            </p>
-          )}
         </div>
 
         {/* Compteur chiffré aligné à droite */}
@@ -295,9 +244,9 @@ export function ChallengeCard({
         </div>
       </div>
 
-      {/* Barre de progression fine */}
+      {/* Zone 2 : Barre de progression fine */}
       {challenge.type !== 'boolean' && (
-        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated">
+        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated">
           <div
             className="h-full rounded-full bg-sage transition-all duration-300"
             style={{ width: `${pct}%` }}
@@ -305,85 +254,71 @@ export function ChallengeCard({
         </div>
       )}
 
-      {/* Rythme cible & répartition inline (repliée dans le tiroir pour les compteurs actifs) */}
-      {(targetPace || showInlineContributions) && (
-        <div className="mt-2.5 space-y-1.5 text-xs">
-          {targetPace && (
-            <div
-              className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] ${
-                targetPace.status === 'paused'
-                  ? 'text-copper'
-                  : targetPace.status === 'waiting'
-                    ? 'text-steel'
-                    : targetPace.isUnderOneHour
-                      ? 'text-copper'
-                      : 'text-ink-secondary'
-              }`}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                {targetPace.status === 'paused' ? (
-                  <Pause className="h-3 w-3 shrink-0" />
-                ) : targetPace.status === 'waiting' ? (
-                  <Clock className="h-3 w-3 shrink-0" />
-                ) : (
-                  <TrendingUp
-                    className={`h-3 w-3 shrink-0 ${
-                      targetPace.isUnderOneHour ? 'text-copper' : 'text-sage'
-                    }`}
-                  />
-                )}
-                <span>{targetPace.label}</span>
-              </span>
-              {targetPace.perPersonLabel && (
-                <span className="font-mono-num text-[11px] text-ink-muted">
-                  · {targetPace.perPersonLabel}
-                </span>
-              )}
-            </div>
-          )}
-
-          {showInlineContributions && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-muted">
-              {contributions.map((c) => (
-                <span
-                  key={c.userId}
-                  className={`inline-flex items-baseline gap-1 ${
-                    c.userId === currentUserId ? 'text-ink font-semibold' : ''
-                  }`}
-                >
-                  <span>{c.name}</span>
-                  <span className="font-mono-num font-bold">
-                    {formatChallengeValue(challenge.type, c.value, '')}
-                  </span>
-                </span>
-              ))}
-            </div>
+      {/* Alerte de rythme conseillé uniquement en cas de retard */}
+      {showPaceAlert && targetPace && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-copper">
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <TrendingUp className="h-3 w-3 shrink-0" />
+            <span>{targetPace.label}</span>
+          </span>
+          {targetPace.perPersonLabel && (
+            <span className="font-mono-num text-[11px] text-ink-muted">
+              · {targetPace.perPersonLabel}
+            </span>
           )}
         </div>
       )}
 
       {/* Contrôles tactiles par type (zones >= 44px pour les actions principales) */}
-      {!disabled && !manageMode && (
-        <div className="mt-3.5 border-t border-hairline pt-3">
+      {!disabled && !manageMode ? (
+        <div className="mt-3 border-t border-hairline pt-3">
           {/* 1. BOOLEAN */}
           {challenge.type === 'boolean' && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleBooleanToggle()}
-              className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-display text-sm font-bold transition-all active:scale-[0.985] cursor-pointer ${
-                isDone
-                  ? 'border border-sage/35 bg-sage-soft text-sage hover:bg-sage/20'
-                  : 'bg-ink text-canvas hover:opacity-90'
-              }`}
-            >
-              {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Check className="h-4 w-4 stroke-[2.5]" />
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleBooleanToggle()}
+                className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-display text-sm font-bold transition-all active:scale-[0.985] cursor-pointer ${
+                  isDone
+                    ? 'border border-sage/35 bg-sage-soft text-sage hover:bg-sage/20'
+                    : 'bg-ink text-canvas hover:opacity-90'
+                }`}
+              >
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Check className="h-4 w-4 stroke-[2.5]" />
+                )}
+                {isDone ? 'Défi validé (cliquer pour annuler)' : 'Marquer comme réussi'}
+              </button>
+
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setCardDetailsOpen((v) => !v)}
+                  aria-expanded={cardDetailsOpen}
+                  className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                    cardDetailsOpen
+                      ? 'bg-surface-elevated text-ink'
+                      : 'text-ink-muted hover:bg-surface-elevated/60 hover:text-ink-secondary'
+                  }`}
+                >
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+                      cardDetailsOpen ? 'rotate-180 text-copper' : ''
+                    }`}
+                  />
+                  <span>Détails</span>
+                </button>
+              </div>
+
+              {cardDetailsOpen && (
+                <div className="rounded-lg border border-hairline bg-canvas/70 p-2.5">
+                  {detailsMetaNode}
+                </div>
               )}
-              {isDone ? 'Défi validé (cliquer pour annuler)' : 'Marquer comme réussi'}
-            </button>
+            </div>
           )}
 
           {/* 2. COUNTER */}
@@ -392,9 +327,7 @@ export function ChallengeCard({
               challenge={challenge}
               busy={busy}
               myLastLog={myLastLog}
-              hasContributions={hasContributions}
-              contributions={contributions}
-              currentUserId={currentUserId}
+              detailsMeta={detailsMetaNode}
               onTriggerLog={triggerLog}
               onUndo={onUndo}
             />
@@ -409,6 +342,7 @@ export function ChallengeCard({
               busy={busy}
               disabled={disabled}
               myLastLog={myLastLog}
+              detailsMeta={detailsMetaNode}
               stopwatch={stopwatch}
               onTriggerLog={triggerLog}
               onUndo={onUndo}
@@ -424,9 +358,39 @@ export function ChallengeCard({
               nowMs={nowMs}
               disabled={disabled}
               busy={busy}
+              myLastLog={myLastLog}
+              detailsMeta={detailsMetaNode}
               onBusyChange={setBusy}
               onLog={onLog}
+              onUndo={onUndo}
             />
+          )}
+        </div>
+      ) : (
+        /* Salle d'attente, session terminée ou mode gestion : tiroir Détails dépliable propre */
+        <div className="mt-2.5 space-y-2">
+          <button
+            type="button"
+            onClick={() => setCardDetailsOpen((v) => !v)}
+            aria-expanded={cardDetailsOpen}
+            className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+              cardDetailsOpen
+                ? 'bg-surface-elevated text-ink'
+                : 'text-ink-muted hover:bg-surface-elevated/60 hover:text-ink-secondary'
+            }`}
+          >
+            <ChevronDown
+              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+                cardDetailsOpen ? 'rotate-180 text-copper' : ''
+              }`}
+            />
+            <span>Détails</span>
+          </button>
+
+          {cardDetailsOpen && (
+            <div className="rounded-lg border border-hairline bg-canvas/70 p-2.5">
+              {detailsMetaNode}
+            </div>
           )}
         </div>
       )}

@@ -1,6 +1,7 @@
 import type { SessionBundle, SessionMode, SessionStatus } from '../../types';
 import { formatChallengeValue, formatHumanDuration, formatShortDate, getInitials } from '../format';
 import {
+  computeCoopContributionShares,
   computeSessionBadges,
   computeStandings,
   getActiveLogs,
@@ -9,6 +10,7 @@ import {
   getEffectiveChallengeTarget,
   getParticipantName,
   getSessionElapsedSeconds,
+  type CoopContributionEntry,
 } from '../stats';
 import {
   MAX_SHARE_CARD_BADGES,
@@ -24,6 +26,15 @@ import {
   type ShareCardPhotoItem,
   type ShareCardPodiumEntry,
 } from './types';
+
+const shareCardCoopShares = new WeakMap<ShareCardData, Map<string, CoopContributionEntry>>();
+
+export function getShareCardCoopEntry(
+  data: ShareCardData,
+  userId: string,
+): CoopContributionEntry | undefined {
+  return shareCardCoopShares.get(data)?.get(userId);
+}
 
 export function getAvailableMosaicTemplates(totalPhotosCount: number): ShareCardMosaicTemplate[] {
   const safeCount = Number.isFinite(totalPhotosCount)
@@ -222,8 +233,16 @@ export function buildShareCardData(
   const activeLogs = getActiveLogs(bundle.logs);
   const standings = computeStandings(bundle);
   const allBadges = computeSessionBadges(bundle);
+  const isCoop = session.mode === 'coop';
+  const coopShares = isCoop ? computeCoopContributionShares(standings.participants) : null;
+  const orderedParticipants = isCoop
+    ? [...standings.participants].sort(
+        (a, b) =>
+          (coopShares?.get(b.userId)?.sharePct ?? 0) - (coopShares?.get(a.userId)?.sharePct ?? 0),
+      )
+    : standings.participants;
 
-  const podium: ShareCardPodiumEntry[] = standings.participants
+  const podium: ShareCardPodiumEntry[] = orderedParticipants
     .slice(0, MAX_SHARE_CARD_PODIUM)
     .map((entry, idx) => ({
       rank: (idx + 1) as 1 | 2 | 3,
@@ -235,7 +254,20 @@ export function buildShareCardData(
       initials: getInitials(entry.profile.display_name),
     }));
 
-  const badges = allBadges.slice(0, MAX_SHARE_CARD_BADGES);
+  const badges = allBadges
+    .map((badge) => {
+      if (!isCoop || badge.id !== 'mvp') return badge;
+      const share = coopShares?.get(badge.userId);
+      return {
+        ...badge,
+        title: 'Moteur du groupe',
+        description: "Plus forte contribution à l'effort collectif",
+        metricLabel: share
+          ? `${share.sharePct}% de l'effort`
+          : `${orderedParticipants[0]?.completionPct ?? 0}%`,
+      };
+    })
+    .slice(0, MAX_SHARE_CARD_BADGES);
 
   const allPhotos = getSessionShareCardPhotos(bundle);
   const photos = resolveMosaicPhotos(allPhotos, options);
@@ -272,7 +304,7 @@ export function buildShareCardData(
   const dateSource = session.ended_at || session.started_at || session.created_at;
   const elapsedSeconds = getSessionElapsedSeconds(session);
 
-  return {
+  const cardData: ShareCardData = {
     title: session.title,
     mode: session.mode,
     modeLabel: getSessionModeLabel(session.mode),
@@ -291,6 +323,12 @@ export function buildShareCardData(
     challengeHighlights,
     fileName: buildShareCardFileName(session.title),
   };
+
+  if (coopShares) {
+    shareCardCoopShares.set(cardData, coopShares);
+  }
+
+  return cardData;
 }
 
 export function computeMosaicLayout(photoCount: number): MosaicLayout {

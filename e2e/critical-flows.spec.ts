@@ -66,6 +66,8 @@ test.describe('Parcours critiques RushDéfis (Mode Démo mobile)', () => {
     await expect(bedwarsCard).toBeVisible();
     await expect(bedwarsCard).toContainText('6 / 10 wins');
     await expect(bedwarsCard).toContainText('60%');
+    // Zéro mention de points arbitraires en mode Coop sur la carte
+    await expect(bedwarsCard).not.toContainText(/\bpts\b/i);
 
     // Incrément optimiste +1
     await bedwarsCard.getByRole('button', { name: '+1', exact: true }).click();
@@ -84,11 +86,16 @@ test.describe('Parcours critiques RushDéfis (Mode Démo mobile)', () => {
     await expect(bedwarsCard).toContainText('6 / 10 wins');
     await expect(bedwarsCard).toContainText('60%');
 
-    // Défi chrono en bas de page : deux taps rapides sur +2m ne sont jamais bloqués par le toast
+    // Défi chrono : CTA « Lancer le chrono » au repos et +2m replié dans « Détails · bips / saisie manuelle »
     const wallSitCard = page.locator('article').filter({
       has: page.getByRole('heading', { level: 3, name: '15 min chaise' }),
     });
     await wallSitCard.scrollIntoViewIfNeeded();
+    await expect(wallSitCard.getByRole('button', { name: 'Lancer le chrono' })).toBeVisible();
+    const timerDetailsToggle = wallSitCard.getByRole('button', { name: /Détails/i });
+    await expect(timerDetailsToggle).toHaveAttribute('aria-expanded', 'false');
+    await timerDetailsToggle.click();
+    await expect(timerDetailsToggle).toHaveAttribute('aria-expanded', 'true');
     const plus2mBtn = wallSitCard.getByRole('button', { name: '+2m', exact: true });
     await plus2mBtn.click();
     await expect(toast).toBeVisible();
@@ -98,7 +105,7 @@ test.describe('Parcours critiques RushDéfis (Mode Démo mobile)', () => {
     await expect(toast).toBeHidden();
     await bedwarsCard.scrollIntoViewIfNeeded();
 
-    // Ouverture du tiroir détails (saisie libre / note)
+    // Ouverture du tiroir détails compteur (saisie libre / note)
     const detailsToggle = bedwarsCard.getByRole('button', { name: /Détails/i });
     await expect(detailsToggle).toHaveAttribute('aria-expanded', 'false');
     await detailsToggle.click();
@@ -106,13 +113,35 @@ test.describe('Parcours critiques RushDéfis (Mode Démo mobile)', () => {
     await expect(bedwarsCard.getByLabel('Quantité personnalisée')).toBeVisible();
     await expect(bedwarsCard.getByLabel('Note rapide')).toBeVisible();
 
-    // Navigation entre les onglets (Défis / Équipe / Fil Live / Photos)
+    // Bascule Vue Compacte / Cartes + dépliage en place
+    const viewGroup = page.getByRole('group', { name: /Mode d’affichage des défis/i });
+    const compactBtn = viewGroup.getByRole('button', { name: 'Compacte' });
+    const cardsBtn = viewGroup.getByRole('button', { name: 'Cartes' });
+    await compactBtn.click();
+    await expect(compactBtn).toHaveAttribute('aria-pressed', 'true');
+    const hasCompactOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(hasCompactOverflow).toBe(false);
+
+    // Dépliage en place d'une ligne compacte puis repli
+    await page.getByRole('button', { name: /10 wins Bedwars/i }).first().click();
+    await expect(bedwarsCard).toBeVisible();
+    const collapseBtn = bedwarsCard.getByRole('button', { name: /Réduire/i });
+    await expect(collapseBtn).toBeVisible();
+    await collapseBtn.click();
+    await cardsBtn.click();
+    await expect(cardsBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Navigation entre les onglets (Équipe sans pts en Coop / Fil Live / Photos / Défis)
     const tablist = page.getByRole('tablist', { name: 'Sections de la session' });
 
     const leaderboardTab = tablist.getByRole('tab', { name: /^Équipe/ });
     await leaderboardTab.click();
     await expect(leaderboardTab).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByText('Lucas').first()).toBeVisible();
+    await expect(page.getByText(/contrib\. équipe|de l['’]effort/i).first()).toBeVisible();
+    await expect(page.locator('main')).not.toContainText(/\b\d+\s*pts\b/i);
 
     const feedTab = tablist.getByRole('tab', { name: /^Fil Live/ });
     await feedTab.click();
@@ -130,7 +159,7 @@ test.describe('Parcours critiques RushDéfis (Mode Démo mobile)', () => {
     await expect(bedwarsCard).toBeVisible();
   });
 
-  test('3. Création de session (Wizard 3 étapes), salle d’attente et lancement', async ({
+  test('3. Création de session (Wizard 3 étapes + création 2 taps), salle d’attente et lancement', async ({
     page,
   }) => {
     await page.goto('/sessions/new');
@@ -166,21 +195,28 @@ test.describe('Parcours critiques RushDéfis (Mode Démo mobile)', () => {
     await page.getByLabel('Nom de la session').fill('Session E2E Chrono');
     await page.getByRole('button', { name: /Suivant · Défis/ }).click();
 
-    // Étape 2 : Ajout d'un défi
+    // Étape 2 : Création rapide 2 taps via ExercisePicker (format auto-replié)
     await expect(page.getByText(/Étape 2 \/ 3/)).toBeVisible();
     await expect(
       page.getByRole('heading', { level: 2, name: /Liste des défis \(0\)/ }),
     ).toBeVisible();
 
     const exerciseInput = page.getByPlaceholder(/Rechercher un exercice/i);
-    await exerciseInput.fill('100 pompes');
-    await exerciseInput.press('Escape');
+    await exerciseInput.click();
+    await exerciseInput.fill('Pompes');
+    await page.getByRole('option', { name: /Pompes/i }).first().click();
+
+    // Format automatiquement replié derrière « Personnaliser le format »
+    const customizeFormatBtn = page.getByRole('button', { name: /Personnaliser le format/i });
+    await expect(customizeFormatBtn).toBeVisible();
+    await expect(customizeFormatBtn).toHaveAttribute('aria-expanded', 'false');
+
     await page.getByRole('button', { name: 'Ajouter à la liste' }).click();
 
     await expect(
       page.getByRole('heading', { level: 2, name: /Liste des défis \(1\)/ }),
     ).toBeVisible();
-    await expect(page.getByText('100 pompes').first()).toBeVisible();
+    await expect(page.getByText(/Pompes/i).first()).toBeVisible();
     await page.getByRole('button', { name: /Suivant · Amis/ }).click();
 
     // Étape 3 : Récapitulatif & création
@@ -197,7 +233,7 @@ test.describe('Parcours critiques RushDéfis (Mode Démo mobile)', () => {
     await page.getByRole('button', { name: 'Lancer la session' }).click();
     await expect(page.getByText('Salle d’attente')).toBeHidden();
     await expect(page.getByRole('tablist', { name: 'Sections de la session' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3, name: '100 pompes' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: /Pompes/i })).toBeVisible();
   });
 
   test('4. Amis & Ligue puis onglets Profil (Statistiques, Trophées, Paramètres)', async ({

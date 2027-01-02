@@ -13,7 +13,11 @@ import {
   Zap,
 } from 'lucide-react';
 import type { SessionBundle } from '../types';
-import type { VictorySummary } from '../lib/stats';
+import {
+  computeCoopContributionShares,
+  computeStandings,
+  type VictorySummary,
+} from '../lib/stats';
 import { formatClock, formatHumanDuration } from '../lib/format';
 import { Avatar } from './Avatar';
 
@@ -238,15 +242,24 @@ export function VictoryCelebration({
   if (!open) return null;
 
   const { session } = bundle;
+  const isCoop = session.mode === 'coop';
+  const coopStandings = isCoop ? computeStandings(bundle) : null;
+  const coopShares = coopStandings
+    ? computeCoopContributionShares(coopStandings.participants)
+    : null;
+  const totalCoopActions = coopStandings
+    ? coopStandings.participants.reduce((acc, p) => acc + p.actionsCount, 0)
+    : 0;
+
   const modeLabel =
-    session.mode === 'coop'
+    isCoop
       ? 'Coopératif'
       : session.mode === 'competitive_teams'
         ? 'Compétitif Équipes'
         : 'Compétitif Solo';
 
   const podiumTitle =
-    session.mode === 'coop'
+    isCoop
       ? 'Meilleurs contributeurs'
       : summary.podiumKind === 'teams'
         ? 'Podium des équipes'
@@ -303,7 +316,7 @@ export function VictoryCelebration({
             <span className="font-semibold text-ink">{session.title}</span>
             <span aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1 rounded-md bg-canvas border border-hairline px-2 py-0.5 text-[11px] text-ink-secondary">
-              {session.mode === 'coop' ? (
+              {isCoop ? (
                 <Users className="h-3 w-3 text-sage" />
               ) : (
                 <Swords className="h-3 w-3 text-copper" />
@@ -354,13 +367,21 @@ export function VictoryCelebration({
             objectif{summary.totalInstances > 1 ? 's' : ''} validé
             {summary.completedInstances > 1 ? 's' : ''}
           </span>
-          <span className="inline-flex items-center gap-1.5 font-semibold text-copper">
-            <Award className="h-4 w-4 shrink-0" />
-            <span className="font-mono-num">{summary.totalPoints} pts</span>
-            <span className="text-[11px] font-normal text-ink-secondary">
-              {session.mode === 'coop' ? 'collectifs' : 'au total'}
+          {isCoop ? (
+            <span className="inline-flex items-center gap-1.5 font-semibold text-sage">
+              <Users className="h-4 w-4 shrink-0" />
+              <span className="font-mono-num">
+                {totalCoopActions} action{totalCoopActions > 1 ? 's' : ''}
+              </span>
+              <span className="text-[11px] font-normal text-ink-secondary">en équipe</span>
             </span>
-          </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 font-semibold text-copper">
+              <Award className="h-4 w-4 shrink-0" />
+              <span className="font-mono-num">{summary.totalPoints} pts</span>
+              <span className="text-[11px] font-normal text-ink-secondary">au total</span>
+            </span>
+          )}
         </div>
 
         {/* Podium / Score */}
@@ -370,7 +391,7 @@ export function VictoryCelebration({
               <h3 className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                 {podiumTitle}
               </h3>
-              {session.mode === 'coop' && (
+              {isCoop && (
                 <span className="text-[11px] text-sage font-medium">Victoire d’équipe</span>
               )}
             </div>
@@ -378,6 +399,7 @@ export function VictoryCelebration({
             <div className="space-y-2">
               {summary.podium.map((entry) => {
                 const style = RANK_STYLES[entry.rank] || RANK_STYLES[3];
+                const coopEntry = coopShares?.get(entry.id);
                 return (
                   <div
                     key={entry.id}
@@ -404,18 +426,29 @@ export function VictoryCelebration({
 
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-ink">{entry.name}</p>
-                        <p className="text-[11px] text-ink-secondary">
-                          {summary.podiumKind === 'teams' && typeof entry.membersCount === 'number'
-                            ? `${entry.membersCount} joueur${entry.membersCount > 1 ? 's' : ''} · ${entry.completionPct}%`
-                            : `${entry.completionPct}% de complétion`}
+                        <p className="truncate text-[11px] text-ink-secondary">
+                          {isCoop
+                            ? (coopEntry?.volumeLabel ?? 'Aucune action')
+                            : summary.podiumKind === 'teams' && typeof entry.membersCount === 'number'
+                              ? `${entry.membersCount} joueur${entry.membersCount > 1 ? 's' : ''} · ${entry.completionPct}%`
+                              : `${entry.completionPct}% de complétion`}
                         </p>
                       </div>
                     </div>
 
                     <div className="shrink-0 text-right">
-                      <p className="font-mono-num text-sm font-bold text-copper">
-                        {entry.points} pts
-                      </p>
+                      {isCoop ? (
+                        <>
+                          <p className="font-mono-num text-sm font-bold text-sage">
+                            {coopEntry?.sharePct ?? 0}%
+                          </p>
+                          <p className="text-[10px] text-ink-muted">de l’effort</p>
+                        </>
+                      ) : (
+                        <p className="font-mono-num text-sm font-bold text-copper">
+                          {entry.points} pts
+                        </p>
+                      )}
                     </div>
                   </div>
                 );
