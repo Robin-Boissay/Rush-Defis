@@ -53,6 +53,33 @@ export function buildSessionModePatch(
   return patch;
 }
 
+export function isRankingRuleSchemaError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as { code?: string; message?: string; details?: string };
+  const msg = `${e.message || ''} ${e.details || ''}`.toLowerCase();
+  return (
+    e.code === 'PGRST204' ||
+    e.code === '42703' ||
+    msg.includes('ranking_rule') ||
+    msg.includes('sessions_duration_seconds_check') ||
+    (e.code === '23514' && msg.includes('duration_seconds'))
+  );
+}
+
+export function formatSessionWriteError(error: unknown): Error {
+  if (isRankingRuleSchemaError(error)) {
+    return new Error(
+      'Base Supabase non à jour pour le mode « Au chrono » : exécute le script SQL de migration (supabase/migrations/20270102172000_solo_race_chrono.sql puis 20270102180000_fix_sessions_duration_check.sql) dans ton Supabase SQL Editor.',
+    );
+  }
+  if (error instanceof Error) return error;
+  if (error && typeof error === 'object' && 'message' in error) {
+    const msg = String((error as { message?: unknown }).message || '').trim();
+    if (msg) return new Error(msg);
+  }
+  return new Error('Erreur lors de la création.');
+}
+
 export function cloneCanonicalExercises(): ExerciseDefinition[] {
   return CANONICAL_EXERCISES.map((ex) => ({
     ...ex,

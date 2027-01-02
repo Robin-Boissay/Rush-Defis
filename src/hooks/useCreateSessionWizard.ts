@@ -423,7 +423,13 @@ export function useCreateSessionWizard() {
       });
       navigate(`/sessions/${created.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur lors de la création.');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+            ? err.message
+            : 'Erreur lors de la création.';
+      setError(msg);
       setSubmitting(false);
     }
   };

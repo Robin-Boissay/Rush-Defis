@@ -23,7 +23,8 @@ import type {
 import {
   SIGNED_PHOTO_TTL_SECONDS, buildSessionDetailsPatch, buildSessionModePatch,
   buildSessionStatusPatch, buildSessionSummary, cloneCanonicalExercises,
-  createSessionResyncController, groupBySessionId, isStoragePhotoPath, normalizeChallengeRow,
+  createSessionResyncController, formatSessionWriteError, groupBySessionId,
+  isRankingRuleSchemaError, isStoragePhotoPath, normalizeChallengeRow,
   resolveDraftExerciseId, resolveSessionRankingRule, sanitizeChallengeDraft,
   type SessionSummaryLogRow, uid,
 } from './helpers';
@@ -794,23 +795,19 @@ export const supabaseRepository: DataRepository = {
   async createSession(hostId: string, input: CreateSessionInput): Promise<Session> {
     const inviteCode = generateInviteCode();
     const client = getClient();
+    const rankingRule = resolveSessionRankingRule(input.mode, input.ranking_rule);
+    const baseRow = {
+      host_id: hostId, title: input.title.trim(), description: input.description?.trim() || null,
+      mode: input.mode, status: 'waiting' as const, duration_seconds: input.duration_seconds,
+      invite_code: inviteCode, is_template: Boolean(input.is_template),
+    };
 
-    const { data: sessionData, error: sErr } = await client
-      .from('sessions')
-      .insert({
-        host_id: hostId,
-        title: input.title.trim(),
-        description: input.description?.trim() || null,
-        mode: input.mode,
-        ranking_rule: resolveSessionRankingRule(input.mode, input.ranking_rule),
-        status: 'waiting',
-        duration_seconds: input.duration_seconds,
-        invite_code: inviteCode,
-        is_template: Boolean(input.is_template),
-      })
-      .select()
-      .single();
-    if (sErr) throw sErr;
+    let { data: sessionData, error: sErr } = await client
+      .from('sessions').insert({ ...baseRow, ranking_rule: rankingRule }).select().single();
+    if (sErr && rankingRule === 'points' && isRankingRuleSchemaError(sErr)) {
+      ({ data: sessionData, error: sErr } = await client.from('sessions').insert(baseRow).select().single());
+    }
+    if (sErr) throw formatSessionWriteError(sErr);
     const session = sessionData as Session;
 
     const memberIds = Array.from(new Set([hostId, ...input.invited_friend_ids]));
@@ -1106,7 +1103,7 @@ export const supabaseRepository: DataRepository = {
       typeof current?.duration_seconds === 'number' ? current.duration_seconds : undefined,
     );
     const { error } = await client.from('sessions').update(patch).eq('id', sessionId);
-    if (error) throw error;
+    if (error) throw formatSessionWriteError(error);
 
     const { data: parts, error: pErr } = await client
       .from('session_participants')
