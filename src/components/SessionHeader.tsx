@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   BellOff,
-  Camera,
   Flag,
   MoreHorizontal,
   Pause,
@@ -12,8 +11,8 @@ import {
   SlidersHorizontal,
   Smartphone,
   Swords,
+  Timer,
   Trash2,
-  TrendingUp,
   Users,
   Volume2,
   VolumeX,
@@ -21,7 +20,13 @@ import {
 } from 'lucide-react';
 import type { Session } from '../types';
 import type { SessionStatusAction } from '../services/dataService';
-import type { NextPhotoSlotCountdown, SessionGlobalPace } from '../lib/stats';
+import {
+  hasSessionTimeLimit,
+  isTimeRaceSession,
+  type NextPhotoSlotCountdown,
+  type ParticipantStanding,
+  type SessionGlobalPace,
+} from '../lib/stats';
 import type { SessionPresenceMember } from '../lib/presence';
 import {
   isNotificationSupported,
@@ -31,6 +36,7 @@ import {
 import { formatClock, formatHumanDuration } from '../lib/format';
 import { parseInviteCode } from '../lib/inviteCode';
 import { SessionPresenceBar } from './SessionPresenceBar';
+import { SessionProgressGauge } from './SessionProgressGauge';
 import { SessionTemplateBookmarkButton } from './SessionTemplateActions';
 
 export interface SessionUtilityControlsProps {
@@ -283,6 +289,10 @@ export interface SessionHeaderProps {
   completedChallengesCount: number;
   totalChallengeInstances: number;
   globalPace: SessionGlobalPace;
+  myRaceStanding?: ParticipantStanding | null;
+  myRaceRank?: number | null;
+  finishersCount?: number;
+  participantsCount?: number;
   photoCountdown: NextPhotoSlotCountdown | null;
   manageMode: boolean;
   alertPrefs: AlertPreferences;
@@ -314,6 +324,10 @@ export function SessionHeader({
   completedChallengesCount,
   totalChallengeInstances,
   globalPace,
+  myRaceStanding,
+  myRaceRank,
+  finishersCount,
+  participantsCount,
   photoCountdown,
   manageMode,
   alertPrefs,
@@ -332,6 +346,8 @@ export function SessionHeader({
   onNotify,
 }: SessionHeaderProps) {
   const [alertsPanelOpen, setAlertsPanelOpen] = useState(false);
+  const isTimeRace = isTimeRaceSession(session);
+  const hasTimeLimit = hasSessionTimeLimit(session);
 
   return (
     <section className="space-y-3.5 border-b border-hairline pb-4">
@@ -370,6 +386,8 @@ export function SessionHeader({
           <span className="inline-flex items-center gap-1 whitespace-nowrap text-ink-muted">
             {session.mode === 'coop' ? (
               <Users className="h-3 w-3" />
+            ) : isTimeRace ? (
+              <Timer className="h-3 w-3 text-sage" />
             ) : (
               <Swords className="h-3 w-3" />
             )}
@@ -377,7 +395,9 @@ export function SessionHeader({
               ? 'Coopératif'
               : session.mode === 'competitive_teams'
                 ? 'Équipes'
-                : 'Solo'}
+                : isTimeRace
+                  ? 'Solo · Au chrono'
+                  : 'Solo'}
           </span>
 
           {pendingOfflineCount > 0 && (
@@ -493,15 +513,30 @@ export function SessionHeader({
         <div className="flex flex-wrap items-end justify-between gap-3 sm:justify-end shrink-0">
           <div className="sm:text-right">
             <p className="font-mono-num text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
-              {isCompleted ? 'Durée finale' : isTimeUp ? 'Temps écoulé' : 'Temps restant'}
+              {isTimeRace
+                ? isCompleted
+                  ? 'Temps final'
+                  : isTimeUp
+                    ? 'Limite atteinte'
+                    : 'Chrono'
+                : isCompleted
+                  ? 'Durée finale'
+                  : isTimeUp
+                    ? 'Temps écoulé'
+                    : 'Temps restant'}
             </p>
             <p
               className={`mt-0.5 font-mono-num text-4xl sm:text-5xl font-bold tracking-tight leading-none ${
                 isTimeUp ? 'text-copper' : 'text-ink'
               }`}
             >
-              {formatClock(isCompleted ? elapsed : remaining)}
+              {formatClock(isTimeRace || isCompleted ? elapsed : remaining)}
             </p>
+            {isTimeRace && hasTimeLimit && !isCompleted && (
+              <p className="mt-1 font-mono-num text-[11px] text-ink-muted">
+                Limite {formatHumanDuration(session.duration_seconds)}
+              </p>
+            )}
           </div>
 
           {/* Visible uniquement quand la session est en pause pour reprendre en 1 tap */}
@@ -518,61 +553,21 @@ export function SessionHeader({
         </div>
       </div>
 
-      {/* Jauge unifiée : Avancement global vs Repère de temps écoulé */}
-      <div className="space-y-2 pt-0.5">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="font-mono-num font-bold text-sage">{overallCompletionPct}%</span>
-            <span className="text-ink-secondary">
-              ({completedChallengesCount}/{totalChallengeInstances} défis)
-            </span>
-            {!isCompleted && (
-              <span
-                className={`inline-flex items-center gap-1 font-medium ${
-                  globalPace.status === 'ahead' || globalPace.status === 'completed'
-                    ? 'text-sage'
-                    : globalPace.status === 'behind'
-                      ? 'text-copper'
-                      : 'text-ink-secondary'
-                }`}
-              >
-                <TrendingUp className="h-3 w-3" />
-                {globalPace.label}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-3 font-mono-num text-[11px] text-ink-muted">
-            <span>Temps {timePct}%</span>
-            {!isCompleted &&
-              photoCountdown &&
-              photoCountdown.currentSlotFilled &&
-              photoCountdown.nextSlot !== null &&
-              photoCountdown.secondsUntilNextSlot !== null && (
-                <span className="inline-flex items-center gap-1 text-ink-secondary">
-                  <Camera className="h-3 w-3 text-ink-muted" />
-                  H{photoCountdown.nextSlot} dans{' '}
-                  {formatHumanDuration(Math.max(60, photoCountdown.secondsUntilNextSlot))}
-                </span>
-              )}
-          </div>
-        </div>
-
-        <div className="relative h-2 w-full rounded-full bg-surface-elevated">
-          <div
-            className="h-full rounded-full bg-sage transition-all duration-500"
-            style={{ width: `${overallCompletionPct}%` }}
-          />
-          {!isCompleted && (
-            <span
-              title={`Repère temps écoulé : ${timePct}%`}
-              aria-hidden="true"
-              className="absolute -top-0.5 h-3 w-0.5 rounded-full bg-ink"
-              style={{ left: `calc(${timePct}% - 1px)` }}
-            />
-          )}
-        </div>
-      </div>
+      {/* Jauge de progression (course chrono perso ou avancement global) */}
+      <SessionProgressGauge
+        session={session}
+        isCompleted={isCompleted}
+        overallCompletionPct={overallCompletionPct}
+        completedChallengesCount={completedChallengesCount}
+        totalChallengeInstances={totalChallengeInstances}
+        timePct={timePct}
+        globalPace={globalPace}
+        photoCountdown={photoCountdown}
+        myRaceStanding={myRaceStanding}
+        myRaceRank={myRaceRank}
+        finishersCount={finishersCount}
+        participantsCount={participantsCount}
+      />
 
       {/* Présence en direct & chronos actifs des participants */}
       <SessionPresenceBar

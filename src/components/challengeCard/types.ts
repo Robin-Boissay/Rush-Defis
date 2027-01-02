@@ -9,7 +9,9 @@ import {
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
   getUserContributionForChallenge,
+  hasSessionTimeLimit,
   isPooledPerPersonChallenge,
+  isTimeRaceSession,
   type ChallengeTargetPace,
 } from '../../lib/stats';
 
@@ -71,6 +73,7 @@ export function isChallengeBehindSchedule(
   nowMs = Date.now(),
 ): boolean {
   if (session.status !== 'active') return false;
+  if (!hasSessionTimeLimit(session)) return false;
   if (!Number.isFinite(completionRatio) || completionRatio >= 1) return false;
   const elapsed = getSessionElapsedSeconds(session, nowMs);
   if (elapsed <= 0) return false;
@@ -108,6 +111,7 @@ export function computeChallengeCardMetrics(params: {
 }): ChallengeCardMetrics {
   const { session, challenge, participants, logs, currentUserId, nowMs } = params;
 
+  const isTimeRace = isTimeRaceSession(session);
   const myParticipant = participants.find((p) => p.user_id === currentUserId);
   const scopedParticipants =
     session.mode === 'competitive_teams' && myParticipant?.team_name
@@ -119,24 +123,28 @@ export function computeChallengeCardMetrics(params: {
       : undefined;
 
   const isPooledPerPerson = isPooledPerPersonChallenge(challenge, session.mode);
-  const isSharedGoal = challenge.scope === 'collective' || isPooledPerPerson;
+  const isSharedGoal = !isTimeRace && (challenge.scope === 'collective' || isPooledPerPerson);
   const effectiveTarget = getEffectiveChallengeTarget(
     challenge,
     session.mode,
     scopedParticipants.length,
   );
 
-  const currentVal =
-    session.mode === 'competitive_solo' && challenge.scope === 'individual'
-      ? getUserContributionForChallenge(challenge, logs, currentUserId)
-      : getChallengePooledValue(challenge, logs, scopedMemberIds);
+  const isIndividualView =
+    (session.mode === 'competitive_solo' && challenge.scope === 'individual') ||
+    (isTimeRace && challenge.type !== 'photo_periodic');
+  const currentVal = isIndividualView
+    ? getUserContributionForChallenge(challenge, logs, currentUserId)
+    : getChallengePooledValue(challenge, logs, scopedMemberIds);
 
   const myPersonalVal = getUserContributionForChallenge(challenge, logs, currentUserId);
   const ratio = getCompletionRatio(currentVal, effectiveTarget);
   const pct = Math.round(ratio * 100);
   const isDone = ratio >= 1;
 
-  const remainingSeconds = getSessionRemainingSeconds(session, nowMs);
+  const remainingSeconds = hasSessionTimeLimit(session)
+    ? getSessionRemainingSeconds(session, nowMs)
+    : 0;
   const targetPace = computeChallengeTargetPace({
     challenge,
     currentValue: currentVal,

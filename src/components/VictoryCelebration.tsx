@@ -7,6 +7,7 @@ import {
   Crown,
   Sparkles,
   Swords,
+  Timer,
   Trophy,
   Users,
   X,
@@ -16,6 +17,10 @@ import type { SessionBundle } from '../types';
 import {
   computeCoopContributionShares,
   computeStandings,
+  formatRaceDelta,
+  formatRaceTime,
+  hasSessionTimeLimit,
+  isTimeRaceSession,
   type VictorySummary,
 } from '../lib/stats';
 import { formatClock, formatHumanDuration } from '../lib/format';
@@ -243,6 +248,8 @@ export function VictoryCelebration({
 
   const { session } = bundle;
   const isCoop = session.mode === 'coop';
+  const isTimeRace = isTimeRaceSession(session);
+  const hasTimeLimit = hasSessionTimeLimit(session);
   const coopStandings = isCoop ? computeStandings(bundle) : null;
   const coopShares = coopStandings
     ? computeCoopContributionShares(coopStandings.participants)
@@ -250,17 +257,23 @@ export function VictoryCelebration({
   const totalCoopActions = coopStandings
     ? coopStandings.participants.reduce((acc, p) => acc + p.actionsCount, 0)
     : 0;
+  const leaderFinishSec =
+    isTimeRace && typeof summary.podium[0]?.finishElapsedSeconds === 'number'
+      ? summary.podium[0].finishElapsedSeconds
+      : null;
 
-  const modeLabel =
-    isCoop
-      ? 'Coopératif'
-      : session.mode === 'competitive_teams'
-        ? 'Compétitif Équipes'
+  const modeLabel = isCoop
+    ? 'Coopératif'
+    : session.mode === 'competitive_teams'
+      ? 'Compétitif Équipes'
+      : isTimeRace
+        ? 'Solo · Au chrono'
         : 'Compétitif Solo';
 
-  const podiumTitle =
-    isCoop
-      ? 'Meilleurs contributeurs'
+  const podiumTitle = isCoop
+    ? 'Meilleurs contributeurs'
+    : isTimeRace
+      ? 'Podium au chrono'
       : summary.podiumKind === 'teams'
         ? 'Podium des équipes'
         : 'Podium final';
@@ -309,7 +322,7 @@ export function VictoryCelebration({
             id="victory-celebration-title"
             className="mt-3 font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink"
           >
-            Objectif 100 % atteint !
+            {isTimeRace ? 'Course terminée !' : 'Objectif 100 % atteint !'}
           </h2>
 
           <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2 text-xs text-ink-secondary">
@@ -318,6 +331,8 @@ export function VictoryCelebration({
             <span className="inline-flex items-center gap-1 rounded-md bg-canvas border border-hairline px-2 py-0.5 text-[11px] text-ink-secondary">
               {isCoop ? (
                 <Users className="h-3 w-3 text-sage" />
+              ) : isTimeRace ? (
+                <Timer className="h-3 w-3 text-sage" />
               ) : (
                 <Swords className="h-3 w-3 text-copper" />
               )}
@@ -326,35 +341,52 @@ export function VictoryCelebration({
           </div>
         </div>
 
-        {/* Temps réalisé & Temps économisé */}
+        {/* Temps réalisé & Temps économisé (ou Meilleur chrono si course sans limite) */}
         <div className="mt-5 grid grid-cols-2 gap-3">
           <div className="rounded-xl border border-hairline bg-canvas p-3.5">
             <div className="flex items-center gap-1.5 text-[11px] font-medium text-ink-secondary">
               <Clock className="h-3.5 w-3.5 text-sage shrink-0" />
-              <span>Temps réalisé</span>
+              <span>{isTimeRace ? 'Durée totale' : 'Temps réalisé'}</span>
             </div>
             <p className="mt-1.5 font-mono-num text-xl sm:text-2xl font-bold text-ink">
               {formatClock(summary.elapsedSeconds)}
             </p>
             <p className="mt-0.5 text-[11px] text-ink-muted">
-              {formatHumanDuration(summary.elapsedSeconds)} sur {formatHumanDuration(session.duration_seconds)}
+              {hasTimeLimit
+                ? `${formatHumanDuration(summary.elapsedSeconds)} sur ${formatHumanDuration(session.duration_seconds)}`
+                : 'Chrono libre'}
             </p>
           </div>
 
-          <div className="rounded-xl border border-sage/35 bg-sage-soft/50 p-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-sage">
-              <Zap className="h-3.5 w-3.5 text-copper shrink-0" />
-              <span>Temps économisé</span>
+          {isTimeRace && !hasTimeLimit ? (
+            <div className="rounded-xl border border-sage/35 bg-sage-soft/50 p-3.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-sage">
+                <Timer className="h-3.5 w-3.5 text-copper shrink-0" />
+                <span>Meilleur chrono</span>
+              </div>
+              <p className="mt-1.5 font-mono-num text-xl sm:text-2xl font-bold text-sage">
+                {leaderFinishSec !== null ? formatRaceTime(leaderFinishSec) : '—'}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] text-ink-secondary">
+                {summary.podium[0]?.name ?? 'Vainqueur'}
+              </p>
             </div>
-            <p className="mt-1.5 font-mono-num text-xl sm:text-2xl font-bold text-sage">
-              {summary.savedSeconds > 0 ? formatClock(summary.savedSeconds) : '00:00:00'}
-            </p>
-            <p className="mt-0.5 text-[11px] text-ink-secondary">
-              {summary.savedSeconds > 0
-                ? `${formatHumanDuration(summary.savedSeconds)} d’avance !`
-                : 'Bouclé au bout du chrono'}
-            </p>
-          </div>
+          ) : (
+            <div className="rounded-xl border border-sage/35 bg-sage-soft/50 p-3.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-sage">
+                <Zap className="h-3.5 w-3.5 text-copper shrink-0" />
+                <span>Temps économisé</span>
+              </div>
+              <p className="mt-1.5 font-mono-num text-xl sm:text-2xl font-bold text-sage">
+                {summary.savedSeconds > 0 ? formatClock(summary.savedSeconds) : '00:00:00'}
+              </p>
+              <p className="mt-0.5 text-[11px] text-ink-secondary">
+                {summary.savedSeconds > 0
+                  ? `${formatHumanDuration(summary.savedSeconds)} d’avance !`
+                  : 'Bouclé au bout du chrono'}
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Résumé objectifs & score global */}
@@ -374,6 +406,14 @@ export function VictoryCelebration({
                 {totalCoopActions} action{totalCoopActions > 1 ? 's' : ''}
               </span>
               <span className="text-[11px] font-normal text-ink-secondary">en équipe</span>
+            </span>
+          ) : isTimeRace ? (
+            <span className="inline-flex items-center gap-1.5 font-semibold text-sage">
+              <Timer className="h-4 w-4 shrink-0" />
+              <span className="font-mono-num">
+                {leaderFinishSec !== null ? formatRaceTime(leaderFinishSec) : 'Course bouclée'}
+              </span>
+              <span className="text-[11px] font-normal text-ink-secondary">vainqueur</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 font-semibold text-copper">
@@ -400,6 +440,14 @@ export function VictoryCelebration({
               {summary.podium.map((entry) => {
                 const style = RANK_STYLES[entry.rank] || RANK_STYLES[3];
                 const coopEntry = coopShares?.get(entry.id);
+                const finishSec =
+                  isTimeRace && typeof entry.finishElapsedSeconds === 'number'
+                    ? entry.finishElapsedSeconds
+                    : null;
+                const deltaSec =
+                  finishSec !== null && leaderFinishSec !== null
+                    ? finishSec - leaderFinishSec
+                    : null;
                 return (
                   <div
                     key={entry.id}
@@ -429,9 +477,16 @@ export function VictoryCelebration({
                         <p className="truncate text-[11px] text-ink-secondary">
                           {isCoop
                             ? (coopEntry?.volumeLabel ?? 'Aucune action')
-                            : summary.podiumKind === 'teams' && typeof entry.membersCount === 'number'
-                              ? `${entry.membersCount} joueur${entry.membersCount > 1 ? 's' : ''} · ${entry.completionPct}%`
-                              : `${entry.completionPct}% de complétion`}
+                            : isTimeRace
+                              ? entry.rank === 1
+                                ? 'Meilleur chrono'
+                                : deltaSec !== null
+                                  ? formatRaceDelta(deltaSec)
+                                  : `${entry.completionPct}% complété`
+                              : summary.podiumKind === 'teams' &&
+                                  typeof entry.membersCount === 'number'
+                                ? `${entry.membersCount} joueur${entry.membersCount > 1 ? 's' : ''} · ${entry.completionPct}%`
+                                : `${entry.completionPct}% de complétion`}
                         </p>
                       </div>
                     </div>
@@ -444,6 +499,10 @@ export function VictoryCelebration({
                           </p>
                           <p className="text-[10px] text-ink-muted">de l’effort</p>
                         </>
+                      ) : isTimeRace ? (
+                        <p className="font-mono-num text-sm font-bold text-sage">
+                          {finishSec !== null ? formatRaceTime(finishSec) : `${entry.completionPct}%`}
+                        </p>
                       ) : (
                         <p className="font-mono-num text-sm font-bold text-copper">
                           {entry.points} pts

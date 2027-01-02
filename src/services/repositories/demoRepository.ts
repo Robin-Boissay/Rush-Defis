@@ -11,31 +11,15 @@ import {
 import { canLogProgressForSession, getSessionElapsedSeconds } from '../../lib/stats';
 import { buildDuplicateSessionInput, type DuplicateSessionOptions } from '../../lib/templates';
 import type {
-  CreateChallengeDraft,
-  CreateSessionInput,
-  ExerciseDefinition,
-  FeaturedHighlight,
-  FriendProfileOverview,
-  FriendsLeagueData,
-  Friendship,
-  LeaguePeriod,
-  Profile,
-  ProgressLog,
-  Session,
-  SessionBundle,
-  SessionMode,
-  SessionSummary,
+  CreateChallengeDraft, CreateSessionInput, ExerciseDefinition, FeaturedHighlight,
+  FriendProfileOverview, FriendsLeagueData, Friendship, LeaguePeriod, Profile, ProgressLog,
+  Session, SessionBundle, SessionMode, SessionRankingRule, SessionSummary,
 } from '../../types';
 import { DEMO_GUEST_USER_ID, loadDemoDb, saveDemoDb } from '../demoStore';
 import {
-  buildSessionDetailsPatch,
-  buildSessionStatusPatch,
-  buildSessionSummary,
-  cloneCanonicalExercises,
-  createSessionResyncController,
-  resolveDraftExerciseId,
-  sanitizeChallengeDraft,
-  uid,
+  buildSessionDetailsPatch, buildSessionModePatch, buildSessionStatusPatch, buildSessionSummary,
+  cloneCanonicalExercises, createSessionResyncController, resolveDraftExerciseId,
+  resolveSessionRankingRule, sanitizeChallengeDraft, uid,
 } from './helpers';
 import type {
   AddProgressLogParams,
@@ -464,6 +448,7 @@ export const demoRepository: DataRepository = {
       title: input.title.trim(),
       description: input.description?.trim() || null,
       mode: input.mode,
+      ranking_rule: resolveSessionRankingRule(input.mode, input.ranking_rule),
       status: 'waiting',
       duration_seconds: input.duration_seconds,
       started_at: null,
@@ -701,17 +686,19 @@ export const demoRepository: DataRepository = {
     saveDemoDb(db);
   },
 
-  async updateSessionMode(sessionId: string, mode: SessionMode): Promise<void> {
+  async updateSessionMode(
+    sessionId: string,
+    mode: SessionMode,
+    rankingRule?: SessionRankingRule,
+  ): Promise<void> {
     const db = loadDemoDb();
     const target = db.sessions.find((s) => s.id === sessionId);
     if (!target) return;
-    target.mode = mode;
+    Object.assign(target, buildSessionModePatch(mode, rankingRule, target.duration_seconds));
     const sessionParts = db.participants.filter((p) => p.session_id === sessionId);
     if (mode === 'competitive_teams') {
       sessionParts.forEach((p, idx) => {
-        if (!p.team_name) {
-          p.team_name = idx % 2 === 0 ? 'Équipe A' : 'Équipe B';
-        }
+        if (!p.team_name) p.team_name = idx % 2 === 0 ? 'Équipe A' : 'Équipe B';
       });
     } else {
       sessionParts.forEach((p) => {
@@ -748,6 +735,11 @@ export const demoRepository: DataRepository = {
       throw new Error('La session doit être lancée pour enregistrer une progression.');
     }
     const photoPath = params.compressedPhoto ? params.compressedPhoto.dataUrl : null;
+    const elapsedSec =
+      typeof params.sessionElapsedSeconds === 'number' &&
+      Number.isFinite(params.sessionElapsedSeconds)
+        ? Math.max(0, Math.floor(params.sessionElapsedSeconds))
+        : getSessionElapsedSeconds(session);
     const row: ProgressLog = {
       id: uid(),
       session_id: params.sessionId,
@@ -758,6 +750,7 @@ export const demoRepository: DataRepository = {
       note: params.note?.trim() || null,
       photo_path: photoPath,
       photo_url: photoPath,
+      session_elapsed_seconds: elapsedSec,
       created_at: new Date().toISOString(),
       deleted_at: null,
     };

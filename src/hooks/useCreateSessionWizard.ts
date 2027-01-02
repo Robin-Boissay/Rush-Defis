@@ -13,6 +13,7 @@ import type {
   Friendship,
   SessionBundle,
   SessionMode,
+  SessionRankingRule,
 } from '../types';
 import type { WizardStep } from '../components/create-session/wizardTypes';
 
@@ -28,6 +29,7 @@ export function useCreateSessionWizard() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [mode, setMode] = useState<SessionMode>('coop');
+  const [rankingRule, setRankingRule] = useState<SessionRankingRule>('points');
   const [hours, setHours] = useState(1);
   const [minutes, setMinutes] = useState(0);
   const [challenges, setChallenges] = useState<CreateChallengeDraft[]>([]);
@@ -91,6 +93,7 @@ export function useCreateSessionWizard() {
             setTitle(draft.title);
             setDescription(draft.description);
             setMode(draft.mode);
+            setRankingRule(draft.ranking_rule);
             setHours(draft.hours);
             setMinutes(draft.minutes);
             setChallenges(draft.challenges);
@@ -150,6 +153,32 @@ export function useCreateSessionWizard() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const isTimeRace = mode === 'competitive_solo' && rankingRule === 'time';
+
+  const handleModeChange = (nextMode: SessionMode) => {
+    setMode(nextMode);
+    if (nextMode !== 'competitive_solo') {
+      setRankingRule('points');
+      if (hours === 0 && minutes === 0) {
+        setHours(1);
+        setMinutes(0);
+      }
+    }
+    if (error) setError(null);
+  };
+
+  const handleRankingRuleChange = (nextRule: SessionRankingRule) => {
+    setRankingRule(nextRule);
+    if (nextRule === 'time') {
+      setHours(0);
+      setMinutes(0);
+    } else if (hours === 0 && minutes === 0) {
+      setHours(1);
+      setMinutes(0);
+    }
+    if (error) setError(null);
+  };
+
   const handleTitleChange = (value: string) => {
     setTitle(value);
     if (error) setError(null);
@@ -175,6 +204,7 @@ export function useCreateSessionWizard() {
     setTitle(preset.name);
     setDescription('');
     setMode(preset.mode);
+    setRankingRule('points');
     setHours(Math.floor(preset.duration_seconds / 3600));
     setMinutes(Math.floor((preset.duration_seconds % 3600) / 60));
     setChallenges(preset.challenges.map((c) => ({ ...c })));
@@ -193,6 +223,7 @@ export function useCreateSessionWizard() {
     setTitle(draft.title);
     setDescription(draft.description);
     setMode(draft.mode);
+    setRankingRule(draft.ranking_rule);
     setHours(draft.hours);
     setMinutes(draft.minutes);
     setChallenges(draft.challenges);
@@ -212,6 +243,7 @@ export function useCreateSessionWizard() {
       const created = await dataService.createSession(profile.id, {
         title: preset.name,
         mode: preset.mode,
+        ranking_rule: 'points',
         duration_seconds: preset.duration_seconds,
         invited_friend_ids: selectedFriendIds,
         team_assignments: {
@@ -237,12 +269,17 @@ export function useCreateSessionWizard() {
         friends.map((f) => f.friend?.id).filter((id): id is string => Boolean(id)),
       );
       const draft = sessionBundleToDraft(template, profile.id, acceptedIds);
-      const tplDuration = Math.max(60, draft.hours * 3600 + draft.minutes * 60);
+      const isTplRace = draft.mode === 'competitive_solo' && draft.ranking_rule === 'time';
+      const tplDuration =
+        isTplRace && draft.duration_seconds <= 0
+          ? 0
+          : Math.max(60, draft.hours * 3600 + draft.minutes * 60);
       const mergedFriends = Array.from(new Set([...draft.invitedFriendIds, ...selectedFriendIds]));
       const created = await dataService.createSession(profile.id, {
         title: draft.title,
         description: draft.description.trim() || undefined,
         mode: draft.mode,
+        ranking_rule: draft.ranking_rule,
         duration_seconds: tplDuration,
         invited_friend_ids: mergedFriends,
         team_assignments: {
@@ -284,12 +321,20 @@ export function useCreateSessionWizard() {
   };
 
   const addChallenge = (draft: CreateChallengeDraft) => {
-    setChallenges((prev) => [...prev, draft]);
+    const normalized =
+      isTimeRace && draft.type !== 'photo_periodic'
+        ? { ...draft, scope: 'individual' as const, points: 0 }
+        : draft;
+    setChallenges((prev) => [...prev, normalized]);
     setError(null);
   };
 
   const updateChallengeAt = (index: number, updatedDraft: CreateChallengeDraft) => {
-    setChallenges((prev) => prev.map((item, idx) => (idx === index ? updatedDraft : item)));
+    const normalized =
+      isTimeRace && updatedDraft.type !== 'photo_periodic'
+        ? { ...updatedDraft, scope: 'individual' as const, points: 0 }
+        : updatedDraft;
+    setChallenges((prev) => prev.map((item, idx) => (idx === index ? normalized : item)));
     setEditingIndex(null);
   };
 
@@ -308,13 +353,15 @@ export function useCreateSessionWizard() {
     });
   };
 
+  const hasValidDuration = isTimeRace ? durationSeconds === 0 || durationSeconds >= 60 : durationSeconds >= 60;
+
   const handleNextStep = () => {
     if (step === 1) {
       if (!title.trim()) {
         setError('Donne un titre à ta session avant de continuer.');
         return;
       }
-      if (durationSeconds < 60) {
+      if (!hasValidDuration) {
         setError('La durée doit être d’au moins 1 minute.');
         return;
       }
@@ -338,7 +385,7 @@ export function useCreateSessionWizard() {
       setStep(1);
       return;
     }
-    if (durationSeconds < 60) {
+    if (!hasValidDuration) {
       setError('La durée doit être d’au moins 1 minute (Étape 1).');
       setStep(1);
       return;
@@ -352,17 +399,26 @@ export function useCreateSessionWizard() {
     setSubmitting(true);
     setError(null);
     try {
+      const normalizedChallenges = isTimeRace
+        ? challenges.map((c) =>
+            c.type === 'photo_periodic'
+              ? c
+              : { ...c, scope: 'individual' as const, points: 0 },
+          )
+        : challenges;
+
       const created = await dataService.createSession(profile.id, {
         title: title.trim(),
         description: description.trim() || undefined,
         mode,
+        ranking_rule: isTimeRace ? 'time' : 'points',
         duration_seconds: durationSeconds,
         invited_friend_ids: selectedFriendIds,
         team_assignments: {
           [profile.id]: teamAssignments[profile.id] || 'Équipe A',
           ...teamAssignments,
         },
-        challenges,
+        challenges: normalizedChallenges,
         is_template: saveAsTemplate,
       });
       navigate(`/sessions/${created.id}`);
@@ -391,7 +447,7 @@ export function useCreateSessionWizard() {
   );
 
   const isCoopMode = mode === 'coop';
-  const isStep1Complete = title.trim().length > 0 && durationSeconds >= 60;
+  const isStep1Complete = title.trim().length > 0 && hasValidDuration;
   const isStep2Complete = challenges.length > 0;
   const isReadyToLaunch = isStep1Complete && isStep2Complete;
   const isBusy = submitting || expressLaunchingId !== null;
@@ -404,7 +460,8 @@ export function useCreateSessionWizard() {
     description,
     setDescription,
     mode,
-    setMode,
+    rankingRule,
+    isTimeRace,
     hours,
     minutes,
     challenges,
@@ -439,6 +496,8 @@ export function useCreateSessionWizard() {
     submitting,
     error,
     goToStep,
+    handleModeChange,
+    handleRankingRuleChange,
     handleTitleChange,
     handleHoursChange,
     handleMinutesChange,

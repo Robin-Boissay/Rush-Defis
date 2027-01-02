@@ -8,6 +8,7 @@ import {
   getCurrentPhotoSlot,
   getPendingLastPhotoOpportunity,
   getSessionRemainingSeconds,
+  hasSessionTimeLimit,
   isSessionFullyCompleted,
 } from '../../lib/stats';
 import type { CompressedImage } from '../../lib/imageCompression';
@@ -126,6 +127,11 @@ export function useSessionAlertsAndVictory({
           showToast(`Nouveau créneau photo H${slot} pour « ${ch.title} » !`);
         }
       }
+    }
+
+    if (!hasSessionTimeLimit(session)) {
+      countdownAlertedRef.current = false;
+      return;
     }
 
     const rem = getSessionRemainingSeconds(session, nowMs);

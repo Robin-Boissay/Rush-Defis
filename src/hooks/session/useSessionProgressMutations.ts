@@ -11,8 +11,12 @@ import type {
 import {
   canLogProgressForSession,
   computeChallengeRatioForViewer,
+  computeStandings,
   detectPersonalRecord,
+  formatRaceTime,
+  getSessionElapsedSeconds,
   isSessionFullyCompleted,
+  isTimeRaceSession,
 } from '../../lib/stats';
 import { formatChallengeValue, formatMinutesSeconds } from '../../lib/format';
 import { triggerVibration, type AlertPreferences } from '../../lib/alerts';
@@ -70,9 +74,14 @@ export function useSessionProgressMutations({
 
       const currentBundle =
         queryClient.getQueryData<SessionBundle | null>(['sessionBundle', sessionId]) ?? bundle;
+      const isTimeRace = isTimeRaceSession(currentBundle.session);
       const wasChallengeDone =
         computeChallengeRatioForViewer(currentBundle, params.challenge, profile.id) >= 1;
       const wasSessionDone = isSessionFullyCompleted(currentBundle);
+      const wasMyRaceFinished = isTimeRace
+        ? typeof computeStandings(currentBundle).participants.find((p) => p.userId === profile.id)
+            ?.finishElapsedSeconds === 'number'
+        : false;
 
       const label =
         params.challenge.type === 'boolean'
@@ -99,6 +108,7 @@ export function useSessionProgressMutations({
           note: params.note?.trim() ? params.note.trim() : null,
           photo_path: null,
           photo_url: null,
+          session_elapsed_seconds: getSessionElapsedSeconds(currentBundle.session, nextTs),
           created_at: new Date(nextTs).toISOString(),
           deleted_at: null,
         };
@@ -195,6 +205,19 @@ export function useSessionProgressMutations({
             computeChallengeRatioForViewer(refreshed, updatedChallenge, profile.id) >= 1;
           const isSessionNowDone = !wasSessionDone && isSessionFullyCompleted(refreshed);
 
+          const refreshedStandings = isTimeRace ? computeStandings(refreshed) : null;
+          const myRaceIdx = refreshedStandings
+            ? refreshedStandings.participants.findIndex((p) => p.userId === profile.id)
+            : -1;
+          const myRaceEntry =
+            refreshedStandings && myRaceIdx >= 0
+              ? refreshedStandings.participants[myRaceIdx]
+              : null;
+          const isMyRaceNowFinished =
+            isTimeRace &&
+            !wasMyRaceFinished &&
+            typeof myRaceEntry?.finishElapsedSeconds === 'number';
+
           const mergedBundles = [
             ...historicalBundles.filter((b) => b.session.id !== refreshed.session.id),
             refreshed,
@@ -217,6 +240,12 @@ export function useSessionProgressMutations({
 
           if (willAutoComplete) {
             // La clôture automatique + VictoryCelebration prennent le relais sans doublon
+          } else if (isMyRaceNowFinished && typeof myRaceEntry?.finishElapsedSeconds === 'number') {
+            triggerCelebration(
+              'session',
+              'Ligne d’arrivée franchie !',
+              `Chrono figé : ${formatRaceTime(myRaceEntry.finishElapsedSeconds)} · #${myRaceIdx + 1} provisoire`,
+            );
           } else if (isSessionNowDone) {
             triggerCelebration(
               'session',

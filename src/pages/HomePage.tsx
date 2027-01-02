@@ -5,11 +5,7 @@ import { ArrowRight, Camera, ChevronRight, Hash, Loader2, Plus, QrCode, X } from
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import type { SessionStatus } from '../types';
-import {
-  getCurrentPhotoSlot,
-  getSessionElapsedSeconds,
-  getSessionRemainingSeconds,
-} from '../lib/stats';
+import { getCurrentPhotoSlot, getSessionElapsedSeconds, getSessionRemainingSeconds, hasSessionTimeLimit, isTimeRaceSession } from '../lib/stats';
 import { formatClock, formatShortDate } from '../lib/format';
 import { parseInviteCode } from '../lib/inviteCode';
 import { queryKeys } from '../lib/queryClient';
@@ -237,10 +233,9 @@ export function HomePage() {
                 } = summary;
                 const remaining = getSessionRemainingSeconds(session, nowMs);
                 const elapsed = getSessionElapsedSeconds(session, nowMs);
-                const timePct = Math.min(
-                  100,
-                  Math.max(0, Math.round((elapsed / Math.max(1, session.duration_seconds)) * 100)),
-                );
+                const isTimeRace = isTimeRaceSession(session);
+                const hasLimit = hasSessionTimeLimit(session);
+                const timePct = hasLimit ? Math.min(100, Math.max(0, Math.round((elapsed / Math.max(1, session.duration_seconds)) * 100))) : 0;
                 const isLive = session.status === 'active';
                 const isPaused = session.status === 'paused';
 
@@ -293,7 +288,7 @@ export function HomePage() {
                         {session.title}
                       </h2>
                       <p className="shrink-0 font-mono-num text-2xl sm:text-[32px] font-bold tracking-tight text-ink leading-none">
-                        {formatClock(remaining)}
+                        {formatClock(isTimeRace ? elapsed : remaining)}
                       </p>
                     </div>
 
@@ -310,7 +305,7 @@ export function HomePage() {
                           className="h-full rounded-full bg-sage transition-all duration-500"
                           style={{ width: `${overallCompletionPct}%` }}
                         />
-                        {session.status !== 'waiting' && (
+                        {session.status !== 'waiting' && hasLimit && (
                           <span
                             title={`Temps écoulé : ${timePct}%`}
                             aria-hidden="true"

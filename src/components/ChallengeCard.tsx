@@ -11,6 +11,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { formatChallengeValue } from '../lib/format';
+import { isTimeRaceSession } from '../lib/stats';
 import { AnimatedNumber } from './AnimatedNumber';
 import { ChallengeCounterControls } from './challengeCard/ChallengeCounterControls';
 import { ChallengeDetailsMeta } from './challengeCard/ChallengeDetailsMeta';
@@ -82,7 +83,10 @@ export function ChallengeCard({
   });
 
   const showPoints =
-    session.mode !== 'coop' && challenge.type !== 'photo_periodic' && challenge.points > 0;
+    session.mode !== 'coop' &&
+    !isTimeRaceSession(session) &&
+    challenge.type !== 'photo_periodic' &&
+    challenge.points > 0;
 
   const handleBooleanToggle = async () => {
     if (disabled || busy) return;

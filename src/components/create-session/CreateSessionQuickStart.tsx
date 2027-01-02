@@ -197,8 +197,14 @@ export function CreateSessionQuickStart({
                       </p>
                       <p className="mt-2 font-mono-num text-[11px] font-medium text-copper">
                         {tpl.challenges.length} défis ·{' '}
-                        {formatHumanDuration(tpl.session.duration_seconds)} ·{' '}
-                        {MODE_LABELS[tpl.session.mode]}
+                        {tpl.session.duration_seconds > 0
+                          ? formatHumanDuration(tpl.session.duration_seconds)
+                          : 'Chrono libre'}{' '}
+                        ·{' '}
+                        {tpl.session.mode === 'competitive_solo' &&
+                        tpl.session.ranking_rule === 'time'
+                          ? 'Solo · Au chrono'
+                          : MODE_LABELS[tpl.session.mode]}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 pt-1">
