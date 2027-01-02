@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Bell,
+  BellOff,
+  BellRing,
   Camera,
   CheckCircle2,
   Download,
@@ -11,6 +14,7 @@ import {
   Moon,
   RotateCcw,
   Save,
+  Send,
   ShieldCheck,
   Smartphone,
   Sun,
@@ -26,6 +30,13 @@ import { FeaturedHighlightsEditor } from './FeaturedHighlightsSection';
 import { loadDemoDb, resetDemoDb, saveDemoDb } from '../services/demoStore';
 import { buildBackupFilename, parseDemoBackup, serializeDemoBackup } from '../lib/backup';
 import { compressPhoto } from '../lib/imageCompression';
+import {
+  getPushStatus,
+  sendTestPushNotification,
+  subscribeToWebPush,
+  unsubscribeFromWebPush,
+  type WebPushStatus,
+} from '../lib/pushNotifications';
 import { useTheme, type ThemePreference } from '../lib/theme';
 import type { AvatarMonogramToken } from '../types';
 
@@ -96,12 +107,29 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
   const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [pushStatus, setPushStatus] = useState<WebPushStatus | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushTesting, setPushTesting] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null,
+  );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setName(profile?.display_name || '');
   }, [profile?.display_name]);
+
+  useEffect(() => {
+    if (!profile?.id) return;
+    let active = true;
+    void getPushStatus(profile.id).then((status) => {
+      if (active) setPushStatus(status);
+    });
+    return () => {
+      active = false;
+    };
+  }, [profile?.id]);
 
   if (!profile) return null;
 
@@ -240,10 +268,7 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
         `Sauvegarde restaurée (${imported.sessions.length} session${imported.sessions.length > 1 ? 's' : ''}) !`,
       );
     } catch (err) {
-      showFeedback(
-        'err',
-        err instanceof Error ? err.message : 'Fichier de sauvegarde invalide.',
-      );
+      showFeedback('err', err instanceof Error ? err.message : 'Fichier de sauvegarde invalide.');
     }
   };
 
@@ -254,6 +279,125 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
     setResetConfirmOpen(false);
     showFeedback('ok', 'Données de démo réinitialisées !');
   };
+
+  const showPushFeedback = (type: 'ok' | 'err', text: string) => {
+    setPushFeedback({ type, text });
+    setTimeout(() => {
+      setPushFeedback((curr) => (curr?.text === text ? null : curr));
+    }, 4500);
+  };
+
+  const handleToggleWebPush = async () => {
+    if (pushBusy || !pushStatus) return;
+    setPushBusy(true);
+    setPushFeedback(null);
+    try {
+      if (pushStatus.subscribed) {
+        const next = await unsubscribeFromWebPush(profile.id);
+        setPushStatus(next);
+        showPushFeedback('ok', 'Notifications push désactivées.');
+      } else {
+        const next = await subscribeToWebPush(profile.id);
+        setPushStatus(next);
+        showPushFeedback(
+          'ok',
+          isDemoMode
+            ? 'Notifications push activées en Mode Démo local.'
+            : 'Notifications push activées sur cet appareil !',
+        );
+      }
+    } catch (err) {
+      const refreshed = await getPushStatus(profile.id);
+      setPushStatus(refreshed);
+      showPushFeedback(
+        'err',
+        err instanceof Error
+          ? err.message
+          : 'Impossible de modifier l’abonnement aux notifications push.',
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleTestWebPush = async () => {
+    if (pushTesting) return;
+    setPushTesting(true);
+    setPushFeedback(null);
+    try {
+      const outcome = await sendTestPushNotification();
+      if (outcome === 'shown') {
+        showPushFeedback('ok', 'Notification de test envoyée !');
+      } else {
+        showPushFeedback(
+          'ok',
+          isDemoMode
+            ? 'Test simulé en Mode Démo local (autorise les notifications navigateur pour un aperçu système).'
+            : 'Test enregistré. Autorise les notifications dans ton navigateur pour afficher la bannière système.',
+        );
+      }
+    } catch {
+      showPushFeedback('err', 'Impossible d’envoyer la notification de test.');
+    } finally {
+      setPushTesting(false);
+    }
+  };
+
+  const pushStateMeta = (() => {
+    if (!pushStatus) {
+      return {
+        label: 'Vérification...',
+        toneClass: 'border-hairline bg-canvas text-ink-muted',
+        canToggle: false,
+      };
+    }
+    if (isDemoMode) {
+      return pushStatus.subscribed
+        ? {
+            label: 'Activées',
+            toneClass: 'border-sage/35 bg-sage-soft text-sage',
+            canToggle: true,
+          }
+        : {
+            label: 'Mode Démo local',
+            toneClass: 'border-copper/35 bg-copper-soft text-copper',
+            canToggle: true,
+          };
+    }
+    if (!pushStatus.supported) {
+      return {
+        label: 'Non supporté sur ce navigateur',
+        toneClass: 'border-hairline bg-canvas text-ink-muted',
+        canToggle: false,
+      };
+    }
+    if (!pushStatus.configured) {
+      return {
+        label: 'Non configuré (clé VAPID manquante)',
+        toneClass: 'border-copper/35 bg-copper-soft text-copper',
+        canToggle: false,
+      };
+    }
+    if (pushStatus.permission === 'denied') {
+      return {
+        label: 'Permission bloquée',
+        toneClass: 'border-coral/35 bg-coral-soft text-coral',
+        canToggle: false,
+      };
+    }
+    if (pushStatus.subscribed) {
+      return {
+        label: 'Activées',
+        toneClass: 'border-sage/35 bg-sage-soft text-sage',
+        canToggle: true,
+      };
+    }
+    return {
+      label: 'Désactivées',
+      toneClass: 'border-hairline bg-canvas text-ink-muted',
+      canToggle: true,
+    };
+  })();
 
   const previewName = name.trim() || profile.display_name;
 
@@ -457,17 +601,16 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
       </div>
 
       {/* Vitrine sur ton profil ami */}
-      <FeaturedHighlightsEditor
-        profile={profile}
-        onSaveHighlights={updateFeaturedHighlights}
-      />
+      <FeaturedHighlightsEditor profile={profile} onSaveHighlights={updateFeaturedHighlights} />
 
       {/* PWA Install & Connectivity Status */}
       <div className="rounded-xl border border-hairline bg-surface p-5 space-y-4">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-display text-sm font-bold text-ink">Application installable (PWA)</h3>
+              <h3 className="font-display text-sm font-bold text-ink">
+                Application installable (PWA)
+              </h3>
               {isStandalone && (
                 <span className="inline-flex items-center gap-1 rounded-md border border-sage/35 bg-sage-soft px-2 py-0.5 text-[10px] font-semibold text-sage">
                   <CheckCircle2 className="h-3 w-3" />
@@ -521,7 +664,8 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
             <ShieldCheck className="h-4 w-4 text-sage shrink-0" />
             {isDemoMode ? (
               <span>
-                Mode <strong className="text-copper">{isGuest ? 'Démo invité' : 'Démo locale'}</strong>
+                Mode{' '}
+                <strong className="text-copper">{isGuest ? 'Démo invité' : 'Démo locale'}</strong>
               </span>
             ) : isGuest ? (
               <span>Compte invité (Supabase)</span>
@@ -534,8 +678,113 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
         {isDemoMode && (
           <p className="text-[11px] text-ink-muted">
             Renseigne <code className="font-mono-num text-ink-secondary">VITE_SUPABASE_URL</code> et{' '}
-            <code className="font-mono-num text-ink-secondary">VITE_SUPABASE_ANON_KEY</code> pour synchroniser en
-            temps réel entre plusieurs téléphones.
+            <code className="font-mono-num text-ink-secondary">VITE_SUPABASE_ANON_KEY</code> pour
+            synchroniser en temps réel entre plusieurs téléphones.
+          </p>
+        )}
+      </div>
+
+      {/* Notifications Push (arrière-plan) */}
+      <div className="rounded-xl border border-hairline bg-surface p-5 space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-display text-sm font-bold text-ink">
+                Notifications Push (arrière-plan)
+              </h3>
+              <span
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${pushStateMeta.toneClass}`}
+              >
+                {pushStatus?.subscribed ? (
+                  <BellRing className="h-3 w-3 shrink-0" />
+                ) : pushStatus?.permission === 'denied' && !isDemoMode ? (
+                  <BellOff className="h-3 w-3 shrink-0" />
+                ) : (
+                  <Bell className="h-3 w-3 shrink-0" />
+                )}
+                {pushStateMeta.label}
+              </span>
+              {isDemoMode && pushStatus?.subscribed && (
+                <span className="inline-flex items-center rounded-md border border-copper/35 bg-copper-soft px-2 py-0.5 text-[10px] font-semibold text-copper">
+                  Mode Démo local
+                </span>
+              )}
+            </div>
+            <p className="text-xs leading-relaxed text-ink-secondary">
+              Reçois une alerte même quand l’application est fermée : invitations de session,
+              créneaux photo et avancées décisives de tes amis.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(pushStatus?.subscribed)}
+            aria-label={
+              pushStatus?.subscribed
+                ? 'Désactiver les notifications push en arrière-plan'
+                : 'Activer les notifications push en arrière-plan'
+            }
+            disabled={!pushStateMeta.canToggle || pushBusy}
+            onClick={() => void handleToggleWebPush()}
+            className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border px-3.5 py-2 font-display text-xs font-bold transition-colors disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed ${
+              pushStatus?.subscribed
+                ? 'border-hairline-strong bg-canvas text-ink hover:bg-surface-elevated'
+                : 'border-transparent bg-ink text-canvas hover:bg-white'
+            }`}
+          >
+            {pushStatus?.subscribed ? (
+              <>
+                <BellOff className="h-3.5 w-3.5 shrink-0" />
+                {pushBusy ? 'Mise à jour...' : 'Désactiver'}
+              </>
+            ) : (
+              <>
+                <Bell className="h-3.5 w-3.5 shrink-0" />
+                {pushBusy ? 'Activation...' : 'Activer'}
+              </>
+            )}
+          </button>
+        </div>
+
+        {!isDemoMode && pushStatus && !pushStatus.configured && pushStatus.supported && (
+          <p className="rounded-lg border border-copper/30 bg-copper-soft px-3 py-2 text-[11px] text-ink-secondary">
+            Renseigne <code className="font-mono-num text-ink">VITE_VAPID_PUBLIC_KEY</code> et
+            déploie l’Edge Function <code className="font-mono-num text-ink">send-push</code> pour
+            activer les notifications push en production.
+          </p>
+        )}
+
+        {!isDemoMode && pushStatus?.permission === 'denied' && (
+          <p className="rounded-lg border border-coral/30 bg-coral-soft px-3 py-2 text-[11px] text-coral">
+            Les notifications sont bloquées par ton navigateur. Réautorise-les dans les paramètres
+            du site puis recharge la page.
+          </p>
+        )}
+
+        {pushStatus?.subscribed && (
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-hairline pt-3.5">
+            <span className="text-[11px] text-ink-muted">
+              Vérifie le rendu instantanément sur cet appareil.
+            </span>
+            <button
+              type="button"
+              disabled={pushTesting}
+              onClick={() => void handleTestWebPush()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-surface-elevated disabled:opacity-50 cursor-pointer"
+            >
+              <Send className="h-3.5 w-3.5 text-sage" />
+              {pushTesting ? 'Envoi...' : 'Tester une notification'}
+            </button>
+          </div>
+        )}
+
+        {pushFeedback && (
+          <p
+            role="status"
+            className={`text-xs ${pushFeedback.type === 'ok' ? 'text-sage' : 'text-coral'}`}
+          >
+            {pushFeedback.text}
           </p>
         )}
       </div>
@@ -544,7 +793,9 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
       {isDemoMode && (
         <div className="rounded-xl border border-hairline bg-surface p-5 space-y-3.5">
           <div>
-            <h3 className="font-display text-sm font-bold text-ink">Sauvegarde locale (Mode Démo)</h3>
+            <h3 className="font-display text-sm font-bold text-ink">
+              Sauvegarde locale (Mode Démo)
+            </h3>
             <p className="mt-0.5 text-xs text-ink-secondary">
               Exporte tes sessions, défis, modèles et photos en fichier JSON ou restaure une
               sauvegarde précédente.

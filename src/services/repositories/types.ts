@@ -6,7 +6,9 @@ import type {
   ExerciseDefinition,
   FeaturedHighlight,
   FriendProfileOverview,
+  FriendsLeagueData,
   Friendship,
+  LeaguePeriod,
   Profile,
   ProgressLog,
   ReactionEmoji,
@@ -65,6 +67,7 @@ export interface DataRepository {
     viewerUserId: string,
     friendUserId: string,
   ): Promise<FriendProfileOverview>;
+  getFriendsLeague(userId: string, period: LeaguePeriod): Promise<FriendsLeagueData>;
 
   // Sessions
   listMySessions(userId: string): Promise<SessionBundle[]>;

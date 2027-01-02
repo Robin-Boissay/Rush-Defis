@@ -1687,8 +1687,12 @@ export function CreateSessionPage() {
 
           {step < 3 ? (
             <button
+              key="wizard-next-step"
               type="button"
-              onClick={handleNextStep}
+              onClick={(e) => {
+                e.preventDefault();
+                handleNextStep();
+              }}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-ink px-5 py-2.5 font-display text-sm font-bold text-canvas transition-opacity hover:opacity-90 active:scale-[0.99] cursor-pointer"
             >
               <span>{step === 1 ? 'Suivant · Défis' : 'Suivant · Amis'}</span>
@@ -1696,6 +1700,7 @@ export function CreateSessionPage() {
             </button>
           ) : (
             <button
+              key="wizard-submit-session"
               type="submit"
               disabled={isBusy}
               className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-ink px-6 py-2.5 font-display text-sm font-bold text-canvas transition-opacity hover:opacity-90 active:scale-[0.99] disabled:opacity-50 cursor-pointer"

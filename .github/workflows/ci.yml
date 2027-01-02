@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Typecheck, Lint, Tests & Build PWA
+    name: Typecheck, Lint, Tests, Build PWA & E2E
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -37,3 +37,13 @@ jobs:
         run: |
           test -s dist/manifest.webmanifest
           test -s dist/sw.js
+          test -s dist/apple-touch-icon.png
+          test -s dist/pwa-192x192.png
+          test -s dist/pwa-512x512.png
+          test -s dist/pwa-maskable-512x512.png
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E tests (Demo Mode)
+        run: npm run test:e2e

@@ -2,6 +2,7 @@ import { computeCareerAchievements } from '../../lib/achievements';
 import { generateInviteCode } from '../../lib/format';
 import type { CompressedImage } from '../../lib/imageCompression';
 import { parseInviteCode } from '../../lib/inviteCode';
+import { computeFriendsLeague } from '../../lib/leagues';
 import {
   buildSharedSessionsOverview,
   computeFriendAggregatedStats,
@@ -15,7 +16,9 @@ import type {
   ExerciseDefinition,
   FeaturedHighlight,
   FriendProfileOverview,
+  FriendsLeagueData,
   Friendship,
+  LeaguePeriod,
   Profile,
   ProgressLog,
   Session,
@@ -317,6 +320,67 @@ export const demoRepository: DataRepository = {
       headToHead,
       sharedSessions,
     };
+  },
+
+  async getFriendsLeague(userId: string, period: LeaguePeriod): Promise<FriendsLeagueData> {
+    const db = loadDemoDb();
+    const profileMap = new Map(db.profiles.map((p) => [p.id, p]));
+
+    const memberIds = new Set<string>([userId]);
+    for (const f of db.friendships) {
+      if (f.status !== 'accepted') continue;
+      if (f.requester_id === userId) {
+        memberIds.add(f.addressee_id);
+      } else if (f.addressee_id === userId) {
+        memberIds.add(f.requester_id);
+      }
+    }
+
+    const profiles: Profile[] = [];
+    for (const id of memberIds) {
+      const profile = profileMap.get(id);
+      if (profile) {
+        profiles.push({
+          ...profile,
+          featured_highlights: sanitizeFeaturedHighlights(profile.featured_highlights),
+        });
+      }
+    }
+
+    const relevantSessionIds = new Set<string>();
+    for (const session of db.sessions) {
+      if (memberIds.has(session.host_id)) {
+        relevantSessionIds.add(session.id);
+      }
+    }
+    for (const participant of db.participants) {
+      if (memberIds.has(participant.user_id)) {
+        relevantSessionIds.add(participant.session_id);
+      }
+    }
+
+    const relevantBundles: SessionBundle[] = db.sessions
+      .filter((s) => relevantSessionIds.has(s.id))
+      .map((session) => ({
+        session,
+        participants: db.participants
+          .filter((p) => p.session_id === session.id)
+          .map((p) => ({ ...p, profile: profileMap.get(p.user_id) })),
+        challenges: db.challenges
+          .filter((c) => c.session_id === session.id)
+          .sort((a, b) => a.sort_order - b.sort_order),
+        logs: db.logs
+          .filter((l) => l.session_id === session.id)
+          .map((l) => ({ ...l, photo_url: l.photo_path || null })),
+        reactions: (db.reactions || []).filter((r) => r.session_id === session.id),
+      }));
+
+    return computeFriendsLeague({
+      viewerUserId: userId,
+      profiles,
+      bundles: relevantBundles,
+      period,
+    });
   },
 
   // ======================== SESSIONS ========================

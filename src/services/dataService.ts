@@ -7,7 +7,9 @@ import type {
   ExerciseDefinition,
   FeaturedHighlight,
   FriendProfileOverview,
+  FriendsLeagueData,
   Friendship,
+  LeaguePeriod,
   Profile,
   ProgressLog,
   Session,
@@ -102,6 +104,10 @@ export const dataService = {
     friendUserId: string,
   ): Promise<FriendProfileOverview> {
     return activeRepository.getFriendProfileOverview(viewerUserId, friendUserId);
+  },
+
+  getFriendsLeague(userId: string, period: LeaguePeriod): Promise<FriendsLeagueData> {
+    return activeRepository.getFriendsLeague(userId, period);
   },
 
   // ======================== SESSIONS ========================
