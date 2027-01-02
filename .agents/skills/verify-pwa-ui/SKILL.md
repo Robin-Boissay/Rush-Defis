@@ -1,28 +1,25 @@
 ---
 name: verify-pwa-ui
 description: >-
-  Use after changing UI pages, components, Tailwind styles, routing, or PWA config
-  in Rush-Defis to verify visual rendering, mobile responsiveness, console health,
-  and production PWA output.
+  Use after changing UI pages, components, Tailwind styles, themes, routing, or PWA/SW config
+  in Rush-Defis to verify visual rendering, mobile responsiveness, console health, bundle budget,
+  and E2E Playwright flows.
 ---
 
-# Vérification UI & PWA (RushDéfis)
+# Vérification UI, Thèmes & PWA (RushDéfis)
 
-RushDéfis est une PWA mobile-first en français (design system Nocturne Ardoise `#141517` × Chrono Suisse) qui fonctionne sans configuration Supabase grâce au Mode Démo local.
+RushDéfis est une PWA mobile-first en français (design system **Nocturne Ardoise** `#0a0c0f` & **Plein Soleil** `#f6f4ef` × Chrono Suisse) qui fonctionne sans configuration Supabase grâce au Mode Démo local.
 
 ## Procédure
 
-1. **Vérifications statiques et build PWA**
-   - Exécuter `npm run check && npm run build`.
-   - Vérifier que le build génère bien `dist/manifest.webmanifest` et `dist/sw.js` sans erreur TypeScript ni Vite.
-2. **Démarrage en Mode Démo**
-   - Vérifier que le serveur Vite tourne (`npm run dev`, port `5173`).
-   - Sans `.env`, l’application charge directement le profil démo (`Alex (Toi)`) avec un Marathon 10h actif et 2 sessions passées.
-3. **Parcours visuel et fonctionnel**
-   - Tester en priorité sur viewport **mobile (~390×844)** puis **desktop (~1280×800)** :
-     - Accueil (`/`) : affichage de la session active, chrono et boutons d’action sans débordement horizontal.
-     - Session active (`/sessions/:id`) : ajout de progression sur un défi, annulation (Undo), bascule entre onglets (Défis / Classement / Photos / Activité).
-     - Autres écrans touchés (`/sessions/new`, `/history`, `/stats`, `/friends`, `/profile`).
+1. **Vérifications statiques, architecture & budget PWA**
+   - Exécuter `npm run check && npm run build && npm run check:bundle`.
+   - Vérifier que `dist/` contient `manifest.webmanifest`, le Service Worker custom `sw.js` (`src/sw.ts` via `injectManifest`), et les 4 icônes PNG (`apple-touch-icon.png`, `pwa-192x192.png`, `pwa-512x512.png`, `pwa-maskable-512x512.png`), sans dépasser les budgets de chunks.
+2. **Suite E2E mobile automatisée**
+   - Exécuter `npm run test:e2e` (Playwright Chromium mobile `390×844` contre le build preview en Mode Démo, avec garde stricte anti-`pageerror` et anti-`console.error`).
+   - Si un nouveau parcours critique ou onglet a été ajouté, enrichir `e2e/critical-flows.spec.ts`.
+3. **Vérification visuelle mobile (`390×844`) & desktop (`1280×800`)**
+   - Tester en **Nocturne Ardoise** (`dark`) **et** en **Plein Soleil** (`light`) : contrastes lisibles, aucun bouton illisible au survol, zéro débordement horizontal (`scrollWidth <= innerWidth`).
+   - Vérifier les écrans impactés (`/`, `/sessions/new`, `/sessions/:id`, `/history`, `/friends` + onglet `Ligue`, `/profile`, `/join`).
 4. **Qualité runtime & langue**
-   - Vérifier l’absence d’erreurs console, d’erreurs React ou de requêtes échouées inattendues.
-   - Vérifier que tous les libellés ajoutés sont en français cohérent avec le reste de l’interface.
+   - Confirmer l’absence d’erreurs console/React et que tous les libellés ajoutés sont en français cohérent avec le reste de l’interface.
