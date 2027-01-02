@@ -375,9 +375,7 @@ export function useSessionController(sessionId: string | undefined) {
   }, [bundle?.challenges, hasBundle, pushActiveStopwatchToPresence]);
 
   const showToast = useCallback((text: string, log?: ProgressLog) => {
-    if (toastTimerRef.current) {
-      clearTimeout(toastTimerRef.current);
-    }
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ text, log });
     toastTimerRef.current = setTimeout(() => {
       setToast((curr) => (curr?.text === text ? null : curr));
@@ -1364,6 +1362,7 @@ export function useSessionController(sessionId: string | undefined) {
     handleConfirmDialog,
     toast,
     showToast,
+    dismissToast,
     celebration,
     dismissCelebration,
     addedFriendIds,

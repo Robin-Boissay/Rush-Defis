@@ -6,7 +6,6 @@ import {
   ArrowRight,
   ArrowUp,
   Bookmark,
-  BookmarkX,
   BookOpen,
   Camera,
   Check,
@@ -18,7 +17,6 @@ import {
   Pencil,
   Plus,
   RotateCcw,
-  Sparkles,
   Swords,
   Timer,
   Trash2,
@@ -28,7 +26,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
-import { SESSION_PRESETS, type SessionPreset } from '../lib/presets';
+import type { SessionPreset } from '../lib/presets';
 import { formatHumanDuration } from '../lib/format';
 import { getFrequentSessionDurations } from '../lib/stats';
 import { sessionBundleToDraft } from '../lib/templates';
@@ -50,6 +48,7 @@ import type {
 import { Avatar } from '../components/Avatar';
 import { ChallengeFormModal } from '../components/ChallengeFormModal';
 import { ChallengeLibraryModal } from '../components/ChallengeLibraryModal';
+import { CreateSessionQuickStart } from '../components/CreateSessionQuickStart';
 import { ExercisePicker } from '../components/ExercisePicker';
 
 type WizardStep = 1 | 2 | 3;
@@ -99,9 +98,8 @@ export function CreateSessionPage() {
   const [challenges, setChallenges] = useState<CreateChallengeDraft[]>([]);
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
 
-  // Panneau démarrage rapide (Presets & Modèles) sur l'étape 1
-  const [quickStartOpen, setQuickStartOpen] = useState(() => !fromSessionId);
-  const [quickStartTab, setQuickStartTab] = useState<'presets' | 'templates'>('presets');
+  // Panneau démarrage rapide (Presets & Modèles) sur l'étape 1 — fermé par défaut
+  const [quickStartOpen, setQuickStartOpen] = useState(false);
   const [expressLaunchingId, setExpressLaunchingId] = useState<string | null>(null);
 
   // Modales bibliothèque & édition de défi
@@ -668,185 +666,20 @@ export function CreateSessionPage() {
         {step === 1 && (
           <div className="space-y-5 animate-home-morph">
             {/* Accès rapide Presets & Modèles + Lancement express */}
-            <section className="rounded-xl border border-hairline-strong bg-surface overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setQuickStartOpen((prev) => !prev)}
-                aria-expanded={quickStartOpen}
-                className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-surface-elevated/50 cursor-pointer"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <Zap className="h-4 w-4 shrink-0 text-copper" />
-                  <div className="min-w-0">
-                    <p className="truncate font-display text-sm font-bold text-ink">
-                      Lancement express · Presets & modèles
-                    </p>
-                    <p className="truncate text-[11px] text-ink-secondary">
-                      Lance une session complète en 1 tap ou charge-la pour l’ajuster.
-                    </p>
-                  </div>
-                </div>
-                <ChevronDown
-                  className={`h-4 w-4 shrink-0 text-ink-muted transition-transform duration-200 ${
-                    quickStartOpen ? 'rotate-180 text-copper' : ''
-                  }`}
-                />
-              </button>
-
-              {quickStartOpen && (
-                <div className="border-t border-hairline px-4 py-3.5 space-y-3.5">
-                  {/* Switcher Prêts à jouer / Mes modèles */}
-                  <div className="inline-flex rounded-lg border border-hairline bg-canvas p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setQuickStartTab('presets')}
-                      className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                        quickStartTab === 'presets'
-                          ? 'bg-surface-elevated text-ink'
-                          : 'text-ink-muted hover:text-ink-secondary'
-                      }`}
-                    >
-                      <Sparkles className="h-3.5 w-3.5 text-sage" />
-                      Prêts à jouer ({SESSION_PRESETS.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQuickStartTab('templates')}
-                      className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                        quickStartTab === 'templates'
-                          ? 'bg-surface-elevated text-ink'
-                          : 'text-ink-muted hover:text-ink-secondary'
-                      }`}
-                    >
-                      <Bookmark className="h-3.5 w-3.5 text-copper" />
-                      Mes modèles ({customTemplates.length})
-                    </button>
-                  </div>
-
-                  {quickStartTab === 'presets' ? (
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                      {SESSION_PRESETS.map((preset) => {
-                        const launching = expressLaunchingId === preset.id;
-                        return (
-                          <div
-                            key={preset.id}
-                            className="flex min-w-0 flex-col justify-between rounded-xl border border-hairline bg-canvas/75 p-3.5 space-y-3"
-                          >
-                            <div className="min-w-0">
-                              <p className="font-display text-sm font-bold text-ink leading-snug">
-                                {preset.name}
-                              </p>
-                              <p className="mt-1 text-[11px] text-ink-secondary line-clamp-2">
-                                {preset.subtitle}
-                              </p>
-                              <p className="mt-2 font-mono-num text-[11px] font-semibold text-sage">
-                                {preset.challenges.length} défis ·{' '}
-                                {formatHumanDuration(preset.duration_seconds)} ·{' '}
-                                {MODE_LABELS[preset.mode]}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-1.5 pt-1">
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void handleExpressLaunchPreset(preset)}
-                                className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg bg-copper px-2.5 py-1.5 font-display text-xs font-bold text-canvas transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
-                              >
-                                {launching ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Zap className="h-3.5 w-3.5 fill-current" />
-                                )}
-                                Lancement express
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => applyPreset(preset)}
-                                className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-lg border border-hairline-strong bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-elevated disabled:opacity-50 cursor-pointer"
-                              >
-                                Ajuster
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : templatesLoading ? (
-                    <div className="rounded-xl border border-hairline bg-canvas/60 px-4 py-3 text-xs text-ink-muted">
-                      Chargement de tes modèles...
-                    </div>
-                  ) : customTemplates.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-hairline-strong bg-canvas/40 px-4 py-3.5 text-xs text-ink-muted">
-                      Aucun modèle enregistré pour le moment. Coche « Enregistrer comme modèle » à
-                      l’étape 3 ou marque une session depuis l’historique.
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                      {customTemplates.map((tpl) => {
-                        const isRemoving = removingTemplateId === tpl.session.id;
-                        const launching = expressLaunchingId === tpl.session.id;
-                        return (
-                          <div
-                            key={tpl.session.id}
-                            className="flex min-w-0 flex-col justify-between rounded-xl border border-hairline bg-canvas/75 p-3.5 space-y-3"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex items-start justify-between gap-2">
-                                <p className="font-display text-sm font-bold text-ink line-clamp-1">
-                                  {tpl.session.title}
-                                </p>
-                                <button
-                                  type="button"
-                                  disabled={isRemoving || isBusy}
-                                  onClick={(e) => void handleRemoveTemplate(e, tpl.session.id)}
-                                  className="rounded-md p-1 text-ink-muted hover:bg-coral-soft hover:text-coral transition-colors cursor-pointer shrink-0 disabled:opacity-40"
-                                  title="Retirer des modèles"
-                                  aria-label={`Retirer « ${tpl.session.title} » des modèles`}
-                                >
-                                  <BookmarkX className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                              <p className="mt-1 text-[11px] text-ink-secondary line-clamp-2">
-                                {tpl.session.description || MODE_LABELS[tpl.session.mode]}
-                              </p>
-                              <p className="mt-2 font-mono-num text-[11px] font-medium text-copper">
-                                {tpl.challenges.length} défis ·{' '}
-                                {formatHumanDuration(tpl.session.duration_seconds)} ·{' '}
-                                {MODE_LABELS[tpl.session.mode]}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-1.5 pt-1">
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void handleExpressLaunchTemplate(tpl)}
-                                className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg bg-copper px-2.5 py-1.5 font-display text-xs font-bold text-canvas transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
-                              >
-                                {launching ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Zap className="h-3.5 w-3.5 fill-current" />
-                                )}
-                                Lancement express
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => applyCustomTemplate(tpl)}
-                                className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-lg border border-hairline-strong bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-elevated disabled:opacity-50 cursor-pointer"
-                              >
-                                Ajuster
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
+            <CreateSessionQuickStart
+              open={quickStartOpen}
+              onOpenChange={setQuickStartOpen}
+              customTemplates={customTemplates}
+              templatesLoading={templatesLoading}
+              removingTemplateId={removingTemplateId}
+              expressLaunchingId={expressLaunchingId}
+              isBusy={isBusy}
+              onExpressLaunchPreset={(preset) => void handleExpressLaunchPreset(preset)}
+              onApplyPreset={applyPreset}
+              onExpressLaunchTemplate={(tpl) => void handleExpressLaunchTemplate(tpl)}
+              onApplyTemplate={applyCustomTemplate}
+              onRemoveTemplate={(e, sessionId) => void handleRemoveTemplate(e, sessionId)}
+            />
 
             {/* Titre & Description */}
             <section className="space-y-4">

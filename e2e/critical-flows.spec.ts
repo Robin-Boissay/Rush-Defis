@@ -72,12 +72,31 @@ test.describe('Parcours critiques RushDéfis (Mode Démo mobile)', () => {
     await expect(bedwarsCard).toContainText('7 / 10 wins');
     await expect(bedwarsCard).toContainText('70%');
 
-    // Annulation via le toast Undo
-    const undoButton = page.getByRole('button', { name: 'Annuler', exact: true });
+    // Annulation via le toast Undo non bloquant (positionné en haut d'écran)
+    const toast = page.getByTestId('session-toast');
+    await expect(toast).toBeVisible();
+    const toastBox = await toast.boundingBox();
+    expect(toastBox).not.toBeNull();
+    expect(toastBox!.y).toBeLessThan(80);
+    const undoButton = toast.getByRole('button', { name: 'Annuler', exact: true });
     await expect(undoButton).toBeVisible();
     await undoButton.click();
     await expect(bedwarsCard).toContainText('6 / 10 wins');
     await expect(bedwarsCard).toContainText('60%');
+
+    // Défi chrono en bas de page : deux taps rapides sur +2m ne sont jamais bloqués par le toast
+    const wallSitCard = page.locator('article').filter({
+      has: page.getByRole('heading', { level: 3, name: '15 min chaise' }),
+    });
+    await wallSitCard.scrollIntoViewIfNeeded();
+    const plus2mBtn = wallSitCard.getByRole('button', { name: '+2m', exact: true });
+    await plus2mBtn.click();
+    await expect(toast).toBeVisible();
+    await plus2mBtn.click();
+    await expect(toast).toBeVisible();
+    await toast.getByRole('button', { name: 'Fermer la notification' }).click();
+    await expect(toast).toBeHidden();
+    await bedwarsCard.scrollIntoViewIfNeeded();
 
     // Ouverture du tiroir détails (saisie libre / note)
     const detailsToggle = bedwarsCard.getByRole('button', { name: /Détails/i });
@@ -118,6 +137,30 @@ test.describe('Parcours critiques RushDéfis (Mode Démo mobile)', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: 'Créer une session' })).toBeVisible();
     await expect(page.getByText(/Étape 1 \/ 3/)).toBeVisible();
+
+    // Panneau Lancement express fermé par défaut
+    const quickStartToggle = page.getByRole('button', {
+      name: /Lancement express · Presets & modèles/i,
+    });
+    await expect(quickStartToggle).toHaveAttribute('aria-expanded', 'false');
+
+    // En Mode Démo, Alex possède 1 modèle favori : à l'ouverture on tombe direct sur Mes modèles
+    await quickStartToggle.click();
+    await expect(quickStartToggle).toHaveAttribute('aria-expanded', 'true');
+    const templatesTabBtn = page.getByRole('button', { name: /^Mes modèles \(/ });
+    const presetsTabBtn = page.getByRole('button', { name: /^Prêts à jouer \(3\)/ });
+    await expect(templatesTabBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(presetsTabBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Retrait du seul favori -> fermeture puis réouverture -> on tombe sur les 3 presets de l'app
+    await page.getByRole('button', { name: /Retirer .* des modèles/i }).click();
+    await expect(page.getByRole('button', { name: /^Mes modèles \(0\)/ })).toBeVisible();
+    await quickStartToggle.click();
+    await expect(quickStartToggle).toHaveAttribute('aria-expanded', 'false');
+    await quickStartToggle.click();
+    await expect(presetsTabBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Marathon 10h — Gaming & Sport')).toBeVisible();
+    await quickStartToggle.click();
 
     // Étape 1 : Format & durée
     await page.getByLabel('Nom de la session').fill('Session E2E Chrono');
