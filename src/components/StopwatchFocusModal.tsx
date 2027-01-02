@@ -108,7 +108,7 @@ export function StopwatchFocusModal({
               cy="120"
               r={radius}
               fill="none"
-              stroke="#282b32"
+              stroke="var(--color-surface-elevated)"
               strokeWidth="10"
             />
             <circle
@@ -116,7 +116,13 @@ export function StopwatchFocusModal({
               cy="120"
               r={radius}
               fill="none"
-              stroke={progressPct >= 100 ? '#6bbf8e' : swRunning ? '#e09145' : '#88a4c7'}
+              stroke={
+                progressPct >= 100
+                  ? 'var(--color-sage)'
+                  : swRunning
+                    ? 'var(--color-copper)'
+                    : 'var(--color-steel)'
+              }
               strokeWidth="10"
               strokeLinecap="round"
               strokeDasharray={circumference}

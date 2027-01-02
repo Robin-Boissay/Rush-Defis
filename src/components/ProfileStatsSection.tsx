@@ -146,20 +146,20 @@ export function ProfileStatsSection({
       {scopedBundles.length === 0 ? (
         <div className="rounded-xl border border-dashed border-hairline-strong bg-surface/50 p-8 text-center space-y-2.5">
           <p className="text-sm font-medium text-ink">
-            Aucune session enregistrée pour ce mode de jeu.
+            {bundles.length === 0 ? 'Aucune session enregistrée pour le moment.' : 'Aucune session enregistrée pour ce mode de jeu.'}
           </p>
           <p className="text-xs text-ink-muted">
-            Lance un défi dans ce format ou reviens sur « Tous » pour voir l’ensemble de ton bilan.
+            {bundles.length === 0 ? 'Crée ta première session ou rejoins tes amis avec un code d’invitation pour démarrer tes statistiques.' : 'Lance un défi dans ce format ou reviens sur « Tous » pour voir l’ensemble de ton bilan.'}
           </p>
-          {modeFilter !== 'all' && (
-            <button
-              type="button"
-              onClick={() => setModeFilter('all')}
-              className="mt-1 inline-flex items-center rounded-lg bg-ink px-3.5 py-2 font-display text-xs font-bold text-canvas transition-colors hover:bg-white cursor-pointer"
-            >
+          {bundles.length === 0 ? (
+            <Link to="/sessions/new" className="mt-1 inline-flex items-center rounded-lg bg-ink px-3.5 py-2 font-display text-xs font-bold text-canvas transition-colors hover:bg-white">
+              Créer une session
+            </Link>
+          ) : modeFilter !== 'all' ? (
+            <button type="button" onClick={() => setModeFilter('all')} className="mt-1 inline-flex items-center rounded-lg bg-ink px-3.5 py-2 font-display text-xs font-bold text-canvas transition-colors hover:bg-white cursor-pointer">
               Afficher tous les modes
             </button>
-          )}
+          ) : null}
         </div>
       ) : (
         <>
@@ -581,7 +581,7 @@ export function ProfileStatsSection({
                           >
                             <Avatar name={fs.friend.display_name} src={fs.friend.avatar_url} />
                             <div className="min-w-0">
-                              <p className="flex items-center gap-1 truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-white">
+                              <p className="flex items-center gap-1 truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-copper">
                                 <span className="truncate">{fs.friend.display_name}</span>
                                 <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
                               </p>

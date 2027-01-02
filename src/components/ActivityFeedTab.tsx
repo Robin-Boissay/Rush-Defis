@@ -85,7 +85,7 @@ export function ActivityFeedTab({
             aria-label="Filtrer par joueur"
             value={filters.userId}
             onChange={(e) => setFilters((prev) => ({ ...prev, userId: e.target.value }))}
-            className="rounded-lg border border-hairline bg-canvas px-2.5 py-1.5 text-xs text-ink focus:border-ink/45 focus:outline-none"
+            className="max-w-full min-w-0 rounded-lg border border-hairline bg-canvas px-2.5 py-1.5 text-xs text-ink focus:border-ink/45 focus:outline-none"
           >
             <option value="all">Tous les joueurs</option>
             {participants.map((p) => (

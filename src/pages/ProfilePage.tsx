@@ -8,6 +8,7 @@ import {
   Copy,
   Eye,
   Flame,
+  Link2,
   Medal,
   QrCode,
   Settings,
@@ -31,7 +32,7 @@ function parseProfileTab(raw: string | null): ProfileTab {
 }
 
 export function ProfilePage() {
-  const { profile } = useAuth();
+  const { profile, isGuest } = useAuth();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = parseProfileTab(searchParams.get('tab'));
@@ -120,9 +121,21 @@ export function ProfilePage() {
           <div className="flex items-center gap-4 min-w-0">
             <Avatar name={profile.display_name} src={profile.avatar_url} size="lg" />
             <div className="min-w-0">
-              <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
-                MON PROFIL
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
+                  MON PROFIL
+                </p>
+                {isGuest && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('settings')}
+                    className="inline-flex items-center gap-1 rounded-md border border-copper/45 bg-copper-soft px-2 py-0.5 font-mono-num text-[10px] font-semibold text-copper transition-colors hover:border-copper/70 cursor-pointer"
+                  >
+                    <Link2 className="h-3 w-3 shrink-0" />
+                    Session invité · Lier Google
+                  </button>
+                )}
+              </div>
               <h1 className="truncate font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
                 {profile.display_name}
               </h1>

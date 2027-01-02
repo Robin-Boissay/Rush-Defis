@@ -459,7 +459,7 @@ export function HomePage() {
                   type="button"
                   onClick={handleCreateClick}
                   className={`inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-ink px-4 font-display text-sm font-bold text-canvas transition-all hover:bg-white active:scale-[0.985] cursor-pointer ${
-                    creatingAnim ? 'animate-home-cta-pop bg-white' : ''
+                    creatingAnim ? 'animate-home-cta-pop opacity-90' : ''
                   }`}
                 >
                   <Plus className="h-4 w-4 shrink-0 stroke-[2.5]" />
@@ -531,7 +531,7 @@ export function HomePage() {
                       className="group flex w-full items-center justify-between gap-3 py-2.5 md:py-3.5 text-left transition-colors hover:bg-surface/60 px-2 rounded-md cursor-pointer"
                     >
                       <div className="min-w-0">
-                        <p className="truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-white">
+                        <p className="truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-copper">
                           {summary.session.title}
                         </p>
                         <p className="mt-0.5 text-xs text-ink-muted">

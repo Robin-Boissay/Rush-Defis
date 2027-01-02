@@ -180,7 +180,7 @@ export function HistoryPage() {
             aria-label="Filtrer par mode"
             value={modeFilter}
             onChange={(e) => setModeFilter(e.target.value as 'all' | SessionMode)}
-            className="rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-xs text-ink focus:border-ink/45 focus:outline-none"
+            className="max-w-full min-w-0 rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-xs text-ink focus:border-ink/45 focus:outline-none"
           >
             <option value="all">Tous les modes</option>
             <option value="coop">Coopératif</option>
@@ -192,7 +192,7 @@ export function HistoryPage() {
             aria-label="Filtrer par ami"
             value={friendFilter}
             onChange={(e) => setFriendFilter(e.target.value)}
-            className="rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-xs text-ink focus:border-ink/45 focus:outline-none"
+            className="max-w-full min-w-0 rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-xs text-ink focus:border-ink/45 focus:outline-none"
           >
             <option value="all">Avec n’importe quel ami</option>
             {teammates.map((t) => (
@@ -336,7 +336,7 @@ export function HistoryPage() {
                       </span>
                     </div>
 
-                    <h2 className="font-display text-lg font-bold tracking-tight text-ink transition-colors group-hover:text-white">
+                    <h2 className="font-display text-lg font-bold tracking-tight text-ink transition-colors group-hover:text-copper">
                       {session.title}
                     </h2>
 

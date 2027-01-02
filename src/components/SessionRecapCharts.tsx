@@ -167,26 +167,26 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
         <div className="mt-4 h-60 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={hourly} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#282b32" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-hairline)" vertical={false} />
               <XAxis
                 dataKey="hourLabel"
-                stroke="#a19e97"
+                stroke="var(--color-ink-muted)"
                 fontSize={12}
                 tickLine={false}
                 axisLine={false}
               />
-              <YAxis stroke="#a19e97" fontSize={12} tickLine={false} axisLine={false} />
+              <YAxis stroke="var(--color-ink-muted)" fontSize={12} tickLine={false} axisLine={false} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#1b1d21',
-                  borderColor: '#373b44',
+                  backgroundColor: 'var(--color-surface-elevated)',
+                  borderColor: 'var(--color-hairline-strong)',
                   borderRadius: '8px',
                   fontSize: '12px',
-                  color: '#f3efe7',
+                  color: 'var(--color-ink)',
                 }}
               />
-              <Bar dataKey="reps" name="Répétitions" fill="#6bbf8e" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="actions" name="Actions validées" fill="#88a4c7" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="reps" name="Répétitions" fill="var(--color-sage)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="actions" name="Actions validées" fill="var(--color-steel)" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

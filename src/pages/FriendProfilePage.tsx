@@ -638,7 +638,7 @@ export function FriendProfilePage() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <h3 className="truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-white">
+                            <h3 className="truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-copper">
                               {item.session.title}
                             </h3>
                             <span

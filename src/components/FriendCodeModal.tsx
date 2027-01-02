@@ -108,7 +108,7 @@ export function FriendCodeModal({
         </div>
 
         <div className="mt-4 flex flex-col items-center rounded-xl border border-hairline bg-canvas p-4">
-          <div className="rounded-lg bg-white p-3">
+          <div className="rounded-lg border border-hairline bg-white p-3">
             <QRCodeSVG value={shareUrl} size={148} level="M" />
           </div>
           <p className="mt-2.5 text-xs text-ink-secondary">
