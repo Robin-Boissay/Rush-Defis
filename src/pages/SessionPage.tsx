@@ -12,7 +12,6 @@ import {
   Search,
   SlidersHorizontal,
   Trophy,
-  Undo2,
   X,
 } from 'lucide-react';
 import { sortPhotosChronologically } from '../lib/photoTimeline';
@@ -30,6 +29,7 @@ import { PhotoLightboxModal } from '../components/PhotoLightboxModal';
 import { SessionHeader, SessionUtilityControls } from '../components/SessionHeader';
 import { SessionLobby } from '../components/SessionLobby';
 import { SessionSettingsModal } from '../components/SessionSettingsModal';
+import { SessionToast } from '../components/SessionToast';
 import { VictoryCelebration } from '../components/VictoryCelebration';
 
 const SessionRecapCharts = lazy(() =>
@@ -653,22 +653,12 @@ export function SessionPage() {
         </div>
       )}
 
-      {/* Floating Undo Toast */}
-      {ctrl.toast && (
-        <div className="fixed bottom-20 md:bottom-6 left-1/2 z-40 -translate-x-1/2 flex items-center gap-3 rounded-xl border border-hairline-strong bg-surface-elevated px-4 py-3 shadow-2xl max-w-[calc(100vw-2rem)]">
-          <span className="text-xs font-medium text-ink">{ctrl.toast.text}</span>
-          {ctrl.toast.log && (
-            <button
-              type="button"
-              onClick={() => void ctrl.handleUndo(ctrl.toast!.log!)}
-              className="inline-flex items-center gap-1 rounded-md bg-copper-soft border border-copper/35 px-2.5 py-1 text-xs font-semibold text-copper hover:bg-copper/20 cursor-pointer shrink-0"
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-              Annuler
-            </button>
-          )}
-        </div>
-      )}
+      {/* Toast Undo non bloquant en haut d'écran */}
+      <SessionToast
+        toast={ctrl.toast}
+        onUndo={(log) => void ctrl.handleUndo(log)}
+        onDismiss={ctrl.dismissToast}
+      />
 
       {/* Modales */}
       <PhotoLightboxModal

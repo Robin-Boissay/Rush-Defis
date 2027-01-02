@@ -332,6 +332,7 @@ export function useSessionController(sessionId: string | undefined) {
     handleConfirmDialog,
     toast,
     showToast,
+    dismissToast,
     celebration,
     dismissCelebration,
     addedFriendIds,
