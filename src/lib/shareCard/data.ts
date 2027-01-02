@@ -303,14 +303,18 @@ export function buildShareCardData(
 
   const dateSource = session.ended_at || session.started_at || session.created_at;
   const elapsedSeconds = getSessionElapsedSeconds(session);
+  const isTimeRace = session.mode === 'competitive_solo' && session.ranking_rule === 'time';
 
   const cardData: ShareCardData = {
     title: session.title,
     mode: session.mode,
-    modeLabel: getSessionModeLabel(session.mode),
+    modeLabel: isTimeRace ? 'Solo · Au chrono' : getSessionModeLabel(session.mode),
     statusLabel: getSessionStatusLabel(session.status),
     dateLabel: formatShortDate(dateSource),
-    durationLabel: formatHumanDuration(session.duration_seconds),
+    durationLabel:
+      session.duration_seconds > 0
+        ? formatHumanDuration(session.duration_seconds)
+        : 'Chrono libre',
     elapsedDurationLabel: formatHumanDuration(elapsedSeconds),
     overallCompletionPct: standings.overallCompletionPct,
     completedChallengesCount: standings.completedChallengesCount,

@@ -1,12 +1,19 @@
 import { CANONICAL_EXERCISES, resolveCanonicalExercise } from '../../lib/exercises';
-import { computeStandings, getActiveLogs, getSessionElapsedSeconds } from '../../lib/stats';
+import {
+  computeStandings,
+  getActiveLogs,
+  getSessionElapsedSeconds,
+  isTimeRaceSession,
+} from '../../lib/stats';
 import type {
   Challenge,
   CreateChallengeDraft,
   ExerciseDefinition,
   ProgressLog,
   Session,
+  SessionMode,
   SessionParticipant,
+  SessionRankingRule,
   SessionSummary,
 } from '../../types';
 import type { SessionDetailsUpdate, SessionStatusAction } from './types';
@@ -18,6 +25,33 @@ export const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+export function resolveSessionRankingRule(
+  mode: SessionMode,
+  rankingRule?: SessionRankingRule | null,
+): SessionRankingRule {
+  return mode === 'competitive_solo' && rankingRule === 'time' ? 'time' : 'points';
+}
+
+export function buildSessionModePatch(
+  mode: SessionMode,
+  rankingRule?: SessionRankingRule | null,
+  currentDurationSeconds?: number,
+): Partial<Session> {
+  const resolvedRule = resolveSessionRankingRule(mode, rankingRule);
+  const patch: Partial<Session> = {
+    mode,
+    ranking_rule: resolvedRule,
+  };
+  if (
+    resolvedRule !== 'time' &&
+    typeof currentDurationSeconds === 'number' &&
+    currentDurationSeconds < 60
+  ) {
+    patch.duration_seconds = 3600;
+  }
+  return patch;
+}
 
 export function cloneCanonicalExercises(): ExerciseDefinition[] {
   return CANONICAL_EXERCISES.map((ex) => ({
@@ -158,11 +192,15 @@ export function buildSessionDetailsPatch(
   }
   const cleanDescription = updates.description?.trim() || null;
   const durationSeconds = Math.round(Number(updates.duration_seconds));
-  if (!Number.isFinite(durationSeconds) || durationSeconds < 60) {
+  const allowUnlimited = isTimeRaceSession(session);
+  if (
+    !Number.isFinite(durationSeconds) ||
+    (allowUnlimited ? durationSeconds !== 0 && durationSeconds < 60 : durationSeconds < 60)
+  ) {
     throw new Error('La durée de la session doit être d’au moins 1 minute.');
   }
   const elapsed = getSessionElapsedSeconds(session);
-  if (session.status !== 'waiting' && durationSeconds < elapsed) {
+  if (session.status !== 'waiting' && durationSeconds > 0 && durationSeconds < elapsed) {
     throw new Error('La durée ne peut pas être inférieure au temps déjà écoulé.');
   }
 
@@ -226,8 +264,15 @@ export function buildSessionSummary(input: SessionSummaryInput): SessionSummary 
 
   const photoCount = activeLogs.filter((l) => Boolean(l.photo_path || l.photo_url)).length;
   const topParticipant = standings.participants[0];
-  const mvpName =
-    topParticipant && topParticipant.points > 0 ? topParticipant.profile.display_name : null;
+  const mvpName = topParticipant
+    ? isTimeRaceSession(input.session)
+      ? topParticipant.finishElapsedSeconds != null || topParticipant.completionPct > 0
+        ? topParticipant.profile.display_name
+        : null
+      : topParticipant.points > 0
+        ? topParticipant.profile.display_name
+        : null
+    : null;
 
   return {
     session: input.session,

@@ -10,6 +10,8 @@ import {
   getNextPhotoSlotCountdown,
   getSessionElapsedSeconds,
   getSessionRemainingSeconds,
+  hasSessionTimeLimit,
+  isTimeRaceSession,
   sortChallengesByCompletion,
 } from '../../lib/stats';
 import type { CategoryFilter, ScopeFilter, SessionTabKey } from './sessionControllerTypes';
@@ -74,15 +76,23 @@ export function useSessionDerivedState({
     const isHost = session.host_id === profile.id;
     const isWaiting = session.status === 'waiting';
     const isCompleted = session.status === 'completed';
+    const isTimeRace = isTimeRaceSession(session);
+    const hasTimeLimit = hasSessionTimeLimit(session);
     const canLogProgress = canLogProgressForSession(session);
     const elapsed = getSessionElapsedSeconds(session, nowMs);
     const remaining = getSessionRemainingSeconds(session, nowMs);
-    const isTimeUp = session.status === 'active' && remaining === 0;
-    const timePct = Math.min(
-      100,
-      Math.round((elapsed / Math.max(1, session.duration_seconds)) * 100),
-    );
+    const isTimeUp = session.status === 'active' && hasTimeLimit && remaining === 0;
+    const timePct = hasTimeLimit
+      ? Math.min(100, Math.round((elapsed / Math.max(1, session.duration_seconds)) * 100))
+      : 0;
     const globalPace = computeSessionGlobalPace(session, standings.overallCompletionPct, nowMs);
+
+    const myStandingIdx = standings.participants.findIndex((p) => p.userId === profile.id);
+    const myRaceStanding = myStandingIdx >= 0 ? standings.participants[myStandingIdx] : null;
+    const myRaceRank = myStandingIdx >= 0 ? myStandingIdx + 1 : null;
+    const finishersCount = standings.participants.filter(
+      (p) => typeof p.finishElapsedSeconds === 'number',
+    ).length;
 
     const photoCountdown =
       session.status === 'active' || session.status === 'paused'
@@ -109,12 +119,17 @@ export function useSessionDerivedState({
       isHost,
       isWaiting,
       isCompleted,
+      isTimeRace,
+      hasTimeLimit,
       canLogProgress,
       elapsed,
       remaining,
       isTimeUp,
       timePct,
       globalPace,
+      myRaceStanding,
+      myRaceRank,
+      finishersCount,
       photoCountdown,
       missingPhotoReminder,
     };

@@ -1,9 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Camera, ChevronRight, Crown, Flame, Swords, Timer, UserPlus } from 'lucide-react';
+import {
+  Camera,
+  CheckCircle2,
+  ChevronRight,
+  Crown,
+  Flame,
+  Swords,
+  Timer,
+  UserPlus,
+} from 'lucide-react';
 import type { Session } from '../types';
-import type { ParticipantStanding, TeamStanding } from '../lib/stats';
-import { computeCoopContributionShares } from '../lib/stats';
+import {
+  computeCoopContributionShares,
+  formatRaceDelta,
+  formatRaceTime,
+  isTimeRaceSession,
+  type ParticipantStanding,
+  type TeamStanding,
+} from '../lib/stats';
 import { formatHumanDuration } from '../lib/format';
 import { dataService } from '../services/dataService';
 import { Avatar } from './Avatar';
@@ -53,6 +68,8 @@ export function LeaderboardTab({
   }, [currentUserId]);
 
   const isCoop = session.mode === 'coop';
+  const isTimeRace = isTimeRaceSession(session);
+  const isCompleted = session.status === 'completed';
   const coopShares = isCoop ? computeCoopContributionShares(participants) : null;
   const orderedParticipants = isCoop
     ? [...participants].sort(
@@ -61,13 +78,29 @@ export function LeaderboardTab({
       )
     : participants;
 
+  const leaderFinishSeconds =
+    isTimeRace && typeof orderedParticipants[0]?.finishElapsedSeconds === 'number'
+      ? orderedParticipants[0].finishElapsedSeconds
+      : null;
+  const finishersCount = isTimeRace
+    ? orderedParticipants.filter((p) => typeof p.finishElapsedSeconds === 'number').length
+    : 0;
+  const hasRaceGroups =
+    isTimeRace && finishersCount > 0 && finishersCount < orderedParticipants.length;
+
   const topPoints = Math.max(1, orderedParticipants[0]?.points ?? 0);
   const topCoopSharePct = isCoop
     ? Math.max(0, ...orderedParticipants.map((p) => coopShares?.get(p.userId)?.sharePct ?? 0))
     : 0;
   const hasScorers =
     orderedParticipants.length >= 2 &&
-    (isCoop ? topCoopSharePct > 0 : (orderedParticipants[0]?.points ?? 0) > 0);
+    (isCoop
+      ? topCoopSharePct > 0
+      : isTimeRace
+        ? orderedParticipants.some(
+            (p) => typeof p.finishElapsedSeconds === 'number' || p.completionPct > 0,
+          )
+        : (orderedParticipants[0]?.points ?? 0) > 0);
   const podiumOrder =
     orderedParticipants.length >= 3
       ? [
@@ -170,6 +203,14 @@ export function LeaderboardTab({
             const isFirst = rank === 1;
             const isSecond = rank === 2;
             const coopEntry = coopShares?.get(standing.userId);
+            const finishSec =
+              typeof standing.finishElapsedSeconds === 'number'
+                ? standing.finishElapsedSeconds
+                : null;
+            const deltaSec =
+              finishSec !== null && leaderFinishSeconds !== null
+                ? finishSec - leaderFinishSeconds
+                : null;
             return (
               <div
                 key={standing.userId}
@@ -181,9 +222,7 @@ export function LeaderboardTab({
                       : 'border-hairline bg-surface'
                 }`}
               >
-                {isFirst && (
-                  <Crown className="mb-1.5 h-5 w-5 text-copper" />
-                )}
+                {isFirst && <Crown className="mb-1.5 h-5 w-5 text-copper" />}
                 <Avatar
                   name={standing.profile.display_name}
                   src={standing.profile.avatar_url}
@@ -216,6 +255,26 @@ export function LeaderboardTab({
                       </p>
                     )}
                   </>
+                ) : isTimeRace ? (
+                  finishSec !== null ? (
+                    <>
+                      <p className="font-mono-num text-sm sm:text-base font-bold text-sage">
+                        {formatRaceTime(finishSec)}
+                      </p>
+                      <p className="font-mono-num text-[10px] text-ink-muted">
+                        {isFirst ? 'Leader' : deltaSec !== null ? formatRaceDelta(deltaSec) : 'Arrivé'}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-mono-num text-sm sm:text-base font-bold text-ink">
+                        {standing.completionPct}%
+                      </p>
+                      <p className="text-[10px] text-ink-muted">
+                        {isCompleted ? 'Non terminé' : 'En course'}
+                      </p>
+                    </>
+                  )
                 ) : (
                   <>
                     <p className="font-mono-num text-sm sm:text-base font-bold text-sage">
@@ -241,13 +300,28 @@ export function LeaderboardTab({
             !isMe && !addedFriendIds.has(p.userId) && !knownFriendIds.has(p.userId);
           const coopEntry = coopShares?.get(p.userId);
           const sharePct = coopEntry?.sharePct ?? 0;
+          const finishSec =
+            isTimeRace && typeof p.finishElapsedSeconds === 'number'
+              ? p.finishElapsedSeconds
+              : null;
+          const deltaSec =
+            finishSec !== null && leaderFinishSeconds !== null
+              ? finishSec - leaderFinishSeconds
+              : null;
+          const showFinishersHeader = hasRaceGroups && idx === 0;
+          const showRunnersHeader = hasRaceGroups && idx === finishersCount;
+
           const barWidthPct = isCoop
             ? sharePct > 0 && topCoopSharePct > 0
               ? Math.max(6, Math.round((sharePct / topCoopSharePct) * 100))
               : 0
-            : p.points > 0
-              ? Math.max(6, Math.round((p.points / topPoints) * 100))
-              : 0;
+            : isTimeRace
+              ? finishSec !== null
+                ? 100
+                : Math.max(p.completionPct > 0 ? 6 : 0, p.completionPct)
+              : p.points > 0
+                ? Math.max(6, Math.round((p.points / topPoints) * 100))
+                : 0;
 
           const identityContent = (
             <>
@@ -264,6 +338,12 @@ export function LeaderboardTab({
                   {isMe && (
                     <span className="rounded-md border border-sage/35 bg-sage-soft px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-sage">
                       Toi
+                    </span>
+                  )}
+                  {isTimeRace && finishSec !== null && (
+                    <span className="inline-flex items-center gap-0.5 rounded-md border border-sage/35 bg-sage-soft px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-sage">
+                      <CheckCircle2 className="h-2.5 w-2.5" />
+                      Arrivé
                     </span>
                   )}
                   {p.teamName && (
@@ -284,7 +364,8 @@ export function LeaderboardTab({
                     <span className="font-mono-num">
                       {p.completedIndividual}/{p.totalIndividual}
                     </span>{' '}
-                    défis perso · <span className="font-mono-num">{p.actionsCount}</span> action
+                    défi{p.totalIndividual > 1 ? 's' : ''} ·{' '}
+                    <span className="font-mono-num">{p.actionsCount}</span> action
                     {p.actionsCount > 1 ? 's' : ''}
                   </p>
                 )}
@@ -293,111 +374,154 @@ export function LeaderboardTab({
           );
 
           return (
-            <div
-              key={p.userId}
-              className={`rounded-xl border p-4 space-y-3 ${
-                isMe
-                  ? 'border-sage/35 bg-sage-soft/40'
-                  : 'border-hairline bg-surface'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <span
-                    className={`font-mono-num text-base font-bold w-6 text-center shrink-0 ${
-                      idx === 0
-                        ? 'text-copper'
-                        : idx === 1
-                          ? 'text-ink'
-                          : idx === 2
-                            ? 'text-ink-secondary'
-                            : 'text-ink-muted'
-                    }`}
-                  >
-                    #{idx + 1}
-                  </span>
-                  {canViewProfile ? (
-                    <Link
-                      to={`/friends/${encodeURIComponent(p.userId)}`}
-                      className="group flex items-center gap-3 min-w-0 flex-1"
-                      title={`Voir le profil de ${p.profile.display_name}`}
+            <div key={p.userId} className="space-y-2">
+              {showFinishersHeader && (
+                <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-sage">
+                  Arrivés ({finishersCount})
+                </p>
+              )}
+              {showRunnersHeader && (
+                <p className="pt-1 font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
+                  {isCompleted ? 'Non terminés' : 'En cours'} (
+                  {orderedParticipants.length - finishersCount})
+                </p>
+              )}
+              <div
+                className={`rounded-xl border p-4 space-y-3 ${
+                  isMe ? 'border-sage/35 bg-sage-soft/40' : 'border-hairline bg-surface'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <span
+                      className={`font-mono-num text-base font-bold w-6 text-center shrink-0 ${
+                        idx === 0
+                          ? 'text-copper'
+                          : idx === 1
+                            ? 'text-ink'
+                            : idx === 2
+                              ? 'text-ink-secondary'
+                              : 'text-ink-muted'
+                      }`}
                     >
-                      {identityContent}
-                    </Link>
-                  ) : (
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      {identityContent}
+                      #{idx + 1}
+                    </span>
+                    {canViewProfile ? (
+                      <Link
+                        to={`/friends/${encodeURIComponent(p.userId)}`}
+                        className="group flex items-center gap-3 min-w-0 flex-1"
+                        title={`Voir le profil de ${p.profile.display_name}`}
+                      >
+                        {identityContent}
+                      </Link>
+                    ) : (
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        {identityContent}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    {canViewProfile && !isMe && (
+                      <Link
+                        to={`/friends/${encodeURIComponent(p.userId)}`}
+                        title={`Voir le profil de ${p.profile.display_name}`}
+                        aria-label={`Voir le profil de ${p.profile.display_name}`}
+                        className="inline-flex items-center gap-0.5 rounded-lg border border-hairline bg-canvas px-2 py-1 text-[11px] font-medium text-ink-secondary hover:border-hairline-strong hover:text-ink transition-colors"
+                      >
+                        <span className="hidden sm:inline">Profil</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </Link>
+                    )}
+                    {canAddFriend && (
+                      <button
+                        type="button"
+                        onClick={() => void onAddFriend(p.userId)}
+                        title="Ajouter en ami"
+                        aria-label={`Ajouter ${p.profile.display_name} en ami`}
+                        className="rounded-lg border border-hairline bg-canvas p-2 text-ink-secondary hover:border-sage/35 hover:text-sage transition-colors cursor-pointer"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <div className="text-right">
+                      {isCoop ? (
+                        <>
+                          <p className="font-mono-num text-base font-bold text-sage">{sharePct}%</p>
+                          <p className="font-mono-num text-[11px] text-ink-muted">contrib. équipe</p>
+                        </>
+                      ) : isTimeRace ? (
+                        finishSec !== null ? (
+                          <>
+                            <p className="font-mono-num text-base font-bold text-sage">
+                              {formatRaceTime(finishSec)}
+                            </p>
+                            <p className="font-mono-num text-[11px] text-ink-muted">
+                              {idx === 0
+                                ? 'Meilleur chrono'
+                                : deltaSec !== null
+                                  ? formatRaceDelta(deltaSec)
+                                  : 'Arrivé'}
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="font-mono-num text-base font-bold text-ink">
+                              {p.completionPct}%
+                            </p>
+                            <p className="font-mono-num text-[11px] text-ink-muted">
+                              {isCompleted ? 'Non terminé' : 'En course'}
+                            </p>
+                          </>
+                        )
+                      ) : (
+                        <>
+                          <p className="font-mono-num text-base font-bold text-sage">
+                            {p.points} pts
+                          </p>
+                          <p className="font-mono-num text-[11px] text-ink-muted">
+                            {p.completionPct}% perso
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Barre comparative + métriques détaillées */}
+                <div className="space-y-2 pl-9">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-surface-elevated">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        idx === 0 ? 'bg-copper' : isMe || finishSec !== null ? 'bg-sage' : 'bg-steel'
+                      }`}
+                      style={{ width: `${barWidthPct}%` }}
+                    />
+                  </div>
+
+                  {(p.repsTotal > 0 || p.timerSecondsTotal > 0 || p.photosCount > 0) && (
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-secondary">
+                      {p.repsTotal > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-surface-elevated px-2 py-0.5 font-mono-num">
+                          <Flame className="h-3 w-3 text-sage" />
+                          {Math.round(p.repsTotal)} reps
+                        </span>
+                      )}
+                      {p.timerSecondsTotal > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-surface-elevated px-2 py-0.5 font-mono-num">
+                          <Timer className="h-3 w-3 text-steel" />
+                          {formatHumanDuration(p.timerSecondsTotal)}
+                        </span>
+                      )}
+                      {p.photosCount > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-surface-elevated px-2 py-0.5 font-mono-num">
+                          <Camera className="h-3 w-3 text-copper" />
+                          {p.photosCount} photo{p.photosCount > 1 ? 's' : ''}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
-
-                <div className="flex items-center gap-2.5 shrink-0">
-                  {canViewProfile && !isMe && (
-                    <Link
-                      to={`/friends/${encodeURIComponent(p.userId)}`}
-                      title={`Voir le profil de ${p.profile.display_name}`}
-                      aria-label={`Voir le profil de ${p.profile.display_name}`}
-                      className="inline-flex items-center gap-0.5 rounded-lg border border-hairline bg-canvas px-2 py-1 text-[11px] font-medium text-ink-secondary hover:border-hairline-strong hover:text-ink transition-colors"
-                    >
-                      <span className="hidden sm:inline">Profil</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </Link>
-                  )}
-                  {canAddFriend && (
-                    <button
-                      type="button"
-                      onClick={() => void onAddFriend(p.userId)}
-                      title="Ajouter en ami"
-                      aria-label={`Ajouter ${p.profile.display_name} en ami`}
-                      className="rounded-lg border border-hairline bg-canvas p-2 text-ink-secondary hover:border-sage/35 hover:text-sage transition-colors cursor-pointer"
-                    >
-                      <UserPlus className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                  <div className="text-right">
-                    <p className="font-mono-num text-base font-bold text-sage">
-                      {isCoop ? `${sharePct}%` : `${p.points} pts`}
-                    </p>
-                    <p className="font-mono-num text-[11px] text-ink-muted">
-                      {isCoop ? 'contrib. équipe' : `${p.completionPct}% perso`}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Barre comparative + métriques détaillées */}
-              <div className="space-y-2 pl-9">
-                <div className="h-1.5 overflow-hidden rounded-full bg-surface-elevated">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${
-                      idx === 0 ? 'bg-copper' : isMe ? 'bg-sage' : 'bg-steel'
-                    }`}
-                    style={{ width: `${barWidthPct}%` }}
-                  />
-                </div>
-
-                {(p.repsTotal > 0 || p.timerSecondsTotal > 0 || p.photosCount > 0) && (
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-secondary">
-                    {p.repsTotal > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-surface-elevated px-2 py-0.5 font-mono-num">
-                        <Flame className="h-3 w-3 text-sage" />
-                        {Math.round(p.repsTotal)} reps
-                      </span>
-                    )}
-                    {p.timerSecondsTotal > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-surface-elevated px-2 py-0.5 font-mono-num">
-                        <Timer className="h-3 w-3 text-steel" />
-                        {formatHumanDuration(p.timerSecondsTotal)}
-                      </span>
-                    )}
-                    {p.photosCount > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-surface-elevated px-2 py-0.5 font-mono-num">
-                        <Camera className="h-3 w-3 text-copper" />
-                        {p.photosCount} photo{p.photosCount > 1 ? 's' : ''}
-                      </span>
-                    )}
-                  </div>
-                )}
               </div>
             </div>
           );

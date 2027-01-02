@@ -1,4 +1,5 @@
 export type SessionMode = 'coop' | 'competitive_solo' | 'competitive_teams';
+export type SessionRankingRule = 'points' | 'time';
 export type SessionStatus = 'waiting' | 'active' | 'paused' | 'completed';
 export type ChallengeScope = 'collective' | 'individual';
 export type ChallengeType = 'boolean' | 'counter' | 'timer' | 'photo_periodic';
@@ -44,6 +45,7 @@ export interface Session {
   title: string;
   description: string | null;
   mode: SessionMode;
+  ranking_rule?: SessionRankingRule;
   status: SessionStatus;
   duration_seconds: number;
   started_at: string | null;
@@ -103,6 +105,7 @@ export interface ProgressLog {
   note: string | null;
   photo_path: string | null; // Supabase storage path or local data URL in demo mode
   photo_url?: string | null; // resolved display URL
+  session_elapsed_seconds?: number | null; // elapsed session seconds when logged (race clock)
   created_at: string;
   deleted_at: string | null;
 }
@@ -158,6 +161,7 @@ export interface CreateSessionInput {
   title: string;
   description?: string;
   mode: SessionMode;
+  ranking_rule?: SessionRankingRule;
   duration_seconds: number;
   invited_friend_ids: string[];
   team_assignments?: Record<string, string>; // user_id -> team_name

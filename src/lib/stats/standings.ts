@@ -9,7 +9,8 @@ import type {
 } from '../../types';
 import { formatHumanDuration } from '../format';
 import { buildCustomExerciseKey, resolveCanonicalExercise } from '../exercises';
-import { getCurrentPhotoSlot, getSessionElapsedSeconds } from './clock';
+import { isTimeRaceSession } from './clock';
+import { computeParticipantRaceFinish, formatRaceTime, sortRaceStandings } from './race';
 
 export function getActiveLogs(logs: ProgressLog[]): ProgressLog[] {
   return logs.filter((l) => !l.deleted_at);
@@ -119,6 +120,8 @@ export interface ParticipantStanding {
   repsTotal: number;
   timerSecondsTotal: number;
   photosCount: number;
+  finishElapsedSeconds?: number | null;
+  finishCreatedAtMs?: number | null;
 }
 
 export interface TeamStanding {
@@ -137,10 +140,15 @@ export function computeStandings(bundle: SessionBundle): {
 } {
   const activeLogs = getActiveLogs(bundle.logs);
   const { challenges, participants, session } = bundle;
+  const isTimeRace = isTimeRaceSession(session);
   // Les défis photo/heure sont des créneaux souvenirs (0 pt, exclus du % global et du blocage de clôture)
   const scoredChallenges = challenges.filter((c) => c.type !== 'photo_periodic');
-  const collectiveChallenges = scoredChallenges.filter((c) => c.scope === 'collective');
-  const individualChallenges = scoredChallenges.filter((c) => c.scope === 'individual');
+  const collectiveChallenges = isTimeRace
+    ? []
+    : scoredChallenges.filter((c) => c.scope === 'collective');
+  const individualChallenges = isTimeRace
+    ? scoredChallenges
+    : scoredChallenges.filter((c) => c.scope === 'individual');
   const groupSize = Math.max(1, participants.length);
 
   const participantStandings: ParticipantStanding[] = participants.map((p) => {
@@ -164,7 +172,9 @@ export function computeStandings(bundle: SessionBundle): {
       ratioSum += cappedRatio;
       // En coop/équipes, faire plus que sa part (ex: 600 sur 400/pers) valorise la contribution aux points MVP
       const pointsRatio = session.mode === 'competitive_solo' ? cappedRatio : rawRatio;
-      points += Math.round(pointsRatio * c.points);
+      if (!isTimeRace) {
+        points += Math.round(pointsRatio * c.points);
+      }
       if (cappedRatio >= 1) completedIndividual += 1;
     }
 
@@ -199,6 +209,15 @@ export function computeStandings(bundle: SessionBundle): {
         ? Math.round((ratioSum / individualChallenges.length) * 100)
         : 100;
 
+    const raceFinish = isTimeRace
+      ? computeParticipantRaceFinish({
+          session,
+          challenges,
+          activeLogs,
+          userId: p.user_id,
+        })
+      : null;
+
     return {
       userId: p.user_id,
       profile,
@@ -211,10 +230,16 @@ export function computeStandings(bundle: SessionBundle): {
       repsTotal,
       timerSecondsTotal,
       photosCount,
+      finishElapsedSeconds: raceFinish?.finishElapsedSeconds ?? null,
+      finishCreatedAtMs: raceFinish?.finishCreatedAtMs ?? null,
     };
   });
 
-  participantStandings.sort((a, b) => b.points - a.points || b.completionPct - a.completionPct);
+  const sortedParticipants = isTimeRace
+    ? sortRaceStandings(participantStandings)
+    : [...participantStandings].sort(
+        (a, b) => b.points - a.points || b.completionPct - a.completionPct,
+      );
 
   // Calcul par équipe si mode competitive_teams (objectif "par personne" mutualisé par équipe)
   const teamNames = Array.from(
@@ -222,7 +247,7 @@ export function computeStandings(bundle: SessionBundle): {
   );
 
   const teams: TeamStanding[] = teamNames.map((teamName) => {
-    const members = participantStandings.filter((s) => s.teamName === teamName);
+    const members = sortedParticipants.filter((s) => s.teamName === teamName);
     const memberIds = new Set(members.map((m) => m.userId));
     const teamSize = Math.max(1, members.length);
     let teamPoints = 0;
@@ -319,7 +344,7 @@ export function computeStandings(bundle: SessionBundle): {
     totalInstances > 0 ? Math.round((totalRatio / totalInstances) * 100) : 0;
 
   return {
-    participants: participantStandings,
+    participants: sortedParticipants,
     teams,
     overallCompletionPct,
     completedChallengesCount: completedInstances,
@@ -333,18 +358,31 @@ export function computeSessionBadges(bundle: SessionBundle): SessionBadge[] {
   if (participants.length === 0 || activeLogs.length === 0) return [];
 
   const badges: SessionBadge[] = [];
+  const isTimeRace = isTimeRaceSession(bundle.session);
 
-  // 1. MVP (plus de points)
-  const mvp = participants[0];
-  if (mvp && mvp.points > 0) {
+  // 1. Vainqueur du chrono (course) ou MVP (plus de points)
+  const leader = participants[0];
+  if (isTimeRace) {
+    if (leader && typeof leader.finishElapsedSeconds === 'number') {
+      badges.push({
+        id: 'mvp',
+        title: 'Vainqueur du chrono',
+        description: 'Meilleur temps pour boucler tous les défis',
+        icon: 'trophy',
+        userId: leader.userId,
+        userName: leader.profile.display_name,
+        metricLabel: formatRaceTime(leader.finishElapsedSeconds),
+      });
+    }
+  } else if (leader && leader.points > 0) {
     badges.push({
       id: 'mvp',
       title: 'MVP de la session',
       description: 'Plus gros score cumulé sur les défis',
       icon: 'crown',
-      userId: mvp.userId,
-      userName: mvp.profile.display_name,
-      metricLabel: `${mvp.points} pts`,
+      userId: leader.userId,
+      userName: leader.profile.display_name,
+      metricLabel: `${leader.points} pts`,
     });
   }
 
@@ -515,10 +553,12 @@ export function computeChallengeRatioForViewer(
     session.mode,
     scopedParticipants.length,
   );
-  const currentVal =
-    session.mode === 'competitive_solo' && challenge.scope === 'individual'
-      ? getUserContributionForChallenge(challenge, logs, viewerId)
-      : getChallengePooledValue(challenge, logs, scopedMemberIds);
+  const isViewerIndividual =
+    (session.mode === 'competitive_solo' && challenge.scope === 'individual') ||
+    (isTimeRaceSession(session) && challenge.type !== 'photo_periodic');
+  const currentVal = isViewerIndividual
+    ? getUserContributionForChallenge(challenge, logs, viewerId)
+    : getChallengePooledValue(challenge, logs, scopedMemberIds);
 
   return getCompletionRatio(currentVal, effectiveTarget);
 }
@@ -563,127 +603,4 @@ export function isSessionFullyCompleted(bundle: SessionBundle): boolean {
   const standings = computeStandings(bundle);
   if (standings.totalChallengeInstances <= 0) return false;
   return standings.completedChallengesCount >= standings.totalChallengeInstances;
-}
-
-export interface VictoryPodiumEntry {
-  rank: number;
-  id: string;
-  name: string;
-  avatarUrl: string | null;
-  points: number;
-  completionPct: number;
-  membersCount?: number;
-}
-
-export interface VictorySummary {
-  elapsedSeconds: number;
-  savedSeconds: number;
-  totalPoints: number;
-  completedInstances: number;
-  totalInstances: number;
-  podiumKind: 'teams' | 'participants';
-  podium: VictoryPodiumEntry[];
-}
-
-/**
- * Calcule le résumé de victoire d'une session (temps réalisé, temps économisé,
- * score global et top 3 podium selon le mode de jeu).
- */
-export function computeVictorySummary(
-  bundle: SessionBundle,
-  nowMs = Date.now(),
-): VictorySummary {
-  const standings = computeStandings(bundle);
-  const elapsedSeconds = getSessionElapsedSeconds(bundle.session, nowMs);
-  const savedSeconds = Math.max(0, bundle.session.duration_seconds - elapsedSeconds);
-  const useTeams = bundle.session.mode === 'competitive_teams' && standings.teams.length > 0;
-
-  const totalPoints = useTeams
-    ? standings.teams.reduce((acc, team) => acc + team.points, 0)
-    : standings.participants.reduce((acc, p) => acc + p.points, 0);
-
-  const podium: VictoryPodiumEntry[] = useTeams
-    ? standings.teams.slice(0, 3).map((team, idx) => ({
-        rank: idx + 1,
-        id: team.teamName,
-        name: team.teamName,
-        avatarUrl: null,
-        points: team.points,
-        completionPct: team.completionPct,
-        membersCount: team.members.length,
-      }))
-    : standings.participants.slice(0, 3).map((p, idx) => ({
-        rank: idx + 1,
-        id: p.userId,
-        name: p.profile.display_name,
-        avatarUrl: p.profile.avatar_url,
-        points: p.points,
-        completionPct: p.completionPct,
-      }));
-
-  return {
-    elapsedSeconds,
-    savedSeconds,
-    totalPoints,
-    completedInstances: standings.completedChallengesCount,
-    totalInstances: standings.totalChallengeInstances,
-    podiumKind: useTeams ? 'teams' : 'participants',
-    podium,
-  };
-}
-
-export interface LastPhotoOpportunity {
-  challenge: Challenge;
-  nextSlot: number;
-  filledCount: number;
-  totalSlots: number;
-}
-
-/**
- * Retourne le premier défi `photo_periodic` ayant encore un créneau libre une fois
- * que tous les défis non-photo de la session sont validés, en ignorant les logs soft-deleted.
- */
-export function getPendingLastPhotoOpportunity(
-  bundle: SessionBundle,
-  nowMs = Date.now(),
-): LastPhotoOpportunity | null {
-  if (!isSessionFullyCompleted(bundle)) return null;
-
-  const activeLogs = getActiveLogs(bundle.logs);
-  const photoChallenges = bundle.challenges.filter((c) => c.type === 'photo_periodic');
-
-  for (const challenge of photoChallenges) {
-    const totalSlots = Math.max(1, Math.round(challenge.target_value));
-    const filledSlots = new Set(
-      activeLogs
-        .filter((l) => l.challenge_id === challenge.id)
-        .map((l) => l.slot_index)
-        .filter(
-          (s): s is number =>
-            typeof s === 'number' && Number.isInteger(s) && s >= 1 && s <= totalSlots,
-        ),
-    );
-    const filledCount = filledSlots.size;
-    if (filledCount >= totalSlots) continue;
-
-    const currentSlot = getCurrentPhotoSlot(bundle.session, challenge, nowMs);
-    let nextSlot = currentSlot;
-    if (currentSlot < 1 || currentSlot > totalSlots || filledSlots.has(currentSlot)) {
-      for (let slot = 1; slot <= totalSlots; slot += 1) {
-        if (!filledSlots.has(slot)) {
-          nextSlot = slot;
-          break;
-        }
-      }
-    }
-
-    return {
-      challenge,
-      nextSlot,
-      filledCount,
-      totalSlots,
-    };
-  }
-
-  return null;
 }

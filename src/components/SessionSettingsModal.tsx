@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Clock, Plus, Save, X } from 'lucide-react';
 import type { Session } from '../types';
-import { getSessionElapsedSeconds } from '../lib/stats';
+import { getSessionElapsedSeconds, isTimeRaceSession } from '../lib/stats';
 import { formatHumanDuration } from '../lib/format';
 
 interface SessionSettingsModalProps {
@@ -28,6 +28,7 @@ export function SessionSettingsModal({
   onClose,
   onSave,
 }: SessionSettingsModalProps) {
+  const isTimeRace = isTimeRaceSession(session);
   const [title, setTitle] = useState(session.title);
   const [description, setDescription] = useState(session.description || '');
   const [hours, setHours] = useState(Math.floor(session.duration_seconds / 3600));
@@ -48,9 +49,11 @@ export function SessionSettingsModal({
 
   const elapsedSeconds = getSessionElapsedSeconds(session);
   const draftDurationSeconds = Math.max(0, hours) * 3600 + Math.max(0, minutes) * 60;
+  const isUnlimited = isTimeRace && draftDurationSeconds === 0;
 
   const handleQuickExtend = (extraSeconds: number) => {
-    const total = Math.min(72 * 3600, draftDurationSeconds + extraSeconds);
+    const base = draftDurationSeconds === 0 ? elapsedSeconds : draftDurationSeconds;
+    const total = Math.min(72 * 3600, base + extraSeconds);
     setHours(Math.floor(total / 3600));
     setMinutes(Math.floor((total % 3600) / 60));
     setError(null);
@@ -63,11 +66,11 @@ export function SessionSettingsModal({
       setError('Indique un titre pour la session.');
       return;
     }
-    if (draftDurationSeconds < 60) {
+    if (!(isTimeRace && draftDurationSeconds === 0) && draftDurationSeconds < 60) {
       setError('La durée doit être d’au moins 1 minute.');
       return;
     }
-    if (session.status !== 'waiting' && draftDurationSeconds < elapsedSeconds) {
+    if (session.status !== 'waiting' && draftDurationSeconds > 0 && draftDurationSeconds < elapsedSeconds) {
       setError(
         `La durée doit être au moins égale au temps déjà écoulé (${formatHumanDuration(elapsedSeconds)}).`,
       );
@@ -110,7 +113,9 @@ export function SessionSettingsModal({
               Paramètres de la session
             </h2>
             <p className="text-xs text-ink-secondary">
-              Modifie le titre, la description ou prolonge le chrono en direct.
+              {isTimeRace
+                ? 'Modifie le titre, la description ou la limite de temps optionnelle.'
+                : 'Modifie le titre, la description ou prolonge le chrono en direct.'}
             </p>
           </div>
           <button
@@ -155,7 +160,7 @@ export function SessionSettingsModal({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
-                Durée totale du chrono
+                {isTimeRace ? 'Limite de temps (0 = sans limite)' : 'Durée totale du chrono'}
               </label>
               {session.status !== 'waiting' && (
                 <span className="font-mono-num text-[11px] text-ink-muted">
@@ -164,7 +169,7 @@ export function SessionSettingsModal({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Clock className="h-4 w-4 text-sage shrink-0" />
               <input
                 type="number"
@@ -192,6 +197,23 @@ export function SessionSettingsModal({
                 className="w-20 rounded-lg border border-hairline bg-canvas px-3 py-2 text-center font-mono-num text-sm text-ink focus:border-ink/45 focus:outline-none"
               />
               <span className="text-xs text-ink-secondary">min</span>
+              {isTimeRace && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHours(0);
+                    setMinutes(0);
+                    setError(null);
+                  }}
+                  className={`rounded-md border px-2.5 py-1.5 font-mono-num text-[11px] font-semibold transition-colors cursor-pointer ${
+                    isUnlimited
+                      ? 'border-sage/45 bg-sage-soft text-sage'
+                      : 'border-hairline bg-canvas text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  Sans limite
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 pt-1">

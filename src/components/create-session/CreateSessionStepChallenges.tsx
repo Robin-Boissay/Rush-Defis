@@ -9,6 +9,8 @@ export interface CreateSessionStepChallengesProps {
   challenges: CreateChallengeDraft[];
   workloadSummary: BuilderWorkloadSummary;
   isCoopMode: boolean;
+  isTimeRace?: boolean;
+  durationSeconds?: number;
   hours: number;
   minutes: number;
   exercises: ExerciseDefinition[];
@@ -24,6 +26,8 @@ export function CreateSessionStepChallenges({
   challenges,
   workloadSummary,
   isCoopMode,
+  isTimeRace = false,
+  durationSeconds = 3600,
   hours,
   minutes,
   exercises,
@@ -34,6 +38,14 @@ export function CreateSessionStepChallenges({
   onRemoveChallenge,
   onAddChallenge,
 }: CreateSessionStepChallengesProps) {
+  const hidePoints = isCoopMode || isTimeRace;
+  const isUnlimitedRace = isTimeRace && durationSeconds <= 0;
+  const totalRepsPerPlayer = Math.round(
+    challenges
+      .filter((c) => c.type === 'counter')
+      .reduce((acc, c) => acc + Math.max(0, c.target_value), 0),
+  );
+
   return (
     <section className="space-y-4 animate-home-morph">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -42,7 +54,9 @@ export function CreateSessionStepChallenges({
             Liste des défis ({challenges.length})
           </h2>
           <p className="text-xs text-ink-secondary">
-            Réorganise, ajuste les objectifs ou pioche dans la bibliothèque.
+            {isTimeRace
+              ? 'Chaque participant réalise toute la liste : le plus rapide gagne le chrono.'
+              : 'Réorganise, ajuste les objectifs ou pioche dans la bibliothèque.'}
           </p>
         </div>
         <button
@@ -60,16 +74,24 @@ export function CreateSessionStepChallenges({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-hairline bg-surface px-3.5 py-2.5 text-[11px] text-ink-secondary">
           <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
             <TrendingUp className="h-3.5 w-3.5 text-sage" />
-            Charge estimée :
+            {isUnlimitedRace ? 'Parcours par joueur :' : 'Charge estimée :'}
           </span>
-          {workloadSummary.repsPerHourPerPerson > 0 && (
-            <span>
-              ~
-              <strong className="font-mono-num text-sage">
-                {workloadSummary.repsPerHourPerPerson}
-              </strong>{' '}
-              reps/h par pers.
-            </span>
+          {isUnlimitedRace ? (
+            totalRepsPerPlayer > 0 && (
+              <span>
+                <strong className="font-mono-num text-sage">{totalRepsPerPlayer}</strong> reps
+              </span>
+            )
+          ) : (
+            workloadSummary.repsPerHourPerPerson > 0 && (
+              <span>
+                ~
+                <strong className="font-mono-num text-sage">
+                  {workloadSummary.repsPerHourPerPerson}
+                </strong>{' '}
+                reps/h par pers.
+              </span>
+            )
           )}
           {workloadSummary.timerMinutesPerPerson > 0 && (
             <span>
@@ -85,7 +107,7 @@ export function CreateSessionStepChallenges({
               photos
             </span>
           )}
-          {!isCoopMode && workloadSummary.totalPoints > 0 && (
+          {!hidePoints && workloadSummary.totalPoints > 0 && (
             <span className="ml-auto font-mono-num font-semibold text-copper">
               {workloadSummary.totalPoints} pts en jeu
             </span>
@@ -124,8 +146,12 @@ export function CreateSessionStepChallenges({
                   <div className="min-w-0">
                     <p className="truncate font-display text-sm font-bold text-ink">{c.title}</p>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-ink-secondary">
-                      <span className={c.scope === 'collective' ? 'text-steel' : 'text-sage'}>
-                        {c.scope === 'collective' ? 'Collectif' : 'Par personne'}
+                      <span className={c.scope === 'collective' && !isTimeRace ? 'text-steel' : 'text-sage'}>
+                        {isTimeRace
+                          ? 'Par personne'
+                          : c.scope === 'collective'
+                            ? 'Collectif'
+                            : 'Par personne'}
                       </span>
                       <span className="text-ink-muted">•</span>
                       <span className="font-mono-num">
@@ -135,7 +161,7 @@ export function CreateSessionStepChallenges({
                             ? `${Math.round(c.target_value / 60)} min`
                             : `${c.target_value} ${c.unit}`.trim()}
                       </span>
-                      {!isCoopMode && c.type !== 'photo_periodic' && (
+                      {!hidePoints && c.type !== 'photo_periodic' && (
                         <>
                           <span className="text-ink-muted">•</span>
                           <span className="font-mono-num text-copper">{c.points} pts</span>
@@ -196,6 +222,7 @@ export function CreateSessionStepChallenges({
         hours={hours}
         minutes={minutes}
         isCoopMode={isCoopMode}
+        isTimeRace={isTimeRace}
         exercises={exercises}
         mostUsedExercises={mostUsedExercises}
         onAddChallenge={onAddChallenge}

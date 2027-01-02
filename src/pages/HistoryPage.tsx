@@ -10,6 +10,7 @@ import {
   History as HistoryIcon,
   Search,
   Swords,
+  Timer,
   Trophy,
   Users,
   X,
@@ -17,7 +18,11 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import type { Profile, SessionMode, SessionSummary } from '../types';
-import { getSessionElapsedSeconds } from '../lib/stats';
+import {
+  getSessionElapsedSeconds,
+  hasSessionTimeLimit,
+  isTimeRaceSession,
+} from '../lib/stats';
 import { filterAndSortSessionSummaries, type HistorySortKey } from '../lib/recapExport';
 import { formatHumanDuration, formatShortDate } from '../lib/format';
 import { queryKeys } from '../lib/queryClient';
@@ -320,10 +325,12 @@ export function HistoryPage() {
                       <span className="inline-flex items-center gap-1 rounded-md bg-surface-elevated px-2 py-0.5 text-[11px] text-ink-secondary">
                         {session.mode === 'coop' ? (
                           <Users className="h-3 w-3 text-ink-muted" />
+                        ) : isTimeRaceSession(session) ? (
+                          <Timer className="h-3 w-3 text-sage" />
                         ) : (
                           <Swords className="h-3 w-3 text-ink-muted" />
                         )}
-                        {MODE_LABELS[session.mode]}
+                        {isTimeRaceSession(session) ? 'Solo · Au chrono' : MODE_LABELS[session.mode]}
                       </span>
                       {session.is_template && (
                         <span className="inline-flex items-center gap-1 rounded-md border border-copper/45 bg-copper-soft px-2 py-0.5 text-[11px] font-semibold text-copper">
@@ -343,7 +350,9 @@ export function HistoryPage() {
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-secondary">
                       <span className="inline-flex items-center gap-1 font-mono-num">
                         <Clock className="h-3.5 w-3.5 text-ink-muted" />
-                        {formatHumanDuration(elapsed)} / {formatHumanDuration(session.duration_seconds)}
+                        {hasSessionTimeLimit(session)
+                          ? `${formatHumanDuration(elapsed)} / ${formatHumanDuration(session.duration_seconds)}`
+                          : formatHumanDuration(elapsed)}
                       </span>
                       <span>{challengesCount} défis</span>
                       {photoCount > 0 && (
@@ -355,7 +364,7 @@ export function HistoryPage() {
                       {mvpName && (
                         <span className="inline-flex items-center gap-1 text-copper">
                           <Trophy className="h-3.5 w-3.5" />
-                          MVP : {mvpName}
+                          {isTimeRaceSession(session) ? 'Vainqueur' : 'MVP'} : {mvpName}
                         </span>
                       )}
                     </div>

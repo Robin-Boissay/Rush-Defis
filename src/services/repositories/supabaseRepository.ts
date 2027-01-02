@@ -15,40 +15,17 @@ import { canLogProgressForSession, getSessionElapsedSeconds } from '../../lib/st
 import { supabase } from '../../lib/supabase';
 import { buildDuplicateSessionInput, type DuplicateSessionOptions } from '../../lib/templates';
 import type {
-  Challenge,
-  CreateChallengeDraft,
-  CreateSessionInput,
-  ExerciseDefinition,
-  FeaturedHighlight,
-  FriendAggregatedStats,
-  FriendProfileOverview,
-  FriendsLeagueData,
-  Friendship,
-  LeagueMemberRow,
-  LeaguePeriod,
-  Profile,
-  ProgressLog,
-  ProgressLogReaction,
-  Session,
-  SessionBundle,
-  SessionMode,
-  SessionParticipant,
-  SessionSummary,
+  Challenge, CreateChallengeDraft, CreateSessionInput, ExerciseDefinition, FeaturedHighlight,
+  FriendAggregatedStats, FriendProfileOverview, FriendsLeagueData, Friendship, LeagueMemberRow,
+  LeaguePeriod, Profile, ProgressLog, ProgressLogReaction, Session, SessionBundle, SessionMode,
+  SessionParticipant, SessionRankingRule, SessionSummary,
 } from '../../types';
 import {
-  SIGNED_PHOTO_TTL_SECONDS,
-  buildSessionDetailsPatch,
-  buildSessionStatusPatch,
-  buildSessionSummary,
-  cloneCanonicalExercises,
-  createSessionResyncController,
-  groupBySessionId,
-  isStoragePhotoPath,
-  normalizeChallengeRow,
-  resolveDraftExerciseId,
-  sanitizeChallengeDraft,
-  type SessionSummaryLogRow,
-  uid,
+  SIGNED_PHOTO_TTL_SECONDS, buildSessionDetailsPatch, buildSessionModePatch,
+  buildSessionStatusPatch, buildSessionSummary, cloneCanonicalExercises,
+  createSessionResyncController, groupBySessionId, isStoragePhotoPath, normalizeChallengeRow,
+  resolveDraftExerciseId, resolveSessionRankingRule, sanitizeChallengeDraft,
+  type SessionSummaryLogRow, uid,
 } from './helpers';
 import type {
   AddProgressLogParams,
@@ -825,6 +802,7 @@ export const supabaseRepository: DataRepository = {
         title: input.title.trim(),
         description: input.description?.trim() || null,
         mode: input.mode,
+        ranking_rule: resolveSessionRankingRule(input.mode, input.ranking_rule),
         status: 'waiting',
         duration_seconds: input.duration_seconds,
         invite_code: inviteCode,
@@ -1111,9 +1089,23 @@ export const supabaseRepository: DataRepository = {
     if (error) throw error;
   },
 
-  async updateSessionMode(sessionId: string, mode: SessionMode): Promise<void> {
+  async updateSessionMode(
+    sessionId: string,
+    mode: SessionMode,
+    rankingRule?: SessionRankingRule,
+  ): Promise<void> {
     const client = getClient();
-    const { error } = await client.from('sessions').update({ mode }).eq('id', sessionId);
+    const { data: current } = await client
+      .from('sessions')
+      .select('duration_seconds')
+      .eq('id', sessionId)
+      .maybeSingle();
+    const patch = buildSessionModePatch(
+      mode,
+      rankingRule,
+      typeof current?.duration_seconds === 'number' ? current.duration_seconds : undefined,
+    );
+    const { error } = await client.from('sessions').update(patch).eq('id', sessionId);
     if (error) throw error;
 
     const { data: parts, error: pErr } = await client
@@ -1175,17 +1167,21 @@ export const supabaseRepository: DataRepository = {
       photoPath = storagePath;
     }
 
+    const insertPayload: Record<string, unknown> = {
+      session_id: params.sessionId,
+      challenge_id: params.challengeId,
+      user_id: params.userId,
+      delta_value: params.deltaValue,
+      slot_index: params.slotIndex ?? null,
+      note: params.note?.trim() || null,
+      photo_path: photoPath,
+    };
+    if (typeof params.sessionElapsedSeconds === 'number' && Number.isFinite(params.sessionElapsedSeconds)) {
+      insertPayload.session_elapsed_seconds = Math.max(0, Math.floor(params.sessionElapsedSeconds));
+    }
     const { data, error } = await client
       .from('progress_logs')
-      .insert({
-        session_id: params.sessionId,
-        challenge_id: params.challengeId,
-        user_id: params.userId,
-        delta_value: params.deltaValue,
-        slot_index: params.slotIndex ?? null,
-        note: params.note?.trim() || null,
-        photo_path: photoPath,
-      })
+      .insert(insertPayload)
       .select()
       .single();
     if (error) throw error;

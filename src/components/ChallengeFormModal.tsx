@@ -26,6 +26,7 @@ interface ChallengeFormModalProps {
   open: boolean;
   mode?: SessionMode;
   sessionMode?: SessionMode;
+  isTimeRace?: boolean;
   sessionDurationSeconds: number;
   initialChallenge?: CreateChallengeDraft | null;
   existingLogsCount?: number;
@@ -61,6 +62,7 @@ export function ChallengeFormModal({
   open,
   mode,
   sessionMode,
+  isTimeRace = false,
   sessionDurationSeconds,
   initialChallenge,
   existingLogsCount = 0,
@@ -416,6 +418,7 @@ export function ChallengeFormModal({
               scope={scope}
               intervalInput={intervalInput}
               isCoopMode={isCoopMode}
+              isTimeRace={isTimeRace}
               advancedOpen={advancedOpen}
               onToggleAdvancedOpen={() => setAdvancedOpen((v) => !v)}
               quickSteps={quickSteps}

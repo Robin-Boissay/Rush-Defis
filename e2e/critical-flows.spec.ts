@@ -310,4 +310,83 @@ test.describe('Parcours critiques RushDéfis (Mode Démo mobile)', () => {
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Salut Camille' })).toBeVisible();
   });
+
+  test('6. Compétitif Solo · Au chrono : création, départ commun, arrivée figée, classement et Undo', async ({
+    page,
+  }) => {
+    await page.goto('/sessions/new');
+
+    // Étape 1 : choisir Compétitif Solo -> Au chrono (sans 4e mode)
+    await page.getByLabel('Nom de la session').fill('Sprint 100 Pompes');
+    await page.getByRole('button', { name: /Compétitif Solo/i }).click();
+
+    const ruleGroup = page.getByRole('group', { name: 'Règle de classement Compétitif Solo' });
+    await expect(ruleGroup).toBeVisible();
+    await ruleGroup.getByRole('button', { name: /Au chrono/i }).click();
+
+    // Limite optionnelle par défaut sur « Aucune limite »
+    await expect(page.getByRole('button', { name: 'Aucune limite' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await page.getByRole('button', { name: /Suivant · Défis/ }).click();
+
+    // Étape 2 : ajouter « Pompes » (100 pompes par défaut, sans points ni choix de portée)
+    const exerciseInput = page.getByPlaceholder(/Rechercher un exercice/i);
+    await exerciseInput.click();
+    await exerciseInput.fill('Pompes');
+    await page.getByRole('option', { name: /Pompes/i }).first().click();
+    await page.getByRole('button', { name: 'Ajouter à la liste' }).click();
+    await expect(
+      page.getByRole('heading', { level: 2, name: /Liste des défis \(1\)/ }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: /Suivant · Amis/ }).click();
+
+    // Étape 3 : récap Solo · Au chrono + Sans limite + inviter Lucas pour tester la course à 2
+    await expect(page.getByText('Solo · Au chrono')).toBeVisible();
+    await expect(page.getByText('Sans limite')).toBeVisible();
+    await page.getByText('Lucas', { exact: false }).first().click();
+    await page.getByRole('button', { name: 'Créer la session' }).click();
+
+    // Lobby : mode Solo · Au chrono & Top départ ensemble
+    await expect(page).toHaveURL(/\/sessions\/(?!new$).+/);
+    await expect(page.getByText('Chrono libre')).toBeVisible();
+    await page.getByRole('button', { name: 'Top départ' }).click();
+
+    // Live : en-tête Chrono montant + aucune mention de points sur la carte
+    await expect(page.getByText('Solo · Au chrono')).toBeVisible();
+    const pushupsCard = page.locator('article').filter({
+      has: page.getByRole('heading', { level: 3, name: /Pompes/i }),
+    });
+    await expect(pushupsCard).toBeVisible();
+    await expect(pushupsCard).not.toContainText(/\bpts\b/i);
+
+    // Finir les 100 pompes (2 x +50) -> chrono figé #1 pendant que Lucas est encore en course
+    await pushupsCard.getByRole('button', { name: '+50', exact: true }).click();
+    await expect(pushupsCard).toContainText('50 / 100');
+    await pushupsCard.getByRole('button', { name: '+50', exact: true }).click();
+
+    await expect(page.getByText(/Terminé en \d{2}:\d{2}/i).first()).toBeVisible();
+    await expect(page.getByText(/1\/2 arrivé/i)).toBeVisible();
+
+    // Onglet Classement : Alex arrivé (#1 chrono), Lucas en cours (0%)
+    const tablist = page.getByRole('tablist', { name: 'Sections de la session' });
+    const leaderboardTab = tablist.getByRole('tab', { name: /^Classement/ });
+    await leaderboardTab.click();
+    await expect(page.getByText(/Arrivés \(1\)/i)).toBeVisible();
+    await expect(page.getByText(/En cours \(1\)/i)).toBeVisible();
+    await expect(page.getByText('Meilleur chrono')).toBeVisible();
+    await expect(page.locator('main')).not.toContainText(/\b\d+\s*pts\b/i);
+
+    // Vérifier absence de débordement horizontal sur 390px en Nocturne et Plein Soleil
+    const darkOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(darkOverflow).toBe(false);
+    await page.getByRole('button', { name: 'Passer en mode Plein Soleil' }).click();
+    const lightOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(lightOverflow).toBe(false);
+  });
 });

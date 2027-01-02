@@ -15,6 +15,7 @@ import type {
   Session,
   SessionBundle,
   SessionMode,
+  SessionRankingRule,
   SessionSummary,
 } from '../../types';
 
@@ -34,6 +35,7 @@ export interface AddProgressLogParams {
   slotIndex?: number | null;
   note?: string | null;
   compressedPhoto?: CompressedImage | null;
+  sessionElapsedSeconds?: number | null;
 }
 
 export interface ToggleLogReactionParams {
@@ -85,7 +87,11 @@ export interface DataRepository {
   updateSessionStatus(session: Session, action: SessionStatusAction): Promise<void>;
   autoCompleteSession(sessionId: string): Promise<{ session: Session; transitioned: boolean }>;
   updateSessionDetails(session: Session, updates: SessionDetailsUpdate): Promise<void>;
-  updateSessionMode(sessionId: string, mode: SessionMode): Promise<void>;
+  updateSessionMode(
+    sessionId: string,
+    mode: SessionMode,
+    rankingRule?: SessionRankingRule,
+  ): Promise<void>;
   deleteSession(sessionId: string): Promise<void>;
 
   // Challenges

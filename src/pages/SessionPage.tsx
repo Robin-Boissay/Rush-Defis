@@ -76,12 +76,16 @@ export function SessionPage() {
     isHost,
     isWaiting,
     isCompleted,
+    isTimeRace,
     canLogProgress,
     elapsed,
     remaining,
     isTimeUp,
     timePct,
     globalPace,
+    myRaceStanding,
+    myRaceRank,
+    finishersCount,
     photoCountdown,
     missingPhotoReminder,
   } = derived;
@@ -100,7 +104,12 @@ export function SessionPage() {
     count?: number;
   }> = [
     { key: 'challenges', label: 'Défis', icon: CheckCircle2, count: challenges.length },
-    { key: 'leaderboard', label: 'Équipe', icon: Trophy, count: participants.length },
+    {
+      key: 'leaderboard',
+      label: session.mode === 'coop' ? 'Équipe' : 'Classement',
+      icon: Trophy,
+      count: participants.length,
+    },
     { key: 'feed', label: 'Fil Live', icon: Activity, count: activeLogs.length },
     { key: 'photos', label: 'Photos', icon: Camera, count: photoLogs.length },
     { key: 'recap', label: 'Stats', icon: BarChart3 },
@@ -190,6 +199,10 @@ export function SessionPage() {
           completedChallengesCount={standings.completedChallengesCount}
           totalChallengeInstances={standings.totalChallengeInstances}
           globalPace={globalPace}
+          myRaceStanding={myRaceStanding}
+          myRaceRank={myRaceRank}
+          finishersCount={finishersCount}
+          participantsCount={participants.length}
           photoCountdown={photoCountdown}
           notifPermission={ctrl.notifPermission}
           presenceMembers={ctrl.presenceMembers}
@@ -429,7 +442,8 @@ export function SessionPage() {
             key={ctrl.editingChallenge?.id ?? 'new'}
             open={ctrl.challengeModalOpen}
             mode={session.mode}
-            sessionDurationSeconds={session.duration_seconds}
+            isTimeRace={isTimeRace}
+            sessionDurationSeconds={Math.max(60, session.duration_seconds)}
             initialChallenge={ctrl.editingChallenge}
             existingLogsCount={
               ctrl.editingChallenge

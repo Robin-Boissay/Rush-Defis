@@ -1,6 +1,6 @@
 import type { Challenge, Session } from '../../types';
 import { formatHumanDuration } from '../format';
-import { getSessionElapsedSeconds } from './clock';
+import { getSessionElapsedSeconds, hasSessionTimeLimit, isTimeRaceSession } from './clock';
 
 export interface ChallengeTargetPace {
   remainingValue: number;
@@ -216,6 +216,32 @@ export function computeSessionGlobalPace(
     };
   }
   const elapsed = getSessionElapsedSeconds(session, nowMs);
+  const hasLimit = hasSessionTimeLimit(session);
+
+  if (!hasLimit) {
+    if (session.status === 'completed' || safeCompletion >= 100) {
+      return {
+        status: 'completed',
+        timePct: 100,
+        completionPct: safeCompletion,
+        deltaPct: 0,
+        label:
+          safeCompletion >= 100
+            ? isTimeRaceSession(session)
+              ? 'Tous arrivés !'
+              : 'Objectif 100 % atteint !'
+            : `Terminé à ${safeCompletion}%`,
+      };
+    }
+    return {
+      status: 'on_track',
+      timePct: 0,
+      completionPct: safeCompletion,
+      deltaPct: 0,
+      label: isTimeRaceSession(session) ? 'Course en cours' : 'Chrono libre',
+    };
+  }
+
   const timePct = Math.min(100, Math.round((elapsed / Math.max(1, session.duration_seconds)) * 100));
   const deltaPct = safeCompletion - timePct;
 

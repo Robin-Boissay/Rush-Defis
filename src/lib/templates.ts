@@ -4,12 +4,15 @@ import type {
   CreateSessionInput,
   SessionBundle,
   SessionMode,
+  SessionRankingRule,
 } from '../types';
+import { isTimeRaceSession } from './stats';
 
 export interface SessionFormDraft {
   title: string;
   description: string;
   mode: SessionMode;
+  ranking_rule: SessionRankingRule;
   hours: number;
   minutes: number;
   duration_seconds: number;
@@ -52,7 +55,12 @@ export function sessionBundleToDraft(
   acceptedFriendIds?: ReadonlySet<string>,
 ): SessionFormDraft {
   const { session, participants, challenges } = bundle;
-  const safeDuration = Math.max(60, Math.floor(session.duration_seconds));
+  const isRace = isTimeRaceSession(session);
+  const rankingRule: SessionRankingRule = isRace ? 'time' : 'points';
+  const safeDuration =
+    isRace && session.duration_seconds <= 0
+      ? 0
+      : Math.max(60, Math.floor(session.duration_seconds));
   const hours = Math.floor(safeDuration / 3600);
   const minutes = Math.floor((safeDuration % 3600) / 60);
 
@@ -84,6 +92,7 @@ export function sessionBundleToDraft(
     title: session.title,
     description: session.description ?? '',
     mode: session.mode,
+    ranking_rule: rankingRule,
     hours,
     minutes,
     duration_seconds: safeDuration,
@@ -129,6 +138,7 @@ export function buildDuplicateSessionInput(
     title: options?.title?.trim() || source.session.title,
     description: source.session.description ?? undefined,
     mode: source.session.mode,
+    ranking_rule: isTimeRaceSession(source.session) ? 'time' : 'points',
     duration_seconds: source.session.duration_seconds,
     invited_friend_ids: invitedFriendIds,
     team_assignments: teamAssignments,

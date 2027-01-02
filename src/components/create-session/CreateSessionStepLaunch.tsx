@@ -9,6 +9,7 @@ export interface CreateSessionStepLaunchProps {
   profile: Profile;
   title: string;
   mode: SessionMode;
+  isTimeRace?: boolean;
   durationSeconds: number;
   challengesCount: number;
   workloadSummary: BuilderWorkloadSummary;
@@ -30,6 +31,7 @@ export function CreateSessionStepLaunch({
   profile,
   title,
   mode,
+  isTimeRace = false,
   durationSeconds,
   challengesCount,
   workloadSummary,
@@ -46,6 +48,8 @@ export function CreateSessionStepLaunch({
   onTeamChange,
   onSaveAsTemplateChange,
 }: CreateSessionStepLaunchProps) {
+  const hidePoints = isCoopMode || isTimeRace;
+
   return (
     <div className="space-y-5 animate-home-morph">
       {/* Récapitulatif compact */}
@@ -60,17 +64,23 @@ export function CreateSessionStepLaunch({
             </h2>
           </div>
           <span className="shrink-0 rounded-md border border-sage/35 bg-sage-soft px-2 py-0.5 font-mono-num text-[11px] font-semibold text-sage">
-            {MODE_LABELS[mode]}
+            {isTimeRace ? 'Solo · Au chrono' : MODE_LABELS[mode]}
           </span>
         </div>
 
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-lg border border-hairline bg-canvas/70 px-2.5 py-2">
             <p className="font-mono-num text-[10px] uppercase tracking-wider text-ink-muted">
-              Durée
+              {isTimeRace ? 'Chrono' : 'Durée'}
             </p>
             <p className="mt-0.5 font-mono-num text-sm font-bold text-ink">
-              {durationSeconds >= 60 ? formatHumanDuration(durationSeconds) : '—'}
+              {isTimeRace
+                ? durationSeconds >= 60
+                  ? `Max ${formatHumanDuration(durationSeconds)}`
+                  : 'Sans limite'
+                : durationSeconds >= 60
+                  ? formatHumanDuration(durationSeconds)
+                  : '—'}
             </p>
           </div>
           <div className="rounded-lg border border-hairline bg-canvas/70 px-2.5 py-2">
@@ -89,7 +99,7 @@ export function CreateSessionStepLaunch({
           </div>
         </div>
 
-        {challengesCount > 0 && (
+        {challengesCount > 0 && !(isTimeRace && durationSeconds <= 0) && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-hairline pt-2.5 text-[11px] text-ink-secondary">
             <span className="inline-flex items-center gap-1 font-semibold text-ink">
               <TrendingUp className="h-3.5 w-3.5 text-sage" />
@@ -118,7 +128,7 @@ export function CreateSessionStepLaunch({
                 photos
               </span>
             )}
-            {!isCoopMode && workloadSummary.totalPoints > 0 && (
+            {!hidePoints && workloadSummary.totalPoints > 0 && (
               <span className="font-mono-num font-semibold text-copper">
                 {workloadSummary.totalPoints} pts
               </span>

@@ -15,6 +15,7 @@ import type {
   Session,
   SessionBundle,
   SessionMode,
+  SessionRankingRule,
   SessionSummary,
 } from '../types';
 import { demoRepository } from './repositories/demoRepository';
@@ -191,8 +192,12 @@ export const dataService = {
     return activeRepository.removeParticipantFromSession(participantId);
   },
 
-  updateSessionMode(sessionId: string, mode: SessionMode): Promise<void> {
-    return activeRepository.updateSessionMode(sessionId, mode);
+  updateSessionMode(
+    sessionId: string,
+    mode: SessionMode,
+    rankingRule?: SessionRankingRule,
+  ): Promise<void> {
+    return activeRepository.updateSessionMode(sessionId, mode, rankingRule);
   },
 
   updateSessionDetails(session: Session, updates: SessionDetailsUpdate): Promise<void> {

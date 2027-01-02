@@ -17,6 +17,7 @@ export interface CreateSessionQuickAddFormProps {
   hours: number;
   minutes: number;
   isCoopMode: boolean;
+  isTimeRace?: boolean;
   exercises: ExerciseDefinition[];
   mostUsedExercises: ExerciseUsageStat[];
   onAddChallenge: (draft: CreateChallengeDraft) => void;
@@ -26,6 +27,7 @@ export function CreateSessionQuickAddForm({
   hours,
   minutes,
   isCoopMode,
+  isTimeRace = false,
   exercises,
   mostUsedExercises,
   onAddChallenge,
@@ -219,6 +221,7 @@ export function CreateSessionQuickAddForm({
         targetInput={newTargetInput}
         scope={newScope}
         isCoopMode={isCoopMode}
+        isTimeRace={isTimeRace}
         advancedOpen={newChallengeAdvancedOpen}
         onToggleAdvancedOpen={() => setNewChallengeAdvancedOpen((v) => !v)}
         quickSteps={newQuickSteps}

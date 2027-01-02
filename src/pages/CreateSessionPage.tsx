@@ -17,7 +17,8 @@ export function CreateSessionPage() {
     description,
     setDescription,
     mode,
-    setMode,
+    rankingRule,
+    isTimeRace,
     hours,
     minutes,
     challenges,
@@ -52,6 +53,8 @@ export function CreateSessionPage() {
     submitting,
     error,
     goToStep,
+    handleModeChange,
+    handleRankingRuleChange,
     handleTitleChange,
     handleHoursChange,
     handleMinutesChange,
@@ -230,12 +233,14 @@ export function CreateSessionPage() {
             title={title}
             description={description}
             mode={mode}
+            rankingRule={rankingRule}
             hours={hours}
             minutes={minutes}
             suggestedDurations={suggestedDurations}
             onTitleChange={handleTitleChange}
             onDescriptionChange={setDescription}
-            onModeChange={setMode}
+            onModeChange={handleModeChange}
+            onRankingRuleChange={handleRankingRuleChange}
             onHoursChange={handleHoursChange}
             onMinutesChange={handleMinutesChange}
             onSelectDurationChip={handleSelectDurationChip}
@@ -248,6 +253,8 @@ export function CreateSessionPage() {
             challenges={challenges}
             workloadSummary={workloadSummary}
             isCoopMode={isCoopMode}
+            isTimeRace={isTimeRace}
+            durationSeconds={durationSeconds}
             hours={hours}
             minutes={minutes}
             exercises={exercises}
@@ -266,6 +273,7 @@ export function CreateSessionPage() {
             profile={profile}
             title={title}
             mode={mode}
+            isTimeRace={isTimeRace}
             durationSeconds={durationSeconds}
             challengesCount={challenges.length}
             workloadSummary={workloadSummary}
@@ -355,6 +363,7 @@ export function CreateSessionPage() {
           open={editingIndex !== null}
           mode={mode}
           sessionMode={mode}
+          isTimeRace={isTimeRace}
           sessionDurationSeconds={Math.max(60, durationSeconds)}
           initialChallenge={challenges[editingIndex]}
           exercises={exercises}

@@ -1,5 +1,22 @@
 import type { Challenge, ProgressLog, Session, SessionBundle } from '../../types';
 
+/** Retourne vrai pour une session Compétitif Solo classée au chrono (course). */
+export function isTimeRaceSession(
+  session: Pick<Session, 'mode' | 'ranking_rule'>,
+): boolean {
+  return session.mode === 'competitive_solo' && session.ranking_rule === 'time';
+}
+
+/** Retourne vrai si la session a une durée / limite de temps configurée (> 0). */
+export function hasSessionTimeLimit(session: Pick<Session, 'duration_seconds'>): boolean {
+  return session.duration_seconds > 0;
+}
+
+function clampToDuration(session: Pick<Session, 'duration_seconds'>, rawSeconds: number): number {
+  const safeRaw = Math.max(0, rawSeconds);
+  return session.duration_seconds > 0 ? Math.min(session.duration_seconds, safeRaw) : safeRaw;
+}
+
 /** Retourne vrai uniquement si la session a été lancée et n'est pas encore clôturée. */
 export function canLogProgressForSession(session: Pick<Session, 'status'>): boolean {
   return session.status === 'active' || session.status === 'paused';
@@ -13,22 +30,26 @@ export function getSessionElapsedSeconds(session: Session, nowMs = Date.now()): 
         0,
         Math.floor((new Date(session.ended_at).getTime() - new Date(session.started_at).getTime()) / 1000),
       );
-      return Math.min(session.duration_seconds, session.elapsed_seconds_before_pause + running);
+      return clampToDuration(session, session.elapsed_seconds_before_pause + running);
     }
     if (session.ended_at) {
-      return Math.min(session.duration_seconds, Math.max(0, session.elapsed_seconds_before_pause));
+      return clampToDuration(session, Math.max(0, session.elapsed_seconds_before_pause));
     }
-    return Math.min(session.duration_seconds, session.elapsed_seconds_before_pause || session.duration_seconds);
+    return clampToDuration(
+      session,
+      session.elapsed_seconds_before_pause || session.duration_seconds,
+    );
   }
   if (session.status === 'paused') {
-    return Math.min(session.duration_seconds, session.elapsed_seconds_before_pause);
+    return clampToDuration(session, session.elapsed_seconds_before_pause);
   }
-  if (!session.started_at) return session.elapsed_seconds_before_pause;
+  if (!session.started_at) return clampToDuration(session, session.elapsed_seconds_before_pause);
   const running = Math.max(0, Math.floor((nowMs - new Date(session.started_at).getTime()) / 1000));
-  return Math.min(session.duration_seconds, session.elapsed_seconds_before_pause + running);
+  return clampToDuration(session, session.elapsed_seconds_before_pause + running);
 }
 
 export function getSessionRemainingSeconds(session: Session, nowMs = Date.now()): number {
+  if (session.duration_seconds <= 0) return 0;
   return Math.max(0, session.duration_seconds - getSessionElapsedSeconds(session, nowMs));
 }
 

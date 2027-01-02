@@ -1,8 +1,11 @@
 import { Suspense, lazy, type RefObject } from 'react';
-import { CheckCircle2, Swords, Trophy, Users } from 'lucide-react';
+import { CheckCircle2, Swords, Timer, Trophy, Users } from 'lucide-react';
 import type { SessionBundle } from '../types';
 import {
   computeCoopContributionShares,
+  formatRaceDelta,
+  formatRaceTime,
+  isTimeRaceSession,
   type ParticipantStanding,
   type TeamStanding,
 } from '../lib/stats';
@@ -34,6 +37,7 @@ export function SessionRecapTab({ bundle, standings, sectionRef }: SessionRecapT
   const { session } = bundle;
   const isCoop = session.mode === 'coop';
   const isTeams = session.mode === 'competitive_teams';
+  const isTimeRace = isTimeRaceSession(session);
   const activeLogsCount = bundle.logs.filter((l) => !l.deleted_at).length;
 
   const coopShares = isCoop ? computeCoopContributionShares(standings.participants) : null;
@@ -56,8 +60,18 @@ export function SessionRecapTab({ bundle, standings, sectionRef }: SessionRecapT
   const hasCoopActivity = coopRows.some((r) => r.sharePct > 0);
   const topTeam = standings.teams[0];
   const topParticipant = standings.participants[0];
+  const leaderFinishSec =
+    isTimeRace && typeof topParticipant?.finishElapsedSeconds === 'number'
+      ? topParticipant.finishElapsedSeconds
+      : null;
 
-  const modeLabel = isCoop ? 'Coopératif' : isTeams ? 'Équipes' : 'Compétitif Solo';
+  const modeLabel = isCoop
+    ? 'Coopératif'
+    : isTeams
+      ? 'Équipes'
+      : isTimeRace
+        ? 'Solo · Au chrono'
+        : 'Compétitif Solo';
 
   return (
     <div ref={sectionRef} className="scroll-mt-20 space-y-6">
@@ -70,6 +84,8 @@ export function SessionRecapTab({ bundle, standings, sectionRef }: SessionRecapT
                 <Users className="h-3 w-3 shrink-0" />
               ) : isTeams ? (
                 <Swords className="h-3 w-3 shrink-0" />
+              ) : isTimeRace ? (
+                <Timer className="h-3 w-3 shrink-0" />
               ) : (
                 <Trophy className="h-3 w-3 shrink-0" />
               )}
@@ -132,6 +148,21 @@ export function SessionRecapTab({ bundle, standings, sectionRef }: SessionRecapT
               </p>
               <p className="mt-1 font-mono-num text-sm sm:text-base font-bold text-copper">
                 {topTeam.points} pts
+              </p>
+            </div>
+          ) : isTimeRace ? (
+            <div className="rounded-lg border border-hairline bg-canvas/60 px-3 py-2.5 min-w-0">
+              <p className="truncate font-mono-num text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                {topParticipant
+                  ? `#1 ${topParticipant.profile.display_name.split(' ')[0]}`
+                  : 'Chrono #1'}
+              </p>
+              <p className="mt-1 font-mono-num text-sm sm:text-base font-bold text-sage">
+                {leaderFinishSec !== null
+                  ? formatRaceTime(leaderFinishSec)
+                  : topParticipant
+                    ? `${topParticipant.completionPct}%`
+                    : '—'}
               </p>
             </div>
           ) : (
@@ -254,33 +285,62 @@ export function SessionRecapTab({ bundle, standings, sectionRef }: SessionRecapT
         {!isCoop && !isTeams && standings.participants.length > 0 && (
           <div className="space-y-2 border-t border-hairline pt-3.5">
             <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
-              Classement général
+              {isTimeRace ? 'Classement au chrono' : 'Classement général'}
             </p>
             <div className="space-y-1.5">
-              {standings.participants.slice(0, 5).map((p, idx) => (
-                <div
-                  key={p.userId}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-hairline bg-canvas/40 px-3 py-2"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      className={`font-mono-num text-xs font-bold w-5 ${
-                        idx === 0 ? 'text-copper' : 'text-ink-muted'
-                      }`}
-                    >
-                      #{idx + 1}
-                    </span>
-                    <Avatar name={p.profile.display_name} src={p.profile.avatar_url} size="xs" />
-                    <span className="truncate text-xs font-semibold text-ink">
-                      {p.profile.display_name}
-                    </span>
+              {standings.participants.slice(0, 5).map((p, idx) => {
+                const finishSec =
+                  isTimeRace && typeof p.finishElapsedSeconds === 'number'
+                    ? p.finishElapsedSeconds
+                    : null;
+                const deltaSec =
+                  finishSec !== null && leaderFinishSec !== null
+                    ? finishSec - leaderFinishSec
+                    : null;
+                return (
+                  <div
+                    key={p.userId}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-hairline bg-canvas/40 px-3 py-2"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`font-mono-num text-xs font-bold w-5 ${
+                          idx === 0 ? 'text-copper' : 'text-ink-muted'
+                        }`}
+                      >
+                        #{idx + 1}
+                      </span>
+                      <Avatar name={p.profile.display_name} src={p.profile.avatar_url} size="xs" />
+                      <span className="truncate text-xs font-semibold text-ink">
+                        {p.profile.display_name}
+                      </span>
+                    </div>
+                    {isTimeRace ? (
+                      <div className="flex items-center gap-2 shrink-0 font-mono-num text-xs">
+                        {finishSec !== null ? (
+                          <>
+                            {idx > 0 && deltaSec !== null && (
+                              <span className="text-[11px] text-ink-muted">
+                                {formatRaceDelta(deltaSec)}
+                              </span>
+                            )}
+                            <span className="font-bold text-sage">
+                              {formatRaceTime(finishSec)}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-ink-secondary">{p.completionPct}%</span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2.5 shrink-0 font-mono-num text-xs">
+                        <span className="text-sage">{p.completionPct}%</span>
+                        <span className="font-bold text-copper">{p.points} pts</span>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex items-center gap-2.5 shrink-0 font-mono-num text-xs">
-                    <span className="text-sage">{p.completionPct}%</span>
-                    <span className="font-bold text-copper">{p.points} pts</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

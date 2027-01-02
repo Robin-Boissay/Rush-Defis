@@ -5,13 +5,22 @@ import {
   Play,
   Shuffle,
   Swords,
+  Timer,
+  Trophy,
   UserMinus,
   UserPlus,
   Users,
 } from 'lucide-react';
-import type { Friendship, Session, SessionMode, SessionParticipant } from '../types';
+import type {
+  Friendship,
+  Session,
+  SessionMode,
+  SessionParticipant,
+  SessionRankingRule,
+} from '../types';
 import { dataService } from '../services/dataService';
 import { formatClock } from '../lib/format';
+import { hasSessionTimeLimit, isTimeRaceSession } from '../lib/stats';
 import { Avatar } from './Avatar';
 import { ConfirmModal } from './ConfirmModal';
 
@@ -71,18 +80,26 @@ export function SessionLobby({
     ]),
   );
 
-  const handleModeChange = async (nextMode: SessionMode) => {
-    if (!isHost || nextMode === session.mode) return;
+  const isTimeRace = isTimeRaceSession(session);
+  const hasTimeLimit = hasSessionTimeLimit(session);
+
+  const handleModeChange = async (nextMode: SessionMode, nextRule?: SessionRankingRule) => {
+    const resolvedRule: SessionRankingRule =
+      nextMode === 'competitive_solo' ? (nextRule ?? (isTimeRace ? 'time' : 'points')) : 'points';
+    if (!isHost) return;
+    if (nextMode === session.mode && resolvedRule === (session.ranking_rule ?? 'points')) return;
     setBusyId('mode');
     try {
-      await dataService.updateSessionMode(session.id, nextMode);
+      await dataService.updateSessionMode(session.id, nextMode, resolvedRule);
       await onRefresh();
       onNotify(
         nextMode === 'coop'
           ? 'Mode passé en Coopératif.'
           : nextMode === 'competitive_teams'
             ? 'Mode passé en Compétitif Équipes.'
-            : 'Mode passé en Compétitif Solo.',
+            : resolvedRule === 'time'
+              ? 'Compétitif Solo réglé sur Au chrono.'
+              : 'Compétitif Solo réglé sur Aux points.',
       );
     } finally {
       setBusyId(null);
@@ -175,13 +192,23 @@ export function SessionLobby({
               Salle d’attente
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2.5 py-0.5 font-mono-num text-xs text-ink-secondary">
-              <Clock className="h-3 w-3 text-sage" />
-              {formatClock(session.duration_seconds)}
+              {isTimeRace ? (
+                <Timer className="h-3 w-3 text-sage" />
+              ) : (
+                <Clock className="h-3 w-3 text-sage" />
+              )}
+              {isTimeRace
+                ? hasTimeLimit
+                  ? `Limite ${formatClock(session.duration_seconds)}`
+                  : 'Chrono libre'
+                : formatClock(session.duration_seconds)}
             </span>
             {!isHost && (
               <span className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface-elevated px-2.5 py-0.5 text-xs text-ink-secondary">
                 {session.mode === 'coop' ? (
                   <Users className="h-3 w-3" />
+                ) : isTimeRace ? (
+                  <Timer className="h-3 w-3 text-sage" />
                 ) : (
                   <Swords className="h-3 w-3" />
                 )}
@@ -189,7 +216,9 @@ export function SessionLobby({
                   ? 'Coopératif'
                   : session.mode === 'competitive_teams'
                     ? 'Compétitif Équipes'
-                    : 'Compétitif Solo'}
+                    : isTimeRace
+                      ? 'Solo · Au chrono'
+                      : 'Compétitif Solo'}
               </span>
             )}
           </div>
@@ -215,7 +244,7 @@ export function SessionLobby({
               className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-ink px-5 py-3 font-display text-sm font-bold text-canvas hover:bg-white active:scale-[0.98] transition-all cursor-pointer"
             >
               <Play className="h-4 w-4 fill-current" />
-              Lancer la session
+              {isTimeRace ? 'Top départ' : 'Lancer la session'}
             </button>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-canvas px-3.5 py-2.5 text-xs text-ink-secondary">
@@ -229,7 +258,7 @@ export function SessionLobby({
       <div className="space-y-4 border-t border-hairline pt-4">
         {/* Mode switch for host */}
         {isHost && (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
               Mode de jeu
             </p>
@@ -260,6 +289,43 @@ export function SessionLobby({
                 );
               })}
             </div>
+
+            {session.mode === 'competitive_solo' && (
+              <div
+                role="group"
+                aria-label="Règle de classement Solo"
+                className="grid grid-cols-2 gap-2"
+              >
+                <button
+                  type="button"
+                  disabled={busyId === 'mode'}
+                  aria-pressed={!isTimeRace}
+                  onClick={() => void handleModeChange('competitive_solo', 'points')}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    !isTimeRace
+                      ? 'border-copper/45 bg-copper-soft text-copper'
+                      : 'border-hairline bg-canvas text-ink-secondary hover:border-hairline-strong hover:text-ink'
+                  }`}
+                >
+                  <Trophy className="h-3.5 w-3.5" />
+                  Aux points
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === 'mode'}
+                  aria-pressed={isTimeRace}
+                  onClick={() => void handleModeChange('competitive_solo', 'time')}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    isTimeRace
+                      ? 'border-sage/45 bg-sage-soft text-sage'
+                      : 'border-hairline bg-canvas text-ink-secondary hover:border-hairline-strong hover:text-ink'
+                  }`}
+                >
+                  <Timer className="h-3.5 w-3.5" />
+                  Au chrono
+                </button>
+              </div>
+            )}
           </div>
         )}
 

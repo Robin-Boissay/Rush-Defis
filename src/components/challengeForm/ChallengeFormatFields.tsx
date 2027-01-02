@@ -72,6 +72,7 @@ export interface ChallengeFormatFieldsProps {
   scope: ChallengeScope;
   intervalInput?: string;
   isCoopMode: boolean;
+  isTimeRace?: boolean;
   advancedOpen: boolean;
   onToggleAdvancedOpen: () => void;
   quickSteps: string;
@@ -100,7 +101,8 @@ export function ChallengeFormatFields(props: ChallengeFormatFieldsProps) {
   const fullScopeLabels = type === 'boolean';
   const unitSuffix = type === 'timer' ? 'min' : type === 'photo_periodic' ? 'photos' : unit.trim();
   const showQuickSteps = type === 'counter';
-  const showPoints = !props.isCoopMode && type !== 'photo_periodic';
+  const showPoints = !props.isCoopMode && !props.isTimeRace && type !== 'photo_periodic';
+  const hideScope = Boolean(props.isTimeRace && type !== 'photo_periodic');
 
   const formatControls = (
     <div className={compact ? 'space-y-2.5' : 'space-y-3'}>
@@ -264,12 +266,16 @@ export function ChallengeFormatFields(props: ChallengeFormatFieldsProps) {
       )}
 
       {type === 'boolean' ? (
-        <div>
-          <span className={`mb-1.5 ${labelClass}`}>Portée</span>
-          {scopeControl}
-        </div>
+        !hideScope && (
+          <div>
+            <span className={`mb-1.5 ${labelClass}`}>Portée</span>
+            {scopeControl}
+          </div>
+        )
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2.5">
+        <div
+          className={`grid items-end gap-2.5 ${hideScope ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_auto]'}`}
+        >
           <div className="min-w-0">
             <label htmlFor={`${idPrefix}-target-input`} className={labelClass}>
               {TARGET_META[type].label}
@@ -295,10 +301,12 @@ export function ChallengeFormatFields(props: ChallengeFormatFieldsProps) {
               )}
             </div>
           </div>
-          <div className="shrink-0">
-            <span className={`mb-1.5 ${labelClass}`}>Portée</span>
-            {scopeControl}
-          </div>
+          {!hideScope && (
+            <div className="shrink-0">
+              <span className={`mb-1.5 ${labelClass}`}>Portée</span>
+              {scopeControl}
+            </div>
+          )}
         </div>
       )}
 
