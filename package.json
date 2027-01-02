@@ -10,10 +10,12 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "typecheck": "tsc -b --noEmit",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "check:arch": "node scripts/check-architecture.mjs",
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
+    "check": "npm run typecheck && npm run lint && npm run check:arch && npm run test"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
