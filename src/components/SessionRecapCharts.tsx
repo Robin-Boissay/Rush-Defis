@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { SessionBundle } from '../types';
 import {
+  computeCoopContributionShares,
   computeHourlyActivity,
   computeSessionBadges,
   computeStandings,
@@ -49,8 +50,30 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
   // Exports texte & CSV mis en veille (conservés pour réactivation éventuelle)
   // const [copiedRecap, setCopiedRecap] = useState(false);
   const hourly = computeHourlyActivity(bundle);
-  const badges = computeSessionBadges(bundle);
+  const rawBadges = computeSessionBadges(bundle);
   const standings = computeStandings(bundle);
+  const isCoop = bundle.session.mode === 'coop';
+  const coopShares = isCoop ? computeCoopContributionShares(standings.participants) : null;
+  const orderedParticipants = isCoop
+    ? [...standings.participants].sort(
+        (a, b) =>
+          (coopShares?.get(b.userId)?.sharePct ?? 0) - (coopShares?.get(a.userId)?.sharePct ?? 0),
+      )
+    : standings.participants;
+  const badges = isCoop
+    ? rawBadges.map((badge) => {
+        if (badge.id !== 'mvp') return badge;
+        const share = coopShares?.get(badge.userId);
+        return {
+          ...badge,
+          title: 'Moteur du groupe',
+          description: "Plus forte contribution à l'effort collectif",
+          metricLabel: share
+            ? `${share.sharePct}% de l'effort`
+            : `${orderedParticipants[0]?.completionPct ?? 0}%`,
+        };
+      })
+    : rawBadges;
 
   // const handleCopyTextRecap = async () => {
   //   try {
@@ -201,39 +224,50 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
             <thead>
               <tr className="border-b border-hairline font-mono-num text-[11px] uppercase tracking-[0.08em] text-ink-muted">
                 <th className="pb-2.5 pr-4 font-semibold">Joueur</th>
-                <th className="pb-2.5 px-3 font-semibold text-right">Points</th>
-                <th className="pb-2.5 px-3 font-semibold text-right">Perso</th>
+                <th className="pb-2.5 px-3 font-semibold text-right">
+                  {isCoop ? 'Contrib.' : 'Points'}
+                </th>
+                <th className="pb-2.5 px-3 font-semibold text-right">
+                  {isCoop ? 'Actions' : 'Perso'}
+                </th>
                 <th className="pb-2.5 px-3 font-semibold text-right">Répétitions</th>
                 <th className="pb-2.5 pl-3 font-semibold text-right">Chrono</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-hairline">
-              {standings.participants.map((p, idx) => (
-                <tr key={p.userId} className="text-ink-secondary">
-                  <td className="py-3 pr-4">
-                    <div className="flex items-center gap-2.5">
-                      <span className="font-mono-num text-ink-muted w-4">#{idx + 1}</span>
-                      <Avatar name={p.profile.display_name} src={p.profile.avatar_url} size="xs" />
-                      <div>
-                        <p className="font-semibold text-ink">{p.profile.display_name}</p>
-                        {p.teamName && <p className="text-[10px] text-steel">{p.teamName}</p>}
+              {orderedParticipants.map((p, idx) => {
+                const coopEntry = coopShares?.get(p.userId);
+                return (
+                  <tr key={p.userId} className="text-ink-secondary">
+                    <td className="py-3 pr-4">
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-mono-num text-ink-muted w-4">#{idx + 1}</span>
+                        <Avatar name={p.profile.display_name} src={p.profile.avatar_url} size="xs" />
+                        <div>
+                          <p className="font-semibold text-ink">{p.profile.display_name}</p>
+                          {p.teamName && <p className="text-[10px] text-steel">{p.teamName}</p>}
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono-num font-bold text-copper">
-                    {p.points}
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono-num text-sage">
-                    {p.completionPct}%
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono-num text-ink">
-                    {Math.round(p.repsTotal)}
-                  </td>
-                  <td className="py-3 pl-3 text-right font-mono-num text-steel">
-                    {formatHumanDuration(p.timerSecondsTotal)}
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td
+                      className={`py-3 px-3 text-right font-mono-num font-bold ${
+                        isCoop ? 'text-sage' : 'text-copper'
+                      }`}
+                    >
+                      {isCoop ? `${coopEntry?.sharePct ?? 0}%` : p.points}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono-num text-sage">
+                      {isCoop ? p.actionsCount : `${p.completionPct}%`}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono-num text-ink">
+                      {Math.round(p.repsTotal)}
+                    </td>
+                    <td className="py-3 pl-3 text-right font-mono-num text-steel">
+                      {formatHumanDuration(p.timerSecondsTotal)}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -250,7 +284,7 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
                   <tr className="border-b border-hairline text-ink-muted">
                     <th className="pb-2 pr-3 font-medium">Défi</th>
                     <th className="pb-2 px-2 font-medium text-right">Total groupe</th>
-                    {standings.participants.map((p) => (
+                    {orderedParticipants.map((p) => (
                       <th key={p.userId} className="pb-2 px-2 font-medium text-right">
                         {p.profile.display_name.split(' ')[0]}
                       </th>
@@ -279,7 +313,7 @@ export function SessionRecapCharts({ bundle }: SessionRecapChartsProps) {
                             )}
                           </span>
                         </td>
-                        {standings.participants.map((p) => {
+                        {orderedParticipants.map((p) => {
                           const val = getUserContributionForChallenge(c, bundle.logs, p.userId);
                           const hitBase = val >= c.target_value;
                           return (

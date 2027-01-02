@@ -8,34 +8,38 @@ import {
   CheckCircle2,
   Flag,
   Lock,
-  Plus,
-  Search,
-  SlidersHorizontal,
   Trophy,
-  X,
 } from 'lucide-react';
 import { sortPhotosChronologically } from '../lib/photoTimeline';
 import { useSessionController, type SessionTabKey } from '../hooks/useSessionController';
 import { ActivityFeedTab } from '../components/ActivityFeedTab';
-import { ChallengeCard } from '../components/ChallengeCard';
-import { ChallengeFormModal } from '../components/ChallengeFormModal';
-import { ConfirmModal } from '../components/ConfirmModal';
 import { CelebrationOverlay } from '../components/CelebrationOverlay';
-import { InviteModal } from '../components/InviteModal';
+import { ConfirmModal } from '../components/ConfirmModal';
 import { LastPhotoPromptModal } from '../components/LastPhotoPromptModal';
 import { LeaderboardTab } from '../components/LeaderboardTab';
 import { PhotoGalleryTab } from '../components/PhotoGalleryTab';
-import { PhotoLightboxModal } from '../components/PhotoLightboxModal';
+import { SessionChallengesTab } from '../components/SessionChallengesTab';
 import { SessionHeader, SessionUtilityControls } from '../components/SessionHeader';
 import { SessionLobby } from '../components/SessionLobby';
-import { SessionSettingsModal } from '../components/SessionSettingsModal';
 import { SessionToast } from '../components/SessionToast';
-import { VictoryCelebration } from '../components/VictoryCelebration';
 
-const SessionRecapCharts = lazy(() =>
-  import('../components/SessionRecapCharts').then((m) => ({
-    default: m.SessionRecapCharts,
-  })),
+const ChallengeFormModal = lazy(() =>
+  import('../components/ChallengeFormModal').then((m) => ({ default: m.ChallengeFormModal })),
+);
+const InviteModal = lazy(() =>
+  import('../components/InviteModal').then((m) => ({ default: m.InviteModal })),
+);
+const PhotoLightboxModal = lazy(() =>
+  import('../components/PhotoLightboxModal').then((m) => ({ default: m.PhotoLightboxModal })),
+);
+const SessionRecapTab = lazy(() =>
+  import('../components/SessionRecapTab').then((m) => ({ default: m.SessionRecapTab })),
+);
+const SessionSettingsModal = lazy(() =>
+  import('../components/SessionSettingsModal').then((m) => ({ default: m.SessionSettingsModal })),
+);
+const VictoryCelebration = lazy(() =>
+  import('../components/VictoryCelebration').then((m) => ({ default: m.VictoryCelebration })),
 );
 
 export function SessionPage() {
@@ -67,7 +71,7 @@ export function SessionPage() {
   }
 
   const { bundle, profile, standings, derived, activeLogs, photoLogs, challengeFilters } = ctrl;
-  const { session, participants, challenges, logs } = bundle;
+  const { session, participants, challenges } = bundle;
   const {
     isHost,
     isWaiting,
@@ -81,21 +85,54 @@ export function SessionPage() {
     photoCountdown,
     missingPhotoReminder,
   } = derived;
-  const {
-    completedCount,
-    visibleCategoryChips,
-    filteredChallenges,
-    activeFilteredChallenges,
-    completedFilteredChallenges,
-    hasActiveFilters,
-    hiddenOnlyBecauseCompleted,
-  } = challengeFilters;
 
   const handleViewVictoryRecap = () => {
     ctrl.handleViewVictoryRecap();
     window.requestAnimationFrame(() => {
       recapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+  };
+
+  const tabs: Array<{
+    key: SessionTabKey;
+    label: string;
+    icon: typeof CheckCircle2;
+    count?: number;
+  }> = [
+    { key: 'challenges', label: 'Défis', icon: CheckCircle2, count: challenges.length },
+    { key: 'leaderboard', label: 'Équipe', icon: Trophy, count: participants.length },
+    { key: 'feed', label: 'Fil Live', icon: Activity, count: activeLogs.length },
+    { key: 'photos', label: 'Photos', icon: Camera, count: photoLogs.length },
+    { key: 'recap', label: 'Stats', icon: BarChart3 },
+  ];
+
+  const sharedUtilityProps = {
+    session,
+    isHost,
+    manageMode: ctrl.manageMode,
+    alertPrefs: ctrl.alertPrefs,
+    onOpenInvite: () => ctrl.setInviteOpen(true),
+    onToggleManageMode: ctrl.handleToggleManageMode,
+    onStatusChange: ctrl.handleStatusChange,
+    onOpenSettings: () => ctrl.setSettingsOpen(true),
+    onDeleteSession: ctrl.handleDeleteSession,
+    onTemplateChange: () => void ctrl.refreshBundle(),
+    onNotify: ctrl.showToast,
+  };
+
+  const challengeFilterControls = {
+    searchQuery: ctrl.searchQuery,
+    onSearchQueryChange: ctrl.setSearchQuery,
+    filtersOpen: ctrl.filtersOpen,
+    onToggleFiltersOpen: () => ctrl.setFiltersOpen((v) => !v),
+    filterCategory: ctrl.filterCategory,
+    onFilterCategoryChange: ctrl.setFilterCategory,
+    filterScope: ctrl.filterScope,
+    onFilterScopeChange: ctrl.setFilterScope,
+    showCompleted: ctrl.showCompleted,
+    onToggleShowCompleted: () => ctrl.setShowCompleted((v) => !v),
+    onShowCompleted: () => ctrl.setShowCompleted(true),
+    onResetFilters: ctrl.resetFilters,
   };
 
   return (
@@ -110,35 +147,22 @@ export function SessionPage() {
           onCompleteNow={ctrl.handleCompleteNowFromPhotoPrompt}
         />
       )}
-      {ctrl.victorySummary && (
-        <VictoryCelebration
-          open={ctrl.victoryModalOpen}
-          bundle={bundle}
-          summary={ctrl.victorySummary}
-          onViewRecap={handleViewVictoryRecap}
-          onClose={ctrl.handleCloseVictoryModal}
-        />
+      {ctrl.victorySummary && ctrl.victoryModalOpen && (
+        <Suspense fallback={null}>
+          <VictoryCelebration
+            open={ctrl.victoryModalOpen}
+            bundle={bundle}
+            summary={ctrl.victorySummary}
+            onViewRecap={handleViewVictoryRecap}
+            onClose={ctrl.handleCloseVictoryModal}
+          />
+        </Suspense>
       )}
 
-      {/* Hero : Salle d'attente unifiée en statut waiting, sinon Hero Chrono Suisse ouvert */}
       {isWaiting ? (
         <div className="space-y-3">
           <div className="flex items-center justify-end">
-            <SessionUtilityControls
-              session={session}
-              isHost={isHost}
-              isWaiting
-              isCompleted={false}
-              manageMode={ctrl.manageMode}
-              alertPrefs={ctrl.alertPrefs}
-              onOpenInvite={() => ctrl.setInviteOpen(true)}
-              onToggleManageMode={ctrl.handleToggleManageMode}
-              onStatusChange={ctrl.handleStatusChange}
-              onOpenSettings={() => ctrl.setSettingsOpen(true)}
-              onDeleteSession={ctrl.handleDeleteSession}
-              onTemplateChange={() => void ctrl.refreshBundle()}
-              onNotify={ctrl.showToast}
-            />
+            <SessionUtilityControls {...sharedUtilityProps} isWaiting isCompleted={false} />
           </div>
           <SessionLobby
             session={session}
@@ -155,9 +179,8 @@ export function SessionPage() {
         </div>
       ) : (
         <SessionHeader
-          session={session}
+          {...sharedUtilityProps}
           currentUserId={profile.id}
-          isHost={isHost}
           isCompleted={isCompleted}
           isTimeUp={isTimeUp}
           elapsed={elapsed}
@@ -168,25 +191,15 @@ export function SessionPage() {
           totalChallengeInstances={standings.totalChallengeInstances}
           globalPace={globalPace}
           photoCountdown={photoCountdown}
-          manageMode={ctrl.manageMode}
-          alertPrefs={ctrl.alertPrefs}
           notifPermission={ctrl.notifPermission}
           presenceMembers={ctrl.presenceMembers}
           pendingOfflineCount={ctrl.pendingOfflineCount}
           nowMs={ctrl.nowMs}
           onUpdateAlertPrefs={ctrl.updateAlertPrefs}
           onToggleNotifications={ctrl.handleToggleNotifications}
-          onOpenInvite={() => ctrl.setInviteOpen(true)}
-          onToggleManageMode={ctrl.handleToggleManageMode}
-          onStatusChange={ctrl.handleStatusChange}
-          onOpenSettings={() => ctrl.setSettingsOpen(true)}
-          onDeleteSession={ctrl.handleDeleteSession}
-          onTemplateChange={() => void ctrl.refreshBundle()}
-          onNotify={ctrl.showToast}
         />
       )}
 
-      {/* Alerte fin du compte à rebours global */}
       {isTimeUp && !ctrl.countdownDismissed && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-copper/45 bg-copper-soft px-4 py-3.5">
           <div className="flex items-center gap-3 text-sm text-ink">
@@ -221,7 +234,6 @@ export function SessionPage() {
         </div>
       )}
 
-      {/* Rappel photo horaire */}
       {missingPhotoReminder && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-copper/35 bg-copper-soft px-4 py-3">
           <div className="flex items-center gap-2.5 text-sm text-ink">
@@ -249,20 +261,13 @@ export function SessionPage() {
         </div>
       )}
 
-      {/* Onglets soulignés */}
       {!isWaiting ? (
         <div
           role="tablist"
           aria-label="Sections de la session"
           className="flex items-center gap-6 overflow-x-auto no-scrollbar border-b border-hairline"
         >
-          {[
-            { key: 'challenges' as SessionTabKey, label: 'Défis', icon: CheckCircle2, count: challenges.length },
-            { key: 'leaderboard' as SessionTabKey, label: 'Équipe', icon: Trophy, count: participants.length },
-            { key: 'feed' as SessionTabKey, label: 'Fil Live', icon: Activity, count: activeLogs.length },
-            { key: 'photos' as SessionTabKey, label: 'Photos', icon: Camera, count: photoLogs.length },
-            { key: 'recap' as SessionTabKey, label: 'Stats', icon: BarChart3 },
-          ].map(({ key, label, icon: Icon, count }) => {
+          {tabs.map(({ key, label, icon: Icon, count }) => {
             const active = ctrl.activeTab === key;
             return (
               <button
@@ -310,290 +315,34 @@ export function SessionPage() {
         </div>
       )}
 
-      {/* TAB 1: CHALLENGES */}
       {(isWaiting || ctrl.activeTab === 'challenges') && (
-        <div className="space-y-4">
-          {/* Barre sticky de recherche & filtres */}
-          <div className="sticky top-14 sm:top-16 z-20 py-2.5 bg-canvas/95 backdrop-blur-sm border-b border-hairline space-y-2.5">
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1 min-w-0">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
-                <input
-                  type="text"
-                  value={ctrl.searchQuery}
-                  onChange={(e) => ctrl.setSearchQuery(e.target.value)}
-                  disabled={ctrl.manageMode}
-                  placeholder="Rechercher un défi..."
-                  className="h-10 w-full rounded-lg border border-hairline bg-surface pl-9 pr-8 text-xs text-ink placeholder:text-ink-muted focus:border-ink/45 focus:outline-none disabled:opacity-50"
-                />
-                {ctrl.searchQuery && !ctrl.manageMode && (
-                  <button
-                    type="button"
-                    onClick={() => ctrl.setSearchQuery('')}
-                    aria-label="Effacer la recherche"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-muted hover:text-ink cursor-pointer"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                {!ctrl.manageMode && (
-                  <button
-                    type="button"
-                    onClick={() => ctrl.setFiltersOpen((v) => !v)}
-                    aria-expanded={ctrl.filtersOpen}
-                    aria-controls="challenges-filters-panel"
-                    className={`relative inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors cursor-pointer ${
-                      ctrl.filtersOpen || hasActiveFilters
-                        ? 'border-copper/50 bg-copper-soft text-copper'
-                        : 'border-hairline bg-surface text-ink-secondary hover:border-hairline-strong hover:text-ink'
-                    }`}
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5" />
-                    <span>Filtre</span>
-                    {hasActiveFilters && (
-                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-copper" />
-                    )}
-                  </button>
-                )}
-
-                {isHost && !isCompleted && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      ctrl.setEditingChallenge(null);
-                      ctrl.setChallengeModalOpen(true);
-                    }}
-                    className="inline-flex h-10 items-center gap-1 rounded-lg bg-ink px-3 sm:px-3.5 font-display text-xs font-bold text-canvas hover:bg-white cursor-pointer"
-                  >
-                    <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-                    <span className="hidden sm:inline">Nouveau défi</span>
-                    <span className="sm:hidden">Défi</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {!ctrl.manageMode && ctrl.filtersOpen && (
-              <div
-                id="challenges-filters-panel"
-                className="animate-home-enter flex items-center gap-1.5 overflow-x-auto no-scrollbar"
-              >
-                {visibleCategoryChips.map((cat) => {
-                  const active = ctrl.filterCategory === cat.key;
-                  return (
-                    <button
-                      key={cat.key}
-                      type="button"
-                      onClick={() => ctrl.setFilterCategory(cat.key)}
-                      className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs whitespace-nowrap transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-ink text-canvas font-semibold'
-                          : 'border border-hairline bg-surface text-ink-secondary hover:text-ink'
-                      }`}
-                    >
-                      <span>{cat.label}</span>
-                      <span
-                        className={`font-mono-num text-[10px] ${
-                          active ? 'text-canvas/70' : 'text-ink-muted'
-                        }`}
-                      >
-                        {cat.count}
-                      </span>
-                    </button>
-                  );
-                })}
-
-                <span className="mx-0.5 h-4 w-px shrink-0 bg-hairline" aria-hidden="true" />
-
-                {(
-                  [
-                    { key: 'collective', label: 'Collectifs' },
-                    { key: 'individual', label: 'Par pers.' },
-                  ] as const
-                ).map((scopeOpt) => {
-                  const active = ctrl.filterScope === scopeOpt.key;
-                  return (
-                    <button
-                      key={scopeOpt.key}
-                      type="button"
-                      onClick={() => ctrl.setFilterScope(active ? 'all' : scopeOpt.key)}
-                      className={`inline-flex h-8 shrink-0 items-center rounded-md px-2.5 text-xs whitespace-nowrap transition-colors cursor-pointer ${
-                        active
-                          ? 'border border-copper/50 bg-copper-soft text-copper font-semibold'
-                          : 'border border-hairline bg-surface text-ink-secondary hover:text-ink'
-                      }`}
-                    >
-                      {scopeOpt.label}
-                    </button>
-                  );
-                })}
-
-                {!isWaiting && !isCompleted && (
-                  <button
-                    type="button"
-                    onClick={() => ctrl.setShowCompleted((v) => !v)}
-                    aria-pressed={ctrl.showCompleted}
-                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs whitespace-nowrap transition-colors cursor-pointer ${
-                      ctrl.showCompleted
-                        ? 'border border-sage/50 bg-sage-soft text-sage font-semibold'
-                        : 'border border-hairline bg-surface text-ink-secondary hover:text-ink'
-                    }`}
-                  >
-                    <CheckCircle2 className="h-3 w-3" />
-                    <span>Terminés</span>
-                    <span className="font-mono-num text-[10px] opacity-80">({completedCount})</span>
-                  </button>
-                )}
-
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={ctrl.resetFilters}
-                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-hairline-strong bg-surface-elevated px-2.5 text-[11px] font-medium text-ink hover:bg-surface-hover whitespace-nowrap cursor-pointer"
-                  >
-                    <X className="h-3 w-3" />
-                    Effacer
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {ctrl.manageMode && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-steel/35 bg-steel-soft px-3.5 py-2.5 text-xs text-ink">
-              <span>
-                Mode gestion actif : utilise les flèches pour réorganiser l’ordre, ou modifie /
-                supprime un défi.
-              </span>
-              <button
-                type="button"
-                onClick={() => ctrl.setManageMode(false)}
-                className="rounded-md bg-ink px-3 py-1 font-display text-[11px] font-bold text-canvas hover:bg-white cursor-pointer"
-              >
-                Terminer
-              </button>
-            </div>
-          )}
-
-          {/* Zone de liste */}
-          <div className="space-y-3">
-            {hasActiveFilters && !ctrl.manageMode && filteredChallenges.length > 0 && (
-              <p className="font-mono-num text-[11px] text-ink-muted">
-                {filteredChallenges.length} défi{filteredChallenges.length > 1 ? 's' : ''} affiché
-                {filteredChallenges.length > 1 ? 's' : ''} sur {challenges.length}
-              </p>
-            )}
-
-            {filteredChallenges.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-hairline-strong bg-surface/60 p-8 text-center">
-                <p className="text-sm text-ink-secondary">
-                  {challenges.length === 0
-                    ? 'Aucun défi dans cette session pour le moment.'
-                    : hiddenOnlyBecauseCompleted
-                      ? hasActiveFilters
-                        ? 'Tous les défis correspondant aux filtres sont déjà terminés.'
-                        : 'Tous les défis sont terminés !'
-                      : 'Aucun défi ne correspond aux filtres sélectionnés.'}
-                </p>
-                {(hiddenOnlyBecauseCompleted || (hasActiveFilters && !ctrl.manageMode)) && (
-                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                    {hiddenOnlyBecauseCompleted && (
-                      <button
-                        type="button"
-                        onClick={() => ctrl.setShowCompleted(true)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-sage/45 bg-sage-soft px-3.5 py-2 text-xs font-semibold text-sage hover:bg-sage/20 cursor-pointer"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Afficher les défis terminés
-                      </button>
-                    )}
-                    {hasActiveFilters && !ctrl.manageMode && (
-                      <button
-                        type="button"
-                        onClick={ctrl.resetFilters}
-                        className="rounded-lg border border-hairline-strong bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-hover cursor-pointer"
-                      >
-                        Réinitialiser les filtres
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-5">
-                {activeFilteredChallenges.length > 0 && (
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {activeFilteredChallenges.map((c, idx) => (
-                      <ChallengeCard
-                        key={c.id}
-                        session={session}
-                        challenge={c}
-                        participants={participants}
-                        logs={logs}
-                        currentUserId={profile.id}
-                        nowMs={ctrl.nowMs}
-                        disabled={!canLogProgress}
-                        manageMode={ctrl.manageMode}
-                        canMoveUp={idx > 0}
-                        canMoveDown={idx < activeFilteredChallenges.length - 1}
-                        onEdit={(target) => {
-                          ctrl.setEditingChallenge(target);
-                          ctrl.setChallengeModalOpen(true);
-                        }}
-                        onDelete={ctrl.handleDeleteChallenge}
-                        onMoveUp={(target) => void ctrl.handleMoveChallenge(target, -1)}
-                        onMoveDown={(target) => void ctrl.handleMoveChallenge(target, 1)}
-                        onLog={ctrl.handleLog}
-                        onUndo={ctrl.handleUndo}
-                      />
-                    ))}
-                  </div>
-                )}
-
-                {completedFilteredChallenges.length > 0 && (
-                  <div className={activeFilteredChallenges.length > 0 ? 'pt-2 space-y-3' : 'space-y-3'}>
-                    <div className="flex items-center gap-2 font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em] text-sage">
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                      <span>
-                        Terminé{completedFilteredChallenges.length > 1 ? 's' : ''} (
-                        {completedFilteredChallenges.length})
-                      </span>
-                      <span className="h-px flex-1 bg-hairline" aria-hidden="true" />
-                    </div>
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                      {completedFilteredChallenges.map((c) => (
-                        <ChallengeCard
-                          key={c.id}
-                          session={session}
-                          challenge={c}
-                          participants={participants}
-                          logs={logs}
-                          currentUserId={profile.id}
-                          nowMs={ctrl.nowMs}
-                          disabled={!canLogProgress}
-                          manageMode={false}
-                          onEdit={(target) => {
-                            ctrl.setEditingChallenge(target);
-                            ctrl.setChallengeModalOpen(true);
-                          }}
-                          onDelete={ctrl.handleDeleteChallenge}
-                          onLog={ctrl.handleLog}
-                          onUndo={ctrl.handleUndo}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
+        <SessionChallengesTab
+          bundle={bundle}
+          currentUserId={profile.id}
+          nowMs={ctrl.nowMs}
+          isHost={isHost}
+          isWaiting={isWaiting}
+          isCompleted={isCompleted}
+          canLogProgress={canLogProgress}
+          manageMode={ctrl.manageMode}
+          onExitManageMode={() => ctrl.setManageMode(false)}
+          filterControls={challengeFilterControls}
+          challengeFilters={challengeFilters}
+          onCreateChallenge={() => {
+            ctrl.setEditingChallenge(null);
+            ctrl.setChallengeModalOpen(true);
+          }}
+          onEditChallenge={(target) => {
+            ctrl.setEditingChallenge(target);
+            ctrl.setChallengeModalOpen(true);
+          }}
+          onDeleteChallenge={ctrl.handleDeleteChallenge}
+          onMoveChallenge={(target, dir) => void ctrl.handleMoveChallenge(target, dir)}
+          onLog={ctrl.handleLog}
+          onUndo={ctrl.handleUndo}
+        />
       )}
 
-      {/* TAB 2: LEADERBOARD / SQUAD */}
       {!isWaiting && ctrl.activeTab === 'leaderboard' && (
         <LeaderboardTab
           session={session}
@@ -605,7 +354,6 @@ export function SessionPage() {
         />
       )}
 
-      {/* TAB 3: LIVE ACTIVITY FEED */}
       {!isWaiting && ctrl.activeTab === 'feed' && (
         <ActivityFeedTab
           logs={activeLogs}
@@ -621,7 +369,6 @@ export function SessionPage() {
         />
       )}
 
-      {/* TAB 4: PHOTO GALLERY */}
       {!isWaiting && ctrl.activeTab === 'photos' && (
         <PhotoGalleryTab
           session={session}
@@ -638,80 +385,87 @@ export function SessionPage() {
         />
       )}
 
-      {/* TAB 5: RECAP & CHARTS */}
       {!isWaiting && ctrl.activeTab === 'recap' && (
-        <div ref={recapSectionRef} className="scroll-mt-20">
-          <Suspense
-            fallback={
-              <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-xs text-ink-secondary">
-                Chargement des graphiques du bilan…
-              </div>
-            }
-          >
-            <SessionRecapCharts bundle={bundle} />
-          </Suspense>
-        </div>
+        <Suspense
+          fallback={
+            <div className="rounded-xl border border-hairline bg-surface p-8 text-center text-sm text-ink-secondary">
+              Chargement du bilan...
+            </div>
+          }
+        >
+          <SessionRecapTab bundle={bundle} standings={standings} sectionRef={recapSectionRef} />
+        </Suspense>
       )}
 
-      {/* Toast Undo non bloquant en haut d'écran */}
       <SessionToast
         toast={ctrl.toast}
         onUndo={(log) => void ctrl.handleUndo(log)}
         onDismiss={ctrl.dismissToast}
       />
 
-      {/* Modales */}
-      <PhotoLightboxModal
-        photos={sortPhotosChronologically(photoLogs)}
-        currentPhotoId={ctrl.lightboxLog?.id ?? null}
-        autoplay={ctrl.lightboxAutoplay}
-        participants={participants}
-        currentUserId={profile.id}
-        isHost={isHost}
-        canDelete={canLogProgress}
-        onSelectPhoto={(log) => ctrl.setLightboxLog(log)}
-        onClose={() => {
-          ctrl.setLightboxAutoplay(false);
-          ctrl.setLightboxLog(null);
-        }}
-        onDeletePhoto={ctrl.handleUndo}
-      />
-
-      {ctrl.challengeModalOpen && (
-        <ChallengeFormModal
-          key={ctrl.editingChallenge?.id ?? 'new'}
-          open={ctrl.challengeModalOpen}
-          mode={session.mode}
-          sessionDurationSeconds={session.duration_seconds}
-          initialChallenge={ctrl.editingChallenge}
-          existingLogsCount={
-            ctrl.editingChallenge
-              ? activeLogs.filter((l) => l.challenge_id === ctrl.editingChallenge!.id).length
-              : 0
-          }
-          onClose={() => {
-            ctrl.setChallengeModalOpen(false);
-            ctrl.setEditingChallenge(null);
-          }}
-          onSubmit={ctrl.handleSaveChallengeModal}
-        />
+      {ctrl.lightboxLog && (
+        <Suspense fallback={null}>
+          <PhotoLightboxModal
+            photos={sortPhotosChronologically(photoLogs)}
+            currentPhotoId={ctrl.lightboxLog.id}
+            autoplay={ctrl.lightboxAutoplay}
+            participants={participants}
+            currentUserId={profile.id}
+            isHost={isHost}
+            canDelete={canLogProgress}
+            onSelectPhoto={(log) => ctrl.setLightboxLog(log)}
+            onClose={() => {
+              ctrl.setLightboxAutoplay(false);
+              ctrl.setLightboxLog(null);
+            }}
+            onDeletePhoto={ctrl.handleUndo}
+          />
+        </Suspense>
       )}
 
-      <InviteModal
-        open={ctrl.inviteOpen}
-        onClose={() => ctrl.setInviteOpen(false)}
-        sessionTitle={session.title}
-        inviteCode={session.invite_code}
-      />
+      {ctrl.challengeModalOpen && (
+        <Suspense fallback={null}>
+          <ChallengeFormModal
+            key={ctrl.editingChallenge?.id ?? 'new'}
+            open={ctrl.challengeModalOpen}
+            mode={session.mode}
+            sessionDurationSeconds={session.duration_seconds}
+            initialChallenge={ctrl.editingChallenge}
+            existingLogsCount={
+              ctrl.editingChallenge
+                ? activeLogs.filter((l) => l.challenge_id === ctrl.editingChallenge!.id).length
+                : 0
+            }
+            onClose={() => {
+              ctrl.setChallengeModalOpen(false);
+              ctrl.setEditingChallenge(null);
+            }}
+            onSubmit={ctrl.handleSaveChallengeModal}
+          />
+        </Suspense>
+      )}
+
+      {ctrl.inviteOpen && (
+        <Suspense fallback={null}>
+          <InviteModal
+            open={ctrl.inviteOpen}
+            onClose={() => ctrl.setInviteOpen(false)}
+            sessionTitle={session.title}
+            inviteCode={session.invite_code}
+          />
+        </Suspense>
+      )}
 
       {ctrl.settingsOpen && (
-        <SessionSettingsModal
-          key={`${session.id}-${session.duration_seconds}-${session.title}`}
-          open={ctrl.settingsOpen}
-          session={session}
-          onClose={() => ctrl.setSettingsOpen(false)}
-          onSave={ctrl.handleSaveSettings}
-        />
+        <Suspense fallback={null}>
+          <SessionSettingsModal
+            key={`${session.id}-${session.duration_seconds}-${session.title}`}
+            open={ctrl.settingsOpen}
+            session={session}
+            onClose={() => ctrl.setSettingsOpen(false)}
+            onSave={ctrl.handleSaveSettings}
+          />
+        </Suspense>
       )}
 
       <ConfirmModal

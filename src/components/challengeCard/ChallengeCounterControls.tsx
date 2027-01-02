@@ -1,16 +1,12 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronDown, Plus, Undo2 } from 'lucide-react';
 import type { Challenge, ProgressLog } from '../../types';
-import { formatChallengeValue } from '../../lib/format';
-import type { ChallengeContribution } from './types';
 
 interface ChallengeCounterControlsProps {
   challenge: Challenge;
   busy: boolean;
   myLastLog: ProgressLog | undefined;
-  hasContributions: boolean;
-  contributions: ChallengeContribution[];
-  currentUserId: string;
+  detailsMeta: ReactNode;
   onTriggerLog: (delta: number, note?: string | null) => Promise<void>;
   onUndo: (log: ProgressLog) => Promise<void>;
 }
@@ -19,9 +15,7 @@ export function ChallengeCounterControls({
   challenge,
   busy,
   myLastLog,
-  hasContributions,
-  contributions,
-  currentUserId,
+  detailsMeta,
   onTriggerLog,
   onUndo,
 }: ChallengeCounterControlsProps) {
@@ -87,7 +81,7 @@ export function ChallengeCounterControls({
         )}
       </div>
 
-      {/* Tiroir dépliable : saisie personnalisée, note et répartition par joueur */}
+      {/* Tiroir dépliable : saisie personnalisée, note et métadonnées */}
       {isCounterDetailsOpen && (
         <div className="space-y-2.5 rounded-lg border border-hairline bg-canvas/70 p-2.5">
           <div className="flex items-center gap-1.5">
@@ -134,26 +128,7 @@ export function ChallengeCounterControls({
             }`}
           />
 
-          {hasContributions && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-hairline pt-2 text-[11px] text-ink-muted">
-              <span className="font-mono-num text-[10px] uppercase tracking-wider text-ink-muted">
-                Répartition :
-              </span>
-              {contributions.map((c) => (
-                <span
-                  key={c.userId}
-                  className={`inline-flex items-baseline gap-1 ${
-                    c.userId === currentUserId ? 'text-ink font-semibold' : ''
-                  }`}
-                >
-                  <span>{c.name}</span>
-                  <span className="font-mono-num font-bold">
-                    {formatChallengeValue(challenge.type, c.value, '')}
-                  </span>
-                </span>
-              ))}
-            </div>
-          )}
+          {detailsMeta}
         </div>
       )}
     </div>

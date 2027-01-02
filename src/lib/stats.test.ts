@@ -3,6 +3,7 @@ import {
   canLogProgressForSession,
   computeChallengeRatioForViewer,
   computeChallengeTargetPace,
+  computeCoopContributionShares,
   computeExerciseTotals,
   computeGlobalStats,
   computeHourlyActivity,
@@ -23,6 +24,7 @@ import {
   getUserContributionForChallenge,
   isSessionFullyCompleted,
   sortChallengesByCompletion,
+  type ParticipantStanding,
 } from './stats';
 import type { SessionBundle } from '../types';
 
@@ -1525,5 +1527,90 @@ describe('RushDéfis stats engine', () => {
         fallbacksSeconds: [1800, 7200, 7200, 21600, 36000],
       }),
     ).toEqual([7200, 21600, 36000]);
+  });
+
+  it('computes coop contribution shares normalized to 100% with largest remainder and French volume labels', () => {
+    const makeStanding = (
+      userId: string,
+      overrides?: Partial<ParticipantStanding>,
+    ): ParticipantStanding => ({
+      userId,
+      profile: {
+        id: userId,
+        display_name: userId,
+        avatar_url: null,
+        friend_code: `${userId.toUpperCase()}#0001`,
+        created_at: '2026-12-29T10:00:00Z',
+      },
+      teamName: null,
+      points: 0,
+      completionPct: 0,
+      completedIndividual: 0,
+      totalIndividual: 0,
+      actionsCount: 0,
+      repsTotal: 0,
+      timerSecondsTotal: 0,
+      photosCount: 0,
+      ...overrides,
+    });
+
+    // 1. Liste vide -> Map vide
+    expect(computeCoopContributionShares([]).size).toBe(0);
+
+    // 2. Aucune activité -> 0 % pour tous et "Aucune action"
+    const idle = computeCoopContributionShares([makeStanding('u1'), makeStanding('u2')]);
+    expect(idle.get('u1')).toEqual({ userId: 'u1', sharePct: 0, volumeLabel: 'Aucune action' });
+    expect(idle.get('u2')).toEqual({ userId: 'u2', sharePct: 0, volumeLabel: 'Aucune action' });
+
+    // 3. Trois contributeurs égaux (100/100/100) -> somme exacte à 100 % (34 / 33 / 33)
+    const threeEqual = computeCoopContributionShares([
+      makeStanding('u1', { points: 100, repsTotal: 420, timerSecondsTotal: 270, actionsCount: 10 }),
+      makeStanding('u2', { points: 100, photosCount: 2, actionsCount: 2 }),
+      makeStanding('u3', { points: 100, actionsCount: 3 }),
+    ]);
+    const totalThree =
+      (threeEqual.get('u1')?.sharePct ?? 0) +
+      (threeEqual.get('u2')?.sharePct ?? 0) +
+      (threeEqual.get('u3')?.sharePct ?? 0);
+    expect(totalThree).toBe(100);
+    expect(threeEqual.get('u1')).toEqual({
+      userId: 'u1',
+      sharePct: 34,
+      volumeLabel: '420 reps · 4min 30s',
+    });
+    expect(threeEqual.get('u2')).toEqual({
+      userId: 'u2',
+      sharePct: 33,
+      volumeLabel: '2 photos',
+    });
+    expect(threeEqual.get('u3')).toEqual({
+      userId: 'u3',
+      sharePct: 33,
+      volumeLabel: '3 actions',
+    });
+
+    // 4. Plus fort reste sur parts asymétriques (évite 99 % ou 101 %) + zéro-contributeur reste à 0 %
+    const asymmetric = computeCoopContributionShares([
+      makeStanding('u1', { points: 1, repsTotal: 50, timerSecondsTotal: 60, photosCount: 1, actionsCount: 3 }),
+      makeStanding('u2', { points: 1, actionsCount: 1 }),
+      makeStanding('u3', { points: 1, actionsCount: 1 }),
+      makeStanding('u4', { points: 0, actionsCount: 0 }),
+    ]);
+    expect(asymmetric.get('u4')?.sharePct).toBe(0);
+    expect(asymmetric.get('u4')?.volumeLabel).toBe('Aucune action');
+    expect(asymmetric.get('u1')?.volumeLabel).toBe('50 reps · 1 min · 1 photo');
+    expect(asymmetric.get('u2')?.volumeLabel).toBe('1 action');
+    const totalAsymmetric = Array.from(asymmetric.values()).reduce((sum, e) => sum + e.sharePct, 0);
+    expect(totalAsymmetric).toBe(100);
+
+    // 5. Fallback sur actionsCount quand tous les points sont à 0 (ex: défis 0 pt ou photo uniquement)
+    const zeroPointsFallback = computeCoopContributionShares([
+      makeStanding('u1', { points: 0, photosCount: 3, actionsCount: 3 }),
+      makeStanding('u2', { points: 0, photosCount: 1, actionsCount: 1 }),
+      makeStanding('u3', { points: 0, actionsCount: 0 }),
+    ]);
+    expect(zeroPointsFallback.get('u1')?.sharePct).toBe(75);
+    expect(zeroPointsFallback.get('u2')?.sharePct).toBe(25);
+    expect(zeroPointsFallback.get('u3')?.sharePct).toBe(0);
   });
 });

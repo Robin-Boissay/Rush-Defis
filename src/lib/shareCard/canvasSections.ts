@@ -11,6 +11,7 @@ import {
   drawRoundedRectPath,
   truncateText,
 } from './canvasPrimitives';
+import { getShareCardCoopEntry } from './data';
 import type { MosaicLayout, ShareCardData } from './types';
 
 export function drawCardBackground(ctx: CanvasRenderingContext2D, cardHeight: number): void {
@@ -230,12 +231,16 @@ export function drawPodiumSection(
   if (data.podium.length === 0) return startY;
 
   let y = startY;
+  const isCoop = data.mode === 'coop';
+  const fallbackCoopTotal = isCoop
+    ? data.podium.reduce((acc, item) => acc + Math.max(0, item.points), 0)
+    : 0;
   // 5. Podium Top 3
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.font = `700 15px ${FONT_SANS}`;
   ctx.fillStyle = '#a1a1aa';
-  ctx.fillText('PODIUM DE LA SESSION', CARD_PADDING, y + 16);
+  ctx.fillText(isCoop ? 'MEILLEURS CONTRIBUTEURS' : 'PODIUM DE LA SESSION', CARD_PADDING, y + 16);
   y += 30;
 
   const podiumGap = 18;
@@ -270,6 +275,7 @@ export function drawPodiumSection(
   data.podium.forEach((entry, idx) => {
     const style = rankStyles[entry.rank];
     const cx = CARD_PADDING + idx * (cardW + podiumGap);
+    const coopEntry = isCoop ? getShareCardCoopEntry(data, entry.userId) : undefined;
 
     drawRoundedRectPath(ctx, cx, y, cardW, cardH, 22);
     ctx.fillStyle = style.bg;
@@ -304,28 +310,48 @@ export function drawPodiumSection(
     ctx.textBaseline = 'middle';
     ctx.fillText(entry.initials, avX, avY + 0.5);
 
-    // Player name & optional team
+    // Player name & optional team or coop volume
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.font = `700 24px ${FONT_DISPLAY}`;
     ctx.fillStyle = '#fafafa';
     ctx.fillText(truncateText(ctx, entry.displayName, cardW - 36), cx + 18, y + 88);
 
-    if (entry.teamName) {
+    if (isCoop && coopEntry) {
+      ctx.font = `500 14px ${FONT_SANS}`;
+      ctx.fillStyle = '#a1a1aa';
+      ctx.fillText(truncateText(ctx, coopEntry.volumeLabel, cardW - 36), cx + 18, y + 112);
+    } else if (!isCoop && entry.teamName) {
       ctx.font = `600 14px ${FONT_SANS}`;
       ctx.fillStyle = '#a5b4fc';
       ctx.fillText(truncateText(ctx, entry.teamName, cardW - 36), cx + 18, y + 110);
     }
 
-    // Bottom points + completion
-    ctx.font = `700 24px ${FONT_MONO}`;
-    ctx.fillStyle = style.accent;
-    ctx.fillText(`${entry.points} pts`, cx + 18, y + 148);
+    // Bottom metric: contribution share in coop, points + completion in competitive
+    if (isCoop) {
+      const sharePct =
+        coopEntry?.sharePct ??
+        (fallbackCoopTotal > 0
+          ? Math.round((Math.max(0, entry.points) / fallbackCoopTotal) * 100)
+          : 0);
+      ctx.font = `700 24px ${FONT_MONO}`;
+      ctx.fillStyle = style.accent;
+      ctx.fillText(`${sharePct}%`, cx + 18, y + 148);
 
-    ctx.textAlign = 'right';
-    ctx.font = `700 18px ${FONT_MONO}`;
-    ctx.fillStyle = '#34d399';
-    ctx.fillText(`${entry.completionPct}%`, cx + cardW - 18, y + 148);
+      ctx.textAlign = 'right';
+      ctx.font = `600 14px ${FONT_SANS}`;
+      ctx.fillStyle = '#34d399';
+      ctx.fillText('de l’effort', cx + cardW - 18, y + 148);
+    } else {
+      ctx.font = `700 24px ${FONT_MONO}`;
+      ctx.fillStyle = style.accent;
+      ctx.fillText(`${entry.points} pts`, cx + 18, y + 148);
+
+      ctx.textAlign = 'right';
+      ctx.font = `700 18px ${FONT_MONO}`;
+      ctx.fillStyle = '#34d399';
+      ctx.fillText(`${entry.completionPct}%`, cx + cardW - 18, y + 148);
+    }
   });
 
   return y + cardH + 30;
