@@ -39,12 +39,8 @@ const LEGACY_LINE_LIMITS = {
   'src/lib/profileHighlights.ts': 810,
   'src/services/repositories/demoRepository.ts': 828,
   'src/components/ProfileSettingsSection.tsx': 868,
-  'src/components/ChallengeCard.tsx': 943,
   'src/lib/exercises.ts': 1101,
   'src/services/repositories/supabaseRepository.ts': 1325,
-  'src/hooks/useSessionController.ts': 1396,
-  'src/lib/shareCard.ts': 1396,
-  'src/pages/CreateSessionPage.tsx': 1747,
 };
 
 const STATS_DAG_FORBIDDEN = {
@@ -132,7 +128,12 @@ if (gitStatus.status === 0 && gitStatus.stdout.trim()) {
   const changedFiles = gitStatus.stdout
     .split('\n')
     .filter(Boolean)
-    .map((line) => line.slice(3).trim().replace(/^.* -> /, ''));
+    .map((line) =>
+      line
+        .slice(3)
+        .trim()
+        .replace(/^.* -> /, ''),
+    );
 
   const touchedSchema = changedFiles.includes('supabase/schema.sql');
   const touchedMigration = changedFiles.some((f) => /^supabase\/migrations\/.+\.sql$/.test(f));

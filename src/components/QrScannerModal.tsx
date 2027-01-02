@@ -487,7 +487,7 @@ export function QrScannerModal({ mode, open, onClose, onDetected }: QrScannerMod
                   {scanHint ? (
                     <p
                       role="status"
-                      className="rounded-lg border border-coral/40 bg-black/85 px-3 py-1.5 text-center text-xs font-medium text-coral backdrop-blur-xs"
+                      className="rounded-lg border border-coral/45 bg-surface/95 px-3 py-1.5 text-center text-xs font-medium text-coral backdrop-blur-xs"
                     >
                       {scanHint}
                     </p>

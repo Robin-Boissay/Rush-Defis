@@ -586,7 +586,7 @@ export function ProfileSettingsSection({ onSessionsChanged }: ProfileSettingsSec
                 type="button"
                 aria-pressed={active}
                 onClick={() => setPreference(opt.value)}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-md px-1.5 sm:px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer ${
                   active
                     ? 'bg-ink text-canvas'
                     : 'text-ink-secondary hover:bg-surface-elevated hover:text-ink'

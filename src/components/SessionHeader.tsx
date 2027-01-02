@@ -336,8 +336,8 @@ export function SessionHeader({
   return (
     <section className="space-y-3.5 border-b border-hairline pb-4">
       {/* Ligne compacte : statut à gauche, utilitaires discrets à droite */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono-num text-[11px] font-semibold uppercase tracking-[0.12em]">
           <span
             className={`inline-flex items-center gap-1.5 whitespace-nowrap ${
               session.status === 'active'

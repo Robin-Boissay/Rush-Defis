@@ -425,7 +425,7 @@ export function FriendsPage() {
                         <Avatar name={f.friend.display_name} src={f.friend.avatar_url} />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <p className="truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-white">
+                            <p className="truncate font-display text-sm font-bold text-ink transition-colors group-hover:text-copper">
                               {f.friend.display_name}
                             </p>
                             <UserCheck className="h-3.5 w-3.5 text-sage shrink-0" />

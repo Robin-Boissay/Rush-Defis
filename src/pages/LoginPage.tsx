@@ -128,7 +128,7 @@ export function LoginPage() {
 
           {/* Mini-formulaire Mode Invité */}
           <form onSubmit={(e) => void handleGuestSubmit(e)} className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="guest-display-name"
                 className="font-display text-xs font-bold text-ink"

@@ -354,12 +354,12 @@ export function SessionLobby({
                 value={customTeamInput}
                 onChange={(e) => setCustomTeamInput(e.target.value)}
                 placeholder="Ajouter un nom d’équipe (ex : Team Alpha)..."
-                className="flex-1 rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
+                className="min-w-0 flex-1 rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={!customTeamInput.trim()}
-                className="rounded-lg border border-hairline-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-elevated disabled:opacity-40 transition-colors cursor-pointer"
+                className="shrink-0 rounded-lg border border-hairline-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-elevated disabled:opacity-40 transition-colors cursor-pointer"
               >
                 Créer équipe
               </button>

@@ -624,7 +624,7 @@ export function ShareCardButton({ bundle }: ShareCardButtonProps) {
                               className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.03]"
                             />
                             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/85 to-transparent" />
-                            <span className="pointer-events-none absolute bottom-1 left-1.5 rounded bg-black/70 px-1 py-0.5 font-mono-num text-[10px] font-bold text-ink">
+                            <span className="pointer-events-none absolute bottom-1 left-1.5 rounded bg-black/70 px-1 py-0.5 font-mono-num text-[10px] font-bold text-white">
                               {photo.slotLabel}
                             </span>
 
