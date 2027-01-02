@@ -19,6 +19,14 @@ Tout cet hébergement fonctionne **sans carte bancaire (0 € / mois)** en combi
      - **Project URL** : **Project Settings → Data API** → champ *Project URL* (`https://xxxx.supabase.co`).
      - **Clé publique (`VITE_SUPABASE_ANON_KEY`)** : **Project Settings → API Keys** → utilise soit la **Publishable key** (`sb_publishable_...`), soit clique sur l'onglet **Legacy anon, service_role API keys** pour copier la clé **`anon` `public`** (`eyJhbGci...`). Les deux fonctionnent !
 
+### Mettre à jour une base déjà déployée (`supabase/migrations/`)
+
+- **Installation neuve** : exécute directement `supabase/schema.sql` dans **SQL Editor** (il contient déjà l'état complet et à jour du schéma).
+- **Base déjà existante** : applique uniquement les migrations incrémentales de `supabase/migrations/` dans l'ordre chronologique après la baseline `20270101000000_baseline.sql` (par exemple `supabase/migrations/20270101000001_harden_rls.sql` pour le durcissement RLS et les triggers de garde).
+  - **Via Supabase Dashboard** : ouvre **SQL Editor → New Query**, colle le contenu de la migration (`20270101000001_harden_rls.sql`) puis clique sur **Run**.
+  - **Via Supabase CLI** (optionnel) : `supabase db push` applique automatiquement les migrations du dossier `supabase/migrations/`.
+  - Toutes les migrations sont idempotentes (`create or replace`, `drop ... if exists`) et peuvent être relancées sans risque.
+
 ---
 
 ## Étape 2 — Activer la connexion Google (Google Cloud Console — 0 €)

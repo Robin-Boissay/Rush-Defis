@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { AlertTriangle, Home, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Home, RefreshCw } from 'lucide-react';
+import { captureException } from '../lib/telemetry';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -8,23 +9,48 @@ interface ErrorBoundaryProps {
 interface ErrorBoundaryState {
   hasError: boolean;
   message: string | null;
+  technicalDetails: string | null;
+  copied: boolean;
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = {
     hasError: false,
     message: null,
+    technicalDetails: null,
+    copied: false,
   };
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+  static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
+    const message = error?.message || 'Une erreur inattendue est survenue.';
     return {
       hasError: true,
-      message: error?.message || 'Une erreur inattendue est survenue.',
+      message,
+      technicalDetails: [
+        `Date : ${new Date().toISOString()}`,
+        typeof window !== 'undefined' ? `URL : ${window.location.href}` : null,
+        `Erreur : ${error?.name || 'Error'} — ${message}`,
+        error?.stack ? `\nStack :\n${error.stack}` : null,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      copied: false,
     };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('RushDéfis ErrorBoundary:', error, info.componentStack);
+    captureException(error, {
+      source: 'ErrorBoundary',
+      componentStack: info.componentStack || undefined,
+    });
+
+    if (info.componentStack) {
+      this.setState((prev) => ({
+        technicalDetails: [prev.technicalDetails, `\nComposants :${info.componentStack}`]
+          .filter(Boolean)
+          .join('\n'),
+      }));
+    }
   }
 
   handleReload = () => {
@@ -32,8 +58,24 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   };
 
   handleGoHome = () => {
-    this.setState({ hasError: false, message: null });
+    this.setState({ hasError: false, message: null, technicalDetails: null, copied: false });
     window.location.assign('/');
+  };
+
+  handleCopyDetails = async () => {
+    const details =
+      this.state.technicalDetails || this.state.message || 'Une erreur inattendue est survenue.';
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(details);
+        this.setState({ copied: true });
+        window.setTimeout(() => {
+          this.setState({ copied: false });
+        }, 2500);
+      }
+    } catch {
+      // Échec silencieux si le presse-papiers n'est pas autorisé
+    }
   };
 
   render() {
@@ -76,6 +118,25 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             >
               <Home className="h-4 w-4" />
               Retour à l’accueil
+            </button>
+          </div>
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => void this.handleCopyDetails()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-[11px] font-medium text-ink-secondary transition-colors hover:border-hairline-strong hover:text-ink cursor-pointer"
+            >
+              {this.state.copied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-sage" />
+                  Détail technique copié
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Copier le détail technique
+                </>
+              )}
             </button>
           </div>
         </div>

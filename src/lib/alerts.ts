@@ -166,8 +166,8 @@ export async function sendPwaNotification(
 
   const options: NotificationOptions = {
     body,
-    icon: '/pwa-192x192.svg',
-    badge: '/pwa-192x192.svg',
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
     tag,
   };
 

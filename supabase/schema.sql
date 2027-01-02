@@ -216,6 +216,47 @@ as $$
   );
 $$;
 
+-- Vérifie si l'utilisateur courant peut consulter un profil (soi-même, ami pending/accepted, ou session partagée)
+create or replace function public.can_view_profile(p_profile_id uuid)
+returns boolean
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select
+    auth.uid() is not null
+    and (
+      p_profile_id = auth.uid()
+      or exists (
+        select 1
+        from public.friendships f
+        where (f.requester_id = auth.uid() and f.addressee_id = p_profile_id)
+           or (f.requester_id = p_profile_id and f.addressee_id = auth.uid())
+      )
+      or exists (
+        select 1
+        from public.sessions s
+        where (
+          s.host_id = auth.uid()
+          or exists (
+            select 1
+            from public.session_participants sp1
+            where sp1.session_id = s.id and sp1.user_id = auth.uid()
+          )
+        )
+        and (
+          s.host_id = p_profile_id
+          or exists (
+            select 1
+            from public.session_participants sp2
+            where sp2.session_id = s.id and sp2.user_id = p_profile_id
+          )
+        )
+      )
+    );
+$$;
+
 -- Rejoindre une session via son code court (ex: 9X4B, rétrocompatible avec RUSH-9X4B)
 create or replace function public.join_session_by_code(p_invite_code text, p_team_name text default null)
 returns uuid
@@ -850,10 +891,11 @@ alter table public.challenges enable row level security;
 alter table public.progress_logs enable row level security;
 alter table public.progress_log_reactions enable row level security;
 
--- PROFILES : tout utilisateur connecté peut lire les profils publics (pseudo/avatar) et créer/modifier le sien
+-- PROFILES : lecture restreinte au propriétaire, aux amis (pending/accepted) et aux co-participants d'une session ; recherche par code via RPC find_profile_by_friend_code
 drop policy if exists "profiles_select_auth" on public.profiles;
 create policy "profiles_select_auth" on public.profiles
-  for select to authenticated using (true);
+  for select to authenticated
+  using (public.can_view_profile(id));
 
 drop policy if exists "profiles_insert_own" on public.profiles;
 create policy "profiles_insert_own" on public.profiles
@@ -872,12 +914,13 @@ create policy "friendships_select_own" on public.friendships
 drop policy if exists "friendships_insert_own" on public.friendships;
 create policy "friendships_insert_own" on public.friendships
   for insert to authenticated
-  with check (requester_id = auth.uid());
+  with check (requester_id = auth.uid() and status = 'pending');
 
 drop policy if exists "friendships_update_addressee" on public.friendships;
 create policy "friendships_update_addressee" on public.friendships
   for update to authenticated
-  using (addressee_id = auth.uid() or requester_id = auth.uid());
+  using (addressee_id = auth.uid())
+  with check (addressee_id = auth.uid() and status = 'accepted');
 
 drop policy if exists "friendships_delete_own" on public.friendships;
 create policy "friendships_delete_own" on public.friendships
@@ -911,15 +954,18 @@ create policy "participants_select_member" on public.session_participants
   for select to authenticated
   using (public.is_session_member(session_id) or public.is_session_host(session_id));
 
+-- Seul l'hôte peut insérer directement des participants (les membres rejoignent via la RPC join_session_by_code)
 drop policy if exists "participants_insert_host_or_self" on public.session_participants;
-create policy "participants_insert_host_or_self" on public.session_participants
+drop policy if exists "participants_insert_host" on public.session_participants;
+create policy "participants_insert_host" on public.session_participants
   for insert to authenticated
-  with check (public.is_session_host(session_id) or user_id = auth.uid());
+  with check (public.is_session_host(session_id));
 
 drop policy if exists "participants_update_host_or_self" on public.session_participants;
 create policy "participants_update_host_or_self" on public.session_participants
   for update to authenticated
-  using (public.is_session_host(session_id) or user_id = auth.uid());
+  using (public.is_session_host(session_id) or user_id = auth.uid())
+  with check (public.is_session_host(session_id) or user_id = auth.uid());
 
 drop policy if exists "participants_delete_host_or_self" on public.session_participants;
 create policy "participants_delete_host_or_self" on public.session_participants
@@ -959,7 +1005,8 @@ create policy "logs_insert_member" on public.progress_logs
 drop policy if exists "logs_update_owner_or_host" on public.progress_logs;
 create policy "logs_update_owner_or_host" on public.progress_logs
   for update to authenticated
-  using (user_id = auth.uid() or public.is_session_host(session_id));
+  using (user_id = auth.uid() or public.is_session_host(session_id))
+  with check (user_id = auth.uid() or public.is_session_host(session_id));
 
 -- PROGRESS LOG REACTIONS
 drop policy if exists "reactions_select_member" on public.progress_log_reactions;
@@ -981,6 +1028,90 @@ create policy "reactions_delete_owner_or_host" on public.progress_log_reactions
   using (user_id = auth.uid() or public.is_session_host(session_id));
 
 -- ============================================================================
+-- TRIGGERS DE GARDE D'IMMUABILITÉ (Complément RLS sur UPDATE)
+-- ============================================================================
+
+-- Friendships : empêche toute modification de requester_id, addressee_id, created_at ou id
+create or replace function public.guard_friendships_update()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.id is distinct from old.id
+     or new.requester_id is distinct from old.requester_id
+     or new.addressee_id is distinct from old.addressee_id
+     or new.created_at is distinct from old.created_at then
+    raise exception 'Modification non autorisée des champs immuables de friendships';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_guard_friendships_update on public.friendships;
+create trigger trg_guard_friendships_update
+  before update on public.friendships
+  for each row execute function public.guard_friendships_update();
+
+-- Session participants : interdit le changement d'identité/session et empêche un non-hôte d'escalader role (seul team_name est modifiable par un membre)
+create or replace function public.guard_session_participants_update()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.id is distinct from old.id
+     or new.session_id is distinct from old.session_id
+     or new.user_id is distinct from old.user_id
+     or new.joined_at is distinct from old.joined_at then
+    raise exception 'Modification non autorisée des champs immuables de session_participants';
+  end if;
+
+  if new.role is distinct from old.role
+     and auth.uid() is not null
+     and not public.is_session_host(old.session_id) then
+    raise exception 'Seul l''hôte de la session peut modifier le rôle d''un participant';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_guard_session_participants_update on public.session_participants;
+create trigger trg_guard_session_participants_update
+  before update on public.session_participants
+  for each row execute function public.guard_session_participants_update();
+
+-- Progress logs : seul deleted_at (soft-delete) peut être modifié après insertion
+create or replace function public.guard_progress_logs_update()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.id is distinct from old.id
+     or new.session_id is distinct from old.session_id
+     or new.challenge_id is distinct from old.challenge_id
+     or new.user_id is distinct from old.user_id
+     or new.delta_value is distinct from old.delta_value
+     or new.slot_index is distinct from old.slot_index
+     or new.note is distinct from old.note
+     or new.photo_path is distinct from old.photo_path
+     or new.created_at is distinct from old.created_at then
+    raise exception 'Seul le champ deleted_at peut être modifié sur progress_logs';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_guard_progress_logs_update on public.progress_logs;
+create trigger trg_guard_progress_logs_update
+  before update on public.progress_logs
+  for each row execute function public.guard_progress_logs_update();
+
+-- ============================================================================
 -- DROITS SQL EXPLICITES POUR LE RÔLE AUTHENTICATED (sécurisés par RLS)
 -- ============================================================================
 grant usage on schema public to anon, authenticated;
@@ -997,6 +1128,7 @@ to authenticated;
 
 grant execute on function public.is_session_member(uuid) to authenticated;
 grant execute on function public.is_session_host(uuid) to authenticated;
+grant execute on function public.can_view_profile(uuid) to authenticated;
 grant execute on function public.join_session_by_code(text, text) to authenticated;
 grant execute on function public.find_profile_by_friend_code(text) to authenticated;
 grant execute on function public.auto_complete_session(uuid) to authenticated;
