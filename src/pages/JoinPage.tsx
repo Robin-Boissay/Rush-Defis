@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowRight, ClipboardPaste, Loader2, Sparkles, Users } from 'lucide-react';
+import { ArrowRight, ClipboardPaste, Loader2, QrCode, Sparkles, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
 import { parseInviteCode } from '../lib/inviteCode';
+import { QrScannerModal } from '../components/QrScannerModal';
 
 const QUICK_TEAMS = ['Équipe A', 'Équipe B', 'Équipe C'];
 const DEMO_CODES = [
@@ -20,6 +21,7 @@ export function JoinPage() {
   const [teamName, setTeamName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
 
   useEffect(() => {
     if (code && profile) {
@@ -54,15 +56,14 @@ export function JoinPage() {
     }
   };
 
-  const handleJoin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!profile || !parsedCode) return;
+  const joinWithCode = async (targetCode: string) => {
+    if (!profile || !targetCode || busy) return;
     setBusy(true);
     setError(null);
     try {
       const sessionId = await dataService.joinSessionByCode(
         profile.id,
-        parsedCode,
+        targetCode,
         teamName.trim() || undefined,
       );
       navigate(`/sessions/${sessionId}`, { replace: true });
@@ -70,6 +71,18 @@ export function JoinPage() {
       setError(err instanceof Error ? err.message : 'Impossible de rejoindre cette session.');
       setBusy(false);
     }
+  };
+
+  const handleJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!parsedCode) return;
+    await joinWithCode(parsedCode);
+  };
+
+  const handleQrDetected = (scannedCode: string) => {
+    setQrScannerOpen(false);
+    setInviteCode(scannedCode);
+    void joinWithCode(scannedCode);
   };
 
   return (
@@ -161,18 +174,30 @@ export function JoinPage() {
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={busy || !parsedCode}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-ink px-4 py-3 font-display text-sm font-bold text-canvas transition-all hover:bg-white active:scale-[0.99] disabled:opacity-40 cursor-pointer"
-          >
-            {busy ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <ArrowRight className="h-4 w-4" />
-            )}
-            Rejoindre la session
-          </button>
+          <div className="space-y-2.5">
+            <button
+              type="submit"
+              disabled={busy || !parsedCode}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-ink px-4 py-3 font-display text-sm font-bold text-canvas transition-all hover:opacity-90 active:scale-[0.99] disabled:opacity-40 cursor-pointer"
+            >
+              {busy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ArrowRight className="h-4 w-4" />
+              )}
+              Rejoindre la session
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setQrScannerOpen(true)}
+              disabled={busy}
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-hairline-strong bg-canvas px-4 py-2.5 font-display text-sm font-bold text-ink transition-colors hover:bg-surface-elevated active:scale-[0.99] disabled:opacity-40 cursor-pointer"
+            >
+              <QrCode className="h-4 w-4 text-copper" />
+              Scanner un QR code
+            </button>
+          </div>
         </form>
       </div>
 
@@ -200,6 +225,13 @@ export function JoinPage() {
           </div>
         </div>
       )}
+
+      <QrScannerModal
+        mode="session"
+        open={qrScannerOpen}
+        onClose={() => setQrScannerOpen(false)}
+        onDetected={handleQrDetected}
+      />
     </div>
   );
 }

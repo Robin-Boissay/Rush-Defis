@@ -11,12 +11,20 @@ export interface FeaturedHighlight {
   id: string;
 }
 
+export type AvatarMonogramToken =
+  | 'monogram:ink'
+  | 'monogram:copper'
+  | 'monogram:sage'
+  | 'monogram:steel'
+  | 'monogram:coral';
+
 export interface Profile {
   id: string;
   display_name: string;
   avatar_url: string | null;
   friend_code: string;
   email?: string;
+  is_guest?: boolean;
   featured_highlights?: FeaturedHighlight[];
   created_at: string;
 }
@@ -116,6 +124,20 @@ export interface SessionBundle {
   challenges: Challenge[];
   logs: ProgressLog[];
   reactions?: ProgressLogReaction[];
+}
+
+export interface SessionSummary {
+  session: Session;
+  participants: SessionParticipant[];
+  overallCompletionPct: number;
+  completedChallengesCount: number;
+  totalChallengeInstances: number;
+  challengesCount: number;
+  challengeTitles: string[];
+  photoCount: number;
+  activePhotoChallenges: Challenge[];
+  filledPhotoSlotsByChallenge: Record<string, number[]>;
+  mvpName?: string | null;
 }
 
 export interface CreateChallengeDraft {
@@ -229,3 +251,27 @@ export interface FriendProfileOverview {
   headToHead: FriendHeadToHeadSummary;
   sharedSessions: SharedSessionSummary[];
 }
+
+export type LeaguePeriod = 'month' | 'all_time';
+export type LeagueMetric = 'hours' | 'reps' | 'sessions' | 'streak';
+
+export interface LeagueMemberRow {
+  profile: Profile;
+  isSelf: boolean;
+  totalSessions: number;
+  completedSessions: number;
+  totalHoursPlayed: number;
+  totalReps: number;
+  totalActions: number;
+  activeWeekStreak: number;
+  mvpWinsCount: number;
+  topExerciseLabel: string | null;
+}
+
+export interface FriendsLeagueData {
+  period: LeaguePeriod;
+  periodLabel: string;
+  generatedAt: string;
+  members: LeagueMemberRow[];
+}
+

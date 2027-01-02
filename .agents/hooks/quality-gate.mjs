@@ -13,7 +13,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..', '..');
 
-const WATCHED_PATTERN = /^(src\/|vite\.config\.ts$|tsconfig.*\.json$|eslint\.config\.js$|package\.json$)/;
+const WATCHED_PATTERN =
+  /^(src\/|supabase\/|e2e\/|scripts\/|public\/|index\.html$|vite\.config\.ts$|vitest\.config\.ts$|playwright\.config\.ts$|tsconfig.*\.json$|eslint\.config\.js$|package\.json$)/;
 
 function readStdin() {
   try {

@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Typecheck, Lint, Tests & Build PWA
+    name: Typecheck, Lint, Tests, Build PWA & E2E
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -33,7 +33,11 @@ jobs:
       - name: Build production PWA bundle
         run: npm run build
 
-      - name: Verify PWA artifacts
-        run: |
-          test -s dist/manifest.webmanifest
-          test -s dist/sw.js
+      - name: Verify PWA artifacts & bundle budgets
+        run: npm run check:bundle
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E tests (Demo Mode)
+        run: npm run test:e2e

@@ -1,9 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Flame, History, Plus, User, Users, WifiOff } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  CloudUpload,
+  Flame,
+  History,
+  Moon,
+  Plus,
+  RefreshCw,
+  Sun,
+  User,
+  Users,
+  WifiOff,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePwa } from '../context/pwaContextStore';
 import { dataService } from '../services/dataService';
+import { useOfflineQueueCount } from '../lib/offlineQueue';
+import { flushPendingOfflineActions, queryKeys } from '../lib/queryClient';
+import { useTheme } from '../lib/theme';
 import { Avatar } from './Avatar';
 
 const NAV_ITEMS = [
@@ -16,39 +31,72 @@ const NAV_ITEMS = [
 export function Layout() {
   const { profile, isDemoMode } = useAuth();
   const { isOnline } = usePwa();
+  const { resolved: resolvedTheme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
-  const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
+  const queryClient = useQueryClient();
+  const pendingSyncCount = useOfflineQueueCount();
+  const [syncingOffline, setSyncingOffline] = useState(false);
 
-  const refreshPendingFriends = useCallback(async () => {
-    if (!profile) {
-      setPendingFriendsCount(0);
-      return;
-    }
-    try {
-      const list = await dataService.listFriendships(profile.id);
-      const incoming = list.filter(
-        (f) => f.status === 'pending' && f.addressee_id === profile.id,
-      ).length;
-      setPendingFriendsCount(incoming);
-    } catch {
-      // ignorer les erreurs réseau ponctuelles dans la nav
-    }
-  }, [profile]);
+  const userId = profile?.id ?? '';
+
+  const { data: friendships = [] } = useQuery({
+    queryKey: queryKeys.friendships(userId),
+    queryFn: () => dataService.listFriendships(userId),
+    enabled: Boolean(profile),
+  });
 
   useEffect(() => {
-    void refreshPendingFriends();
-  }, [refreshPendingFriends, location.pathname]);
-
-  useEffect(() => {
-    const onUpdate = () => void refreshPendingFriends();
+    if (!userId) return;
+    const onUpdate = () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.friendships(userId) });
+    };
     window.addEventListener('rush-defis-demo-update', onUpdate);
     window.addEventListener('rush-defis-friends-update', onUpdate);
     return () => {
       window.removeEventListener('rush-defis-demo-update', onUpdate);
       window.removeEventListener('rush-defis-friends-update', onUpdate);
     };
-  }, [refreshPendingFriends]);
+  }, [queryClient, userId]);
+
+  const pendingFriendsCount = profile
+    ? friendships.filter((f) => f.status === 'pending' && f.addressee_id === profile.id).length
+    : 0;
+
+  const handleManualSync = async () => {
+    if (syncingOffline || !isOnline) return;
+    setSyncingOffline(true);
+    try {
+      await flushPendingOfflineActions();
+    } finally {
+      setSyncingOffline(false);
+    }
+  };
+
+  const handleToggleTheme = () => {
+    const doc = document as Document & {
+      startViewTransition?: (callback: () => void) => unknown;
+    };
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (typeof doc.startViewTransition === 'function' && !prefersReduced) {
+      try {
+        doc.startViewTransition(() => {
+          toggleTheme();
+        });
+        return;
+      } catch {
+        // Fallback synchrone si startViewTransition échoue
+      }
+    }
+    toggleTheme();
+  };
+
+  const themeToggleLabel =
+    resolvedTheme === 'dark' ? 'Passer en mode Plein Soleil' : 'Passer en mode Nocturne';
 
   const isHome = location.pathname === '/';
 
@@ -119,6 +167,19 @@ export function Layout() {
                 <span className="sm:hidden">Créer</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              aria-label={themeToggleLabel}
+              title={themeToggleLabel}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-secondary hover:bg-surface-elevated hover:text-ink active:scale-[0.97] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper/60"
+            >
+              {resolvedTheme === 'dark' ? (
+                <Sun className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
             {profile && (
               <button
                 type="button"
@@ -149,6 +210,35 @@ export function Layout() {
                 ? 'Hors ligne — Mode Démo local toujours opérationnel.'
                 : 'Connexion perdue — reconnexion en cours dès le retour du réseau.'}
             </span>
+          </div>
+        )}
+
+        {pendingSyncCount > 0 && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="border-t border-hairline bg-surface/95 px-4 py-1.5 text-xs text-ink-secondary"
+          >
+            <div className="mx-auto flex max-w-5xl items-center justify-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                <CloudUpload className="h-3.5 w-3.5 shrink-0 text-copper" />
+                <span>
+                  <strong className="font-mono-num">{pendingSyncCount}</strong> action
+                  {pendingSyncCount > 1 ? 's' : ''} en attente de synchro
+                </span>
+              </span>
+              {isOnline && (
+                <button
+                  type="button"
+                  disabled={syncingOffline}
+                  onClick={() => void handleManualSync()}
+                  className="inline-flex items-center gap-1 rounded-md border border-copper/40 bg-copper-soft px-2 py-0.5 text-[11px] font-semibold text-copper transition-colors hover:bg-copper/20 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw className={`h-3 w-3 ${syncingOffline ? 'animate-spin' : ''}`} />
+                  {syncingOffline ? 'Synchro...' : 'Synchroniser'}
+                </button>
+              )}
+            </div>
           </div>
         )}
       </header>

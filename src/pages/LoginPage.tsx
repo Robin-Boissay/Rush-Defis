@@ -1,21 +1,42 @@
-import { useState } from 'react';
-import { BarChart3, Camera, Clock, ShieldCheck, Users } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { BarChart3, Camera, Clock, ShieldCheck, UserRound, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function LoginPage() {
-  const { signInWithGoogle, isDemoMode } = useAuth();
-  const [busy, setBusy] = useState(false);
+  const { signInWithGoogle, signInAsGuest, isDemoMode } = useAuth();
+  const [busyMode, setBusyMode] = useState<'google' | 'guest' | null>(null);
+  const [guestName, setGuestName] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  const isBusy = busyMode !== null;
+
   const handleLogin = async () => {
-    setBusy(true);
+    setBusyMode('google');
     setError(null);
     try {
       await signInWithGoogle();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur de connexion.');
     } finally {
-      setBusy(false);
+      setBusyMode(null);
+    }
+  };
+
+  const handleGuestSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const clean = guestName.trim();
+    if (!clean) {
+      setError('Entre un pseudo pour continuer en invité.');
+      return;
+    }
+    setBusyMode('guest');
+    setError(null);
+    try {
+      await signInAsGuest(clean);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Impossible de démarrer en mode invité.');
+    } finally {
+      setBusyMode(null);
     }
   };
 
@@ -67,7 +88,7 @@ export function LoginPage() {
 
           <button
             type="button"
-            disabled={busy}
+            disabled={isBusy}
             onClick={() => void handleLogin()}
             className="mt-6 flex w-full items-center justify-center gap-3 rounded-lg bg-ink px-4 py-3 font-display text-sm font-bold text-canvas hover:bg-white active:scale-[0.99] transition-all disabled:opacity-60 cursor-pointer"
           >
@@ -89,19 +110,66 @@ export function LoginPage() {
                 d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
               />
             </svg>
-            {busy
+            {busyMode === 'google'
               ? 'Connexion en cours...'
               : isDemoMode
-                ? 'Entrer en mode Démo (sans compte)'
+                ? 'Entrer en mode Démo (compte Alex)'
                 : 'Continuer avec Google'}
           </button>
 
-          <div className="mt-4 flex items-center justify-center gap-1.5 text-xs text-ink-muted">
+          {/* Séparateur discret */}
+          <div className="my-5 flex items-center gap-3">
+            <div className="h-px flex-1 bg-hairline" />
+            <span className="font-mono-num text-[11px] uppercase tracking-[0.12em] text-ink-muted">
+              ou sans compte
+            </span>
+            <div className="h-px flex-1 bg-hairline" />
+          </div>
+
+          {/* Mini-formulaire Mode Invité */}
+          <form onSubmit={(e) => void handleGuestSubmit(e)} className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="guest-display-name"
+                className="font-display text-xs font-bold text-ink"
+              >
+                Continuer en invité (2 sec)
+              </label>
+              <span className="text-[11px] text-ink-muted">Évolutif vers Google</span>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                id="guest-display-name"
+                type="text"
+                value={guestName}
+                onChange={(e) => setGuestName(e.target.value)}
+                maxLength={32}
+                placeholder="Ton pseudo (ex: Lucas)"
+                autoComplete="nickname"
+                disabled={isBusy}
+                className="min-w-0 flex-1 rounded-lg border border-hairline bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-ink/45 focus:outline-none disabled:opacity-60"
+              />
+              <button
+                type="submit"
+                disabled={isBusy || !guestName.trim()}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-hairline-strong bg-surface-elevated px-4 py-2.5 font-display text-sm font-bold text-ink transition-colors hover:bg-surface-hover active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+              >
+                <UserRound className="h-4 w-4 text-copper shrink-0" />
+                {busyMode === 'guest' ? 'Entrée...' : 'Entrer'}
+              </button>
+            </div>
+            <p className="text-[11px] leading-relaxed text-ink-muted">
+              Rejoins une session immédiatement sans inscription. Tu pourras lier ton compte Google
+              plus tard dans les paramètres.
+            </p>
+          </form>
+
+          <div className="mt-5 flex items-center justify-center gap-1.5 text-xs text-ink-muted">
             <ShieldCheck className="h-3.5 w-3.5 text-sage shrink-0" />
             <span>
               {isDemoMode
                 ? 'Supabase non configuré : données stockées localement pour tester.'
-                : 'Accès sécurisé via Google OAuth 2.0'}
+                : 'Accès sécurisé via Google OAuth 2.0 ou session invité'}
             </span>
           </div>
         </div>

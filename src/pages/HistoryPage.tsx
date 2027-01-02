@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowUpDown,
   Bookmark,
@@ -15,10 +16,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dataService } from '../services/dataService';
-import type { Profile, SessionBundle, SessionMode } from '../types';
-import { computeStandings, getActiveLogs, getSessionElapsedSeconds } from '../lib/stats';
-import { filterAndSortHistory, type HistorySortKey } from '../lib/recapExport';
+import type { Profile, SessionMode, SessionSummary } from '../types';
+import { getSessionElapsedSeconds } from '../lib/stats';
+import { filterAndSortSessionSummaries, type HistorySortKey } from '../lib/recapExport';
 import { formatHumanDuration, formatShortDate } from '../lib/format';
+import { queryKeys } from '../lib/queryClient';
 import { Avatar } from '../components/Avatar';
 import { SessionTemplateActions } from '../components/SessionTemplateActions';
 
@@ -31,52 +33,52 @@ const MODE_LABELS: Record<SessionMode, string> = {
 export function HistoryPage() {
   const { profile } = useAuth();
   const navigate = useNavigate();
-  const [bundles, setBundles] = useState<SessionBundle[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
   const [modeFilter, setModeFilter] = useState<'all' | SessionMode>('all');
   const [friendFilter, setFriendFilter] = useState<string>('all');
   const [templatesOnly, setTemplatesOnly] = useState(false);
   const [sortBy, setSortBy] = useState<HistorySortKey>('newest');
 
-  const load = useCallback(async () => {
-    if (!profile) return;
-    setLoading(true);
-    try {
-      const list = await dataService.listMySessions(profile.id);
-      setBundles(list);
-    } finally {
-      setLoading(false);
-    }
-  }, [profile]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const userId = profile?.id ?? '';
+  const { data: summaries = [], isLoading: loading } = useQuery({
+    queryKey: queryKeys.sessionSummaries(userId),
+    queryFn: () => dataService.listSessionSummaries(userId),
+    enabled: Boolean(profile),
+  });
 
   if (!profile) return null;
 
   const handleTemplateChange = (sessionId: string, isTemplate: boolean) => {
-    setBundles((prev) =>
-      prev.map((b) =>
-        b.session.id === sessionId ? { ...b, session: { ...b.session, is_template: isTemplate } } : b,
-      ),
+    queryClient.setQueryData<SessionSummary[]>(queryKeys.sessionSummaries(profile.id), (prev) =>
+      prev
+        ? prev.map((s) =>
+            s.session.id === sessionId
+              ? { ...s, session: { ...s.session, is_template: isTemplate } }
+              : s,
+          )
+        : prev,
     );
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.mySessions(profile.id) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.templates(profile.id) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.sessionBundle(sessionId) }),
+    ]);
   };
 
   // Liste unique de toutes les personnes avec qui on a joué
   const teammateMap = new Map<string, Profile>();
-  for (const b of bundles) {
-    for (const p of b.participants) {
+  for (const s of summaries) {
+    for (const p of s.participants) {
       if (p.user_id !== profile.id && p.profile) {
         teammateMap.set(p.user_id, p.profile);
       }
     }
   }
   const teammates = Array.from(teammateMap.values());
-  const templatesCount = bundles.filter((b) => Boolean(b.session.is_template)).length;
+  const templatesCount = summaries.filter((s) => Boolean(s.session.is_template)).length;
 
-  const filtered = filterAndSortHistory(bundles, {
+  const filtered = filterAndSortSessionSummaries(summaries, {
     searchQuery,
     modeFilter,
     friendFilter,
@@ -101,18 +103,14 @@ export function HistoryPage() {
   const subsetAvgCompletion =
     filtered.length > 0
       ? Math.round(
-          filtered.reduce((acc, b) => acc + computeStandings(b).overallCompletionPct, 0) /
-            filtered.length,
+          filtered.reduce((acc, s) => acc + s.overallCompletionPct, 0) / filtered.length,
         )
       : 0;
   const subsetHours =
     Math.round(
-      (filtered.reduce((acc, b) => acc + getSessionElapsedSeconds(b.session), 0) / 3600) * 10,
+      (filtered.reduce((acc, s) => acc + getSessionElapsedSeconds(s.session), 0) / 3600) * 10,
     ) / 10;
-  const subsetPhotos = filtered.reduce(
-    (acc, b) => acc + getActiveLogs(b.logs).filter((l) => Boolean(l.photo_path || l.photo_url)).length,
-    0,
-  );
+  const subsetPhotos = filtered.reduce((acc, s) => acc + s.photoCount, 0);
 
   return (
     <div className="space-y-6">
@@ -121,7 +119,7 @@ export function HistoryPage() {
         <p className="font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
           {loading
             ? 'ARCHIVES'
-            : `ARCHIVES · ${bundles.length} SESSION${bundles.length > 1 ? 'S' : ''}`}
+            : `ARCHIVES · ${summaries.length} SESSION${summaries.length > 1 ? 'S' : ''}`}
         </p>
         <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
           Historique des sessions
@@ -282,12 +280,17 @@ export function HistoryPage() {
         </div>
       ) : (
         <div className="divide-y divide-hairline border-y border-hairline">
-          {filtered.map((bundle) => {
-            const { session, participants, challenges } = bundle;
-            const standings = computeStandings(bundle);
-            const activeLogs = getActiveLogs(bundle.logs);
-            const photosCount = activeLogs.filter((l) => Boolean(l.photo_path)).length;
-            const mvp = standings.participants[0];
+          {filtered.map((summary) => {
+            const {
+              session,
+              participants,
+              challengesCount,
+              photoCount,
+              mvpName,
+              overallCompletionPct,
+              completedChallengesCount,
+              totalChallengeInstances,
+            } = summary;
             const elapsed = getSessionElapsedSeconds(session);
             const isHost = session.host_id === profile.id;
 
@@ -342,17 +345,17 @@ export function HistoryPage() {
                         <Clock className="h-3.5 w-3.5 text-ink-muted" />
                         {formatHumanDuration(elapsed)} / {formatHumanDuration(session.duration_seconds)}
                       </span>
-                      <span>{challenges.length} défis</span>
-                      {photosCount > 0 && (
+                      <span>{challengesCount} défis</span>
+                      {photoCount > 0 && (
                         <span className="inline-flex items-center gap-1 text-ink-secondary">
                           <Camera className="h-3.5 w-3.5 text-copper" />
-                          {photosCount} photo{photosCount > 1 ? 's' : ''}
+                          {photoCount} photo{photoCount > 1 ? 's' : ''}
                         </span>
                       )}
-                      {mvp && mvp.points > 0 && (
+                      {mvpName && (
                         <span className="inline-flex items-center gap-1 text-copper">
                           <Trophy className="h-3.5 w-3.5" />
-                          MVP : {mvp.profile.display_name}
+                          MVP : {mvpName}
                         </span>
                       )}
                     </div>
@@ -362,13 +365,13 @@ export function HistoryPage() {
                   <div className="flex items-baseline justify-between sm:flex-col sm:items-end gap-1 shrink-0">
                     <p
                       className={`font-mono-num text-2xl font-bold leading-none ${
-                        standings.overallCompletionPct >= 80 ? 'text-sage' : 'text-ink'
+                        overallCompletionPct >= 80 ? 'text-sage' : 'text-ink'
                       }`}
                     >
-                      {standings.overallCompletionPct}%
+                      {overallCompletionPct}%
                     </p>
                     <p className="font-mono-num text-xs text-ink-muted">
-                      {standings.completedChallengesCount}/{standings.totalChallengeInstances} objectifs
+                      {completedChallengesCount}/{totalChallengeInstances} objectifs
                     </p>
                   </div>
                 </div>

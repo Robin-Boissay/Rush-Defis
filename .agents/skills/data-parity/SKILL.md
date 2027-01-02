@@ -1,32 +1,36 @@
 ---
 name: data-parity
 description: >-
-  Use when adding or modifying domain types, session/challenge/friendship operations,
-  Demo Mode persistence, or Supabase tables/RLS in Rush-Defis to keep Demo Mode and
-  Supabase strictly in sync.
+  Use when adding or modifying domain types, session/challenge/friendship/league operations,
+  Demo Mode persistence, TanStack Query keys, or Supabase tables/RLS/migrations in Rush-Defis
+  to keep Demo Mode and Supabase strictly in sync.
 ---
 
 # Parité Mode Démo / Supabase (RushDéfis)
 
-Toute évolution de données dans RushDéfis doit préserver le fonctionnement immédiat sans `.env` (Mode Démo) **et** en production (Supabase).
+Toute évolution de données dans RushDéfis doit préserver le fonctionnement immédiat sans `.env` (Mode Démo) **et** en production (Supabase), tout en respectant les frontières d’architecture vérifiées par ESLint et `npm run check:arch`.
 
 ## Procédure
 
 1. **Types partagés (`src/types.ts`)**
-   - Définir ou mettre à jour les interfaces (`Session`, `Challenge`, `ProgressLog`, inputs, etc.) en utilisant des champs `snake_case` alignés sur PostgreSQL pour les entités persistées.
-2. **Façade unique (`src/services/dataService.ts`)**
-   - Toute opération passe par `dataService` (jamais d’import direct de `supabase` dans `src/pages/` ou `src/components/`).
-   - Implémenter systématiquement **les deux branches** dans chaque méthode :
-     - `if (!isSupabaseConfigured || !supabase)` → lecture/écriture via `loadDemoDb()` / `saveDemoDb()` dans `src/services/demoStore.ts`.
-     - Branche Supabase → requêtes typées avec gestion explicite de `error` et résolution d’URLs signées via `resolvePhotoUrls` si des photos sont concernées.
-3. **Mode Démo (`src/services/demoStore.ts`)**
-   - Mettre à jour `DemoDatabase` et les données d’amorçage (`buildInitialDemoDb`) si de nouveaux champs requis apparaissent.
-   - Gérer les anciens états `localStorage` proprement (valeurs par défaut ou incrément de `STORAGE_KEY` uniquement en cas de rupture).
-4. **Schéma SQL (`supabase/schema.sql`)**
-   - Mettre à jour les tables, contraintes `check`, index et politiques RLS de façon idempotente (`create table if not exists`, `create or replace function`, `drop policy if exists`).
-   - Vérifier que les nouvelles colonnes ou tables sont bien couvertes par les policies RLS existantes.
-5. **Moteur de calcul & tests (`src/lib/stats.ts`, `src/lib/stats.test.ts`)**
-   - Si le changement impacte scores, chronos, créneaux photo, classements ou badges, mettre à jour les fonctions pures dans `src/lib/stats.ts` (en ignorant toujours `deleted_at !== null`) et ajouter un test Vitest dédié.
-6. **Validation**
-   - Exécuter `npm run check && npm run build`.
-   - Vérifier que l’app démarre sans `.env` et que la nouvelle fonctionnalité marche en Mode Démo.
+   - Définir ou mettre à jour les interfaces (`Session`, `SessionSummary`, `Challenge`, `ProgressLog`, `FriendsLeagueData`, etc.) avec des champs `snake_case` alignés sur PostgreSQL pour les entités persistées.
+2. **Contrat Repository & Façade (`src/services/`)**
+   - Ajouter la signature dans `src/services/repositories/types.ts` (`DataRepository`).
+   - Implémenter systématiquement **les deux repositories** :
+     - `src/services/repositories/demoRepository.ts` → lecture/écriture via `loadDemoDb()` / `saveDemoDb()` (`src/services/demoStore.ts`).
+     - `src/services/repositories/supabaseRepository.ts` → requêtes typées avec gestion explicite de `error` et résolution d’URLs signées via `resolvePhotoUrls` (TTL 24h) si des photos sont concernées.
+   - Exposer la méthode sur la façade `src/services/dataService.ts` (jamais d’import direct de `supabase` ou `repositories/*` dans `pages/`, `components/` ou `hooks/` — interdit par ESLint).
+   - Partager la logique de normalisation/transformation dans `src/services/repositories/helpers.ts`.
+3. **Cache TanStack Query (`src/lib/queryClient.ts`)**
+   - Réutiliser ou ajouter la clé correspondante dans `queryKeys` et invalider proprement les caches impactés après chaque mutation (et préserver l’Optimistic UI / file hors-ligne dans `useSessionController.ts` si la mutation a lieu pendant une session active).
+4. **Mode Démo (`src/services/demoStore.ts`)**
+   - Mettre à jour `DemoDatabase` et `buildInitialDemoDb` si de nouveaux champs requis apparaissent, en gérant les états `localStorage` existants avec des valeurs par défaut sûres.
+5. **SQL versionné (`supabase/migrations/` + `supabase/schema.sql`)**
+   - Créer une migration incrémentale idempotente datée dans `supabase/migrations/<YYYYMMDDHHMMSS>_<slug>.sql` (`create table if not exists`, `create or replace function`, `drop policy if exists`, `drop trigger if exists`, `grant ... to authenticated`).
+   - Synchroniser **aussi** `supabase/schema.sql` (vérifié automatiquement par `npm run check:arch`).
+   - Vérifier les policies RLS (principe du moindre privilège + triggers anti-falsification si `UPDATE` partiel).
+6. **Moteur pur & tests (`src/lib/stats/*`, `src/lib/leagues.ts`, `*.test.ts`)**
+   - Garder toute logique de calcul pure dans `src/lib/` (en respectant le DAG `clock → standings → pace → career` et en ignorant toujours `deleted_at !== null`) et ajouter des tests Vitest dédiés.
+7. **Validation**
+   - Exécuter `npm run check && npm run build && npm run check:bundle`.
+   - Vérifier que l’app démarre sans `.env` et que la fonctionnalité marche en Mode Démo.
