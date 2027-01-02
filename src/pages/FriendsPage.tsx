@@ -25,7 +25,14 @@ import { extractFriendCodeFromQr } from '../lib/qrParse';
 import { Avatar } from '../components/Avatar';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { FriendCodeModal } from '../components/FriendCodeModal';
+import { FriendsLeagueSection } from '../components/FriendsLeagueSection';
 import { QrScannerModal } from '../components/QrScannerModal';
+
+type FriendsTab = 'friends' | 'league';
+
+function parseFriendsTab(raw: string | null): FriendsTab {
+  return raw === 'league' ? 'league' : 'friends';
+}
 
 export function FriendsPage() {
   const { profile, isDemoMode } = useAuth();
@@ -33,6 +40,7 @@ export function FriendsPage() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const addFromQuery = searchParams.get('add');
+  const activeTab = parseFriendsTab(searchParams.get('tab'));
 
   const [codeInput, setCodeInput] = useState(() => addFromQuery?.trim().toUpperCase() || '');
   const [friendSearch, setFriendSearch] = useState('');
@@ -69,8 +77,23 @@ export function FriendsPage() {
     }
   }, [addFromQuery, setSearchParams]);
 
+  const setActiveTab = (tab: FriendsTab) => {
+    if (tab === 'friends') {
+      setSearchParams({}, { replace: true });
+    } else {
+      setSearchParams({ tab: 'league' }, { replace: true });
+    }
+  };
+
   const notifyFriendsUpdated = () => {
     window.dispatchEvent(new CustomEvent('rush-defis-friends-update'));
+  };
+
+  const invalidateFriendsData = async (currentUserId: string) => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.friendships(currentUserId) }),
+      queryClient.invalidateQueries({ queryKey: ['friendsLeague', currentUserId] }),
+    ]);
   };
 
   const submitFriendCode = async (rawCode: string) => {
@@ -87,7 +110,7 @@ export function FriendsPage() {
           ? `Ami ajouté à ta liste (${cleanCode}) !`
           : `Demande d’ami envoyée à ${cleanCode} !`,
       });
-      await queryClient.invalidateQueries({ queryKey: queryKeys.friendships(profile.id) });
+      await invalidateFriendsData(profile.id);
       notifyFriendsUpdated();
     } catch (err) {
       setFeedback({
@@ -113,7 +136,7 @@ export function FriendsPage() {
   const handleRespond = async (id: string, accept: boolean) => {
     if (!profile) return;
     await dataService.respondFriendRequest(id, accept);
-    await queryClient.invalidateQueries({ queryKey: queryKeys.friendships(profile.id) });
+    await invalidateFriendsData(profile.id);
     notifyFriendsUpdated();
   };
 
@@ -123,7 +146,7 @@ export function FriendsPage() {
     try {
       await dataService.removeFriendship(friendToRemove.id);
       setFriendToRemove(null);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.friendships(profile.id) });
+      await invalidateFriendsData(profile.id);
       notifyFriendsUpdated();
     } finally {
       setRemoving(false);
@@ -203,6 +226,53 @@ export function FriendsPage() {
         </div>
       </header>
 
+      {/* Navigation par onglets soulignés */}
+      <div
+        role="tablist"
+        aria-label="Sections amis et ligue"
+        className="flex items-center gap-6 overflow-x-auto no-scrollbar border-b border-hairline"
+      >
+        {(
+          [
+            { key: 'friends', label: 'Mes Amis', icon: Users },
+            { key: 'league', label: 'Ligue', icon: Trophy },
+          ] as const
+        ).map(({ key, label, icon: Icon }) => {
+          const isActive = activeTab === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActiveTab(key)}
+              className={`relative inline-flex items-center gap-1.5 pb-3 pt-1 px-0.5 font-display text-xs sm:text-sm font-bold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper/60 focus-visible:rounded-sm ${
+                isActive ? 'text-ink' : 'text-ink-secondary hover:text-ink'
+              }`}
+            >
+              <Icon
+                className={`h-3.5 w-3.5 shrink-0 ${isActive ? 'text-copper' : 'text-ink-muted'}`}
+              />
+              <span>{label}</span>
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-copper"
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === 'league' ? (
+        <FriendsLeagueSection
+          userId={profile.id}
+          acceptedFriendsCount={accepted.length}
+          onGoToFriends={() => setActiveTab('friends')}
+        />
+      ) : (
+        <>
       {/* Formulaire ajout par code ami */}
       <form
         onSubmit={(e) => void handleAddFriend(e)}
@@ -468,6 +538,8 @@ export function FriendsPage() {
             ))}
           </div>
         </section>
+      )}
+        </>
       )}
 
       <FriendCodeModal

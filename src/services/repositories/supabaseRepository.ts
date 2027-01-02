@@ -2,6 +2,11 @@ import { generateInviteCode } from '../../lib/format';
 import type { CompressedImage } from '../../lib/imageCompression';
 import { parseInviteCode } from '../../lib/inviteCode';
 import {
+  computeFriendsLeague,
+  getLeaguePeriodLabel,
+  sortLeagueMembers,
+} from '../../lib/leagues';
+import {
   buildSharedSessionsOverview,
   computeAchievementsFromAggregatedStats,
   sanitizeFeaturedHighlights,
@@ -17,7 +22,10 @@ import type {
   FeaturedHighlight,
   FriendAggregatedStats,
   FriendProfileOverview,
+  FriendsLeagueData,
   Friendship,
+  LeagueMemberRow,
+  LeaguePeriod,
   Profile,
   ProgressLog,
   ProgressLogReaction,
@@ -76,6 +84,25 @@ interface RpcFriendProfilePayload {
     }[];
   };
   shared_session_ids?: string[];
+}
+
+interface RpcLeagueMemberPayload {
+  profile: Profile;
+  is_self?: boolean;
+  total_sessions?: number;
+  completed_sessions?: number;
+  total_hours_played?: number;
+  total_reps?: number;
+  total_actions?: number;
+  active_week_streak?: number;
+  mvp_wins_count?: number;
+  top_exercise_label?: string | null;
+}
+
+interface RpcFriendsLeaguePayload {
+  period?: string;
+  generated_at?: string;
+  members?: RpcLeagueMemberPayload[];
 }
 
 function getClient() {
@@ -563,6 +590,92 @@ export const supabaseRepository: DataRepository = {
       achievements,
       headToHead,
       sharedSessions,
+    };
+  },
+
+  async getFriendsLeague(userId: string, period: LeaguePeriod): Promise<FriendsLeagueData> {
+    const client = getClient();
+    const { data, error } = await client.rpc('get_friends_league', {
+      p_period: period,
+    });
+
+    if (error) {
+      const errCode = (error as { code?: string }).code ?? '';
+      const errMsg = (error.message || '').toLowerCase();
+      const isMissingRpc =
+        errCode === 'PGRST202' ||
+        errCode === '42883' ||
+        errMsg.includes('get_friends_league') ||
+        errMsg.includes('could not find the function') ||
+        errMsg.includes('does not exist');
+
+      if (!isMissingRpc) {
+        throw error;
+      }
+
+      // Fallback gracieux si la migration SQL get_friends_league n'est pas encore déployée :
+      // calcule uniquement à partir des sessions accessibles à l'utilisateur courant.
+      const [selfProfile, friendships, myBundles] = await Promise.all([
+        supabaseRepository.getCurrentProfile(),
+        supabaseRepository.listFriendships(userId),
+        supabaseRepository.listMySessions(userId),
+      ]);
+
+      const profiles: Profile[] = [];
+      if (selfProfile) {
+        profiles.push(selfProfile);
+      }
+      for (const friendship of friendships) {
+        if (friendship.status === 'accepted' && friendship.friend) {
+          profiles.push({
+            ...friendship.friend,
+            featured_highlights: sanitizeFeaturedHighlights(friendship.friend.featured_highlights),
+          });
+        }
+      }
+
+      return computeFriendsLeague({
+        viewerUserId: userId,
+        profiles,
+        bundles: myBundles,
+        period,
+      });
+    }
+
+    const payload = (data ?? {}) as RpcFriendsLeaguePayload;
+    const generatedAt =
+      typeof payload.generated_at === 'string' && !Number.isNaN(new Date(payload.generated_at).getTime())
+        ? payload.generated_at
+        : new Date().toISOString();
+    const generatedDate = new Date(generatedAt);
+
+    const rawMembers = Array.isArray(payload.members) ? payload.members : [];
+    const members: LeagueMemberRow[] = rawMembers
+      .filter((item): item is RpcLeagueMemberPayload => Boolean(item && item.profile?.id))
+      .map((item) => ({
+        profile: {
+          ...item.profile,
+          featured_highlights: sanitizeFeaturedHighlights(item.profile.featured_highlights),
+        },
+        isSelf: typeof item.is_self === 'boolean' ? item.is_self : item.profile.id === userId,
+        totalSessions: Math.max(0, Math.round(Number(item.total_sessions) || 0)),
+        completedSessions: Math.max(0, Math.round(Number(item.completed_sessions) || 0)),
+        totalHoursPlayed: Math.max(0, Math.round((Number(item.total_hours_played) || 0) * 10) / 10),
+        totalReps: Math.max(0, Math.round(Number(item.total_reps) || 0)),
+        totalActions: Math.max(0, Math.round(Number(item.total_actions) || 0)),
+        activeWeekStreak: Math.max(0, Math.round(Number(item.active_week_streak) || 0)),
+        mvpWinsCount: Math.max(0, Math.round(Number(item.mvp_wins_count) || 0)),
+        topExerciseLabel:
+          typeof item.top_exercise_label === 'string' && item.top_exercise_label.trim().length > 0
+            ? item.top_exercise_label.trim()
+            : null,
+      }));
+
+    return {
+      period,
+      periodLabel: getLeaguePeriodLabel(period, generatedDate),
+      generatedAt,
+      members: sortLeagueMembers(members, 'hours'),
     };
   },
 

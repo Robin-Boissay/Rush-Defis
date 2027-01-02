@@ -251,3 +251,27 @@ export interface FriendProfileOverview {
   headToHead: FriendHeadToHeadSummary;
   sharedSessions: SharedSessionSummary[];
 }
+
+export type LeaguePeriod = 'month' | 'all_time';
+export type LeagueMetric = 'hours' | 'reps' | 'sessions' | 'streak';
+
+export interface LeagueMemberRow {
+  profile: Profile;
+  isSelf: boolean;
+  totalSessions: number;
+  completedSessions: number;
+  totalHoursPlayed: number;
+  totalReps: number;
+  totalActions: number;
+  activeWeekStreak: number;
+  mvpWinsCount: number;
+  topExerciseLabel: string | null;
+}
+
+export interface FriendsLeagueData {
+  period: LeaguePeriod;
+  periodLabel: string;
+  generatedAt: string;
+  members: LeagueMemberRow[];
+}
+
