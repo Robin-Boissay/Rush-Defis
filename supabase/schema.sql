@@ -37,7 +37,7 @@ begin
 end;
 $$;
 
--- Création automatique du profil lors de la première connexion Google
+-- Création automatique du profil lors de la première connexion (Google ou Invité anonyme)
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -49,13 +49,14 @@ declare
   avatar text;
 begin
   full_name := coalesce(
-    new.raw_user_meta_data->>'full_name',
-    new.raw_user_meta_data->>'name',
-    split_part(coalesce(new.email, 'Joueur'), '@', 1)
+    nullif(trim(new.raw_user_meta_data->>'full_name'), ''),
+    nullif(trim(new.raw_user_meta_data->>'name'), ''),
+    nullif(trim(split_part(coalesce(new.email, ''), '@', 1)), ''),
+    'Invité'
   );
   avatar := coalesce(
-    new.raw_user_meta_data->>'avatar_url',
-    new.raw_user_meta_data->>'picture'
+    nullif(trim(new.raw_user_meta_data->>'avatar_url'), ''),
+    nullif(trim(new.raw_user_meta_data->>'picture'), '')
   );
 
   insert into public.profiles (id, display_name, avatar_url, friend_code)
@@ -1204,6 +1205,55 @@ create policy "photos_delete_owner" on storage.objects
   using (
     bucket_id = 'challenge-photos'
     and (storage.foldername(name))[2] = auth.uid()::text
+  );
+
+-- ============================================================================
+-- STORAGE BUCKET POUR LES AVATARS PROFIL (Public en lecture, max 1 Mo)
+-- ============================================================================
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'avatars',
+  'avatars',
+  true,
+  1048576, -- 1 Mo max par avatar
+  array['image/webp', 'image/jpeg', 'image/png']
+)
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "avatars_select_public" on storage.objects;
+create policy "avatars_select_public" on storage.objects
+  for select to public
+  using (bucket_id = 'avatars');
+
+drop policy if exists "avatars_insert_owner" on storage.objects;
+create policy "avatars_insert_owner" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "avatars_update_owner" on storage.objects;
+create policy "avatars_update_owner" on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "avatars_delete_owner" on storage.objects;
+create policy "avatars_delete_owner" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
   );
 
 -- ============================================================================

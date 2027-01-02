@@ -22,6 +22,7 @@ export interface DemoDatabase {
 }
 
 const STORAGE_KEY = 'rush_defis_demo_db_v1';
+export const DEMO_GUEST_USER_ID = 'demo-user-guest';
 
 function makeDemoPhotoSvg(label: string, accent: string, timeLabel: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">

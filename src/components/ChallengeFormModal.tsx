@@ -1,5 +1,15 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { AlertTriangle, Camera, CheckSquare, Hash, Info, Loader2, Timer, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Camera,
+  CheckSquare,
+  ChevronDown,
+  Hash,
+  Info,
+  Loader2,
+  Timer,
+  X,
+} from 'lucide-react';
 import type {
   ChallengeScope,
   ChallengeType,
@@ -20,7 +30,8 @@ import { ExercisePicker } from './ExercisePicker';
 
 interface ChallengeFormModalProps {
   open: boolean;
-  mode: SessionMode;
+  mode?: SessionMode;
+  sessionMode?: SessionMode;
   sessionDurationSeconds: number;
   initialChallenge?: CreateChallengeDraft | null;
   existingLogsCount?: number;
@@ -59,6 +70,7 @@ function getInitialQuickStepsInput(initialChallenge?: CreateChallengeDraft | nul
 export function ChallengeFormModal({
   open,
   mode,
+  sessionMode,
   sessionDurationSeconds,
   initialChallenge,
   existingLogsCount = 0,
@@ -69,6 +81,8 @@ export function ChallengeFormModal({
 }: ChallengeFormModalProps) {
   const { profile } = useAuth();
   const titleId = useId();
+  const effectiveMode: SessionMode = sessionMode ?? mode ?? 'coop';
+  const isCoopMode = effectiveMode === 'coop';
   const defaultHours = Math.max(1, Math.min(100, Math.round(sessionDurationSeconds / 3600)));
   const isEditing = Boolean(initialChallenge);
 
@@ -95,6 +109,7 @@ export function ChallengeFormModal({
   const [intervalInput, setIntervalInput] = useState(() =>
     String(initialChallenge?.interval_minutes ?? 60),
   );
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -206,7 +221,12 @@ export function ChallengeFormModal({
 
     if (next !== 'photo_periodic') {
       const parsedPts = Number(pointsInput.trim());
-      if (!pointsInput.trim() || pointsInput.trim() === '0' || !Number.isFinite(parsedPts) || parsedPts <= 0) {
+      if (
+        !pointsInput.trim() ||
+        pointsInput.trim() === '0' ||
+        !Number.isFinite(parsedPts) ||
+        parsedPts <= 0
+      ) {
         setPointsInput('100');
       }
     }
@@ -244,11 +264,15 @@ export function ChallengeFormModal({
       quickStepsInput: quickSteps,
       pointsInput,
       intervalInput,
-      mode,
+      mode: effectiveMode,
       fallbackPoints: initialChallenge?.points ?? 100,
     });
 
     if (!validation.ok) {
+      const lower = validation.error.toLowerCase();
+      if (lower.includes('bouton') || (isCoopMode && lower.includes('points'))) {
+        setAdvancedOpen(true);
+      }
       setError(validation.error);
       return;
     }
@@ -549,33 +573,7 @@ export function ChallengeFormModal({
               </div>
             )}
 
-            {type === 'counter' && (
-              <div>
-                <label
-                  htmlFor="challenge-steps-input"
-                  className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
-                >
-                  Boutons rapides (séparés par des virgules)
-                </label>
-                <input
-                  id="challenge-steps-input"
-                  type="text"
-                  value={quickSteps}
-                  disabled={submitting}
-                  onChange={(e) => {
-                    setQuickSteps(e.target.value);
-                    if (error) setError(null);
-                  }}
-                  placeholder="5, 10, 20, 50"
-                  className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2 font-mono-num text-xs text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-60"
-                />
-                <p className="mt-1 text-[11px] text-ink-muted">
-                  Max 6 valeurs positives. Laisse vide pour utiliser 1, 5, 10, 25.
-                </p>
-              </div>
-            )}
-
-            {type !== 'photo_periodic' ? (
+            {type !== 'photo_periodic' && !isCoopMode && (
               <div>
                 <label
                   htmlFor="challenge-points-input"
@@ -597,12 +595,100 @@ export function ChallengeFormModal({
                   className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-canvas px-3.5 py-2 font-mono-num text-sm text-copper placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-60"
                 />
               </div>
-            ) : (
+            )}
+
+            {type === 'photo_periodic' && (
               <div className="flex items-start gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 text-[11px] text-ink-secondary">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-muted" />
                 <span>
-                  Les défis photo/heure ne rapportent pas de points et ne bloquent pas la fin de session.
+                  Les défis photo/heure ne rapportent pas de points et ne bloquent pas la fin de
+                  session.
                 </span>
+              </div>
+            )}
+
+            {(type === 'counter' || (isCoopMode && type !== 'photo_periodic')) && (
+              <div className="rounded-lg border border-hairline bg-canvas/55">
+                <button
+                  type="button"
+                  onClick={() => setAdvancedOpen((v) => !v)}
+                  aria-expanded={advancedOpen}
+                  className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-ink-secondary transition-colors hover:text-ink cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>Options avancées</span>
+                    <span className="font-mono-num text-[10px] font-normal text-ink-muted">
+                      {type === 'counter' && isCoopMode
+                        ? 'Boutons rapides · points'
+                        : type === 'counter'
+                          ? 'Boutons rapides'
+                          : 'Points (optionnel en coop)'}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-ink-muted transition-transform duration-200 ${
+                      advancedOpen ? 'rotate-180 text-copper' : ''
+                    }`}
+                  />
+                </button>
+
+                {advancedOpen && (
+                  <div className="space-y-3 border-t border-hairline px-3.5 py-3">
+                    {type === 'counter' && (
+                      <div>
+                        <label
+                          htmlFor="challenge-steps-input"
+                          className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
+                        >
+                          Boutons rapides (séparés par des virgules)
+                        </label>
+                        <input
+                          id="challenge-steps-input"
+                          type="text"
+                          value={quickSteps}
+                          disabled={submitting}
+                          onChange={(e) => {
+                            setQuickSteps(e.target.value);
+                            if (error) setError(null);
+                          }}
+                          placeholder="5, 10, 20, 50"
+                          className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-surface px-3.5 py-2 font-mono-num text-xs text-ink placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-60"
+                        />
+                        <p className="mt-1 text-[11px] text-ink-muted">
+                          Max 6 valeurs positives. Laisse vide pour utiliser 1, 5, 10, 25.
+                        </p>
+                      </div>
+                    )}
+
+                    {isCoopMode && (
+                      <div>
+                        <label
+                          htmlFor="challenge-points-input"
+                          className="block font-mono-num text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
+                        >
+                          Points attribués (masqués en Coop)
+                        </label>
+                        <input
+                          id="challenge-points-input"
+                          type="text"
+                          inputMode="numeric"
+                          value={pointsInput}
+                          disabled={submitting}
+                          onChange={(e) => {
+                            setPointsInput(e.target.value);
+                            if (error) setError(null);
+                          }}
+                          placeholder="100"
+                          className="mt-1.5 w-full rounded-lg border border-hairline-strong bg-surface px-3.5 py-2 font-mono-num text-sm text-copper placeholder:text-ink-muted focus:border-copper/60 focus:outline-none disabled:opacity-60"
+                        />
+                        <p className="mt-1 text-[11px] text-ink-muted">
+                          En mode coopératif seul le 100 % collectif compte. Ces points serviront si
+                          tu bascules en compétitif.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -629,7 +715,7 @@ export function ChallengeFormModal({
             <button
               type="submit"
               disabled={submitting || !title.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-5 py-2.5 font-display text-xs font-bold text-canvas transition-colors hover:bg-white disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-5 py-2.5 font-display text-xs font-bold text-canvas transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
             >
               {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {isEditing ? 'Enregistrer' : 'Ajouter le défi'}

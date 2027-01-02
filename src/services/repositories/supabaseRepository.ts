@@ -1,4 +1,5 @@
 import { generateInviteCode } from '../../lib/format';
+import type { CompressedImage } from '../../lib/imageCompression';
 import { parseInviteCode } from '../../lib/inviteCode';
 import {
   buildSharedSessionsOverview,
@@ -138,6 +139,8 @@ export const supabaseRepository: DataRepository = {
     } = await client.auth.getUser();
     if (!user) return null;
 
+    const isGuest = Boolean(user.is_anonymous);
+
     const { data, error } = await client
       .from('profiles')
       .select('*')
@@ -150,8 +153,8 @@ export const supabaseRepository: DataRepository = {
         (user.user_metadata?.full_name as string) ||
         (user.user_metadata?.name as string) ||
         user.email?.split('@')[0] ||
-        'Joueur';
-      const fallbackCode = `RUSH#${Math.floor(1000 + Math.random() * 9000)}`;
+        (isGuest ? 'Invité' : 'Joueur');
+      const fallbackCode = `${isGuest ? 'INVITE' : 'RUSH'}#${Math.floor(1000 + Math.random() * 9000)}`;
       const { data: inserted } = await client
         .from('profiles')
         .upsert({
@@ -165,6 +168,8 @@ export const supabaseRepository: DataRepository = {
       return inserted
         ? {
             ...(inserted as Profile),
+            email: user.email,
+            is_guest: isGuest,
             featured_highlights: sanitizeFeaturedHighlights(
               (inserted as Profile).featured_highlights,
             ),
@@ -176,6 +181,7 @@ export const supabaseRepository: DataRepository = {
     return {
       ...row,
       email: user.email,
+      is_guest: isGuest,
       featured_highlights: sanitizeFeaturedHighlights(row.featured_highlights),
     };
   },
@@ -186,6 +192,85 @@ export const supabaseRepository: DataRepository = {
       provider: 'google',
       options: {
         redirectTo: `${window.location.origin}/`,
+      },
+    });
+    if (error) throw error;
+  },
+
+  async signInAsGuest(displayName: string): Promise<Profile> {
+    const cleanName = displayName.trim().slice(0, 32);
+    if (!cleanName) {
+      throw new Error('Choisis un pseudo pour continuer en invité.');
+    }
+
+    const client = getClient();
+    const { data: authData, error: authErr } = await client.auth.signInAnonymously({
+      options: {
+        data: {
+          full_name: cleanName,
+        },
+      },
+    });
+    if (authErr) {
+      const msg = (authErr.message || '').toLowerCase();
+      if (
+        msg.includes('anonymous') &&
+        (msg.includes('disabled') || msg.includes('not enabled') || msg.includes('forbidden'))
+      ) {
+        throw new Error(
+          'La connexion en invité n’est pas encore activée sur ce serveur (active « Anonymous Sign-Ins » dans Supabase Auth).',
+        );
+      }
+      throw new Error(authErr.message || 'Impossible de créer une session invité.');
+    }
+
+    const user = authData.user;
+    if (!user) {
+      throw new Error('Impossible de créer une session invité.');
+    }
+
+    const { data: existingProfile } = await client
+      .from('profiles')
+      .select('friend_code')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    const friendCode =
+      (existingProfile as { friend_code?: string } | null)?.friend_code ||
+      `INVITE#${Math.floor(1000 + Math.random() * 9000)}`;
+
+    const { data: upserted, error: upsertErr } = await client
+      .from('profiles')
+      .upsert(
+        {
+          id: user.id,
+          display_name: cleanName,
+          friend_code: friendCode,
+        },
+        { onConflict: 'id' },
+      )
+      .select('*')
+      .single();
+
+    if (upsertErr || !upserted) {
+      throw upsertErr || new Error('Impossible d’initialiser le profil invité.');
+    }
+
+    const row = upserted as Profile;
+    return {
+      ...row,
+      email: user.email,
+      is_guest: true,
+      featured_highlights: sanitizeFeaturedHighlights(row.featured_highlights),
+    };
+  },
+
+  async linkGoogleAccount(): Promise<void> {
+    const client = getClient();
+    const { error } = await client.auth.linkIdentity({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/profile?tab=settings`,
       },
     });
     if (error) throw error;
@@ -208,6 +293,53 @@ export const supabaseRepository: DataRepository = {
       .select()
       .single();
     if (error) throw error;
+    const updated = data as Profile;
+    return {
+      ...updated,
+      featured_highlights: sanitizeFeaturedHighlights(updated.featured_highlights),
+    };
+  },
+
+  async updateAvatar(
+    userId: string,
+    avatar: CompressedImage | string | null,
+  ): Promise<Profile> {
+    const client = getClient();
+    let nextAvatarUrl: string | null;
+
+    if (avatar === null) {
+      nextAvatarUrl = null;
+    } else if (typeof avatar === 'string') {
+      const trimmed = avatar.trim();
+      nextAvatarUrl = trimmed.length > 0 ? trimmed : null;
+    } else {
+      const ext =
+        avatar.mimeType === 'image/webp'
+          ? 'webp'
+          : avatar.mimeType === 'image/png'
+            ? 'png'
+            : 'jpg';
+      const storagePath = `${userId}/avatar-${Date.now()}.${ext}`;
+      const { error: uploadErr } = await client.storage
+        .from('avatars')
+        .upload(storagePath, avatar.blob, {
+          contentType: avatar.mimeType,
+          upsert: true,
+        });
+      if (uploadErr) throw uploadErr;
+
+      const { data: publicData } = client.storage.from('avatars').getPublicUrl(storagePath);
+      nextAvatarUrl = publicData.publicUrl;
+    }
+
+    const { data, error } = await client
+      .from('profiles')
+      .update({ avatar_url: nextAvatarUrl })
+      .eq('id', userId)
+      .select('*')
+      .single();
+    if (error) throw error;
+
     const updated = data as Profile;
     return {
       ...updated,

@@ -11,12 +11,20 @@ export interface FeaturedHighlight {
   id: string;
 }
 
+export type AvatarMonogramToken =
+  | 'monogram:ink'
+  | 'monogram:copper'
+  | 'monogram:sage'
+  | 'monogram:steel'
+  | 'monogram:coral';
+
 export interface Profile {
   id: string;
   display_name: string;
   avatar_url: string | null;
   friend_code: string;
   email?: string;
+  is_guest?: boolean;
   featured_highlights?: FeaturedHighlight[];
   created_at: string;
 }

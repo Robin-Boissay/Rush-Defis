@@ -21,9 +21,11 @@ import type { Friendship } from '../types';
 import { computeGlobalStats } from '../lib/stats';
 import { formatShortDate } from '../lib/format';
 import { queryKeys } from '../lib/queryClient';
+import { extractFriendCodeFromQr } from '../lib/qrParse';
 import { Avatar } from '../components/Avatar';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { FriendCodeModal } from '../components/FriendCodeModal';
+import { QrScannerModal } from '../components/QrScannerModal';
 
 export function FriendsPage() {
   const { profile, isDemoMode } = useAuth();
@@ -38,6 +40,7 @@ export function FriendsPage() {
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [friendToRemove, setFriendToRemove] = useState<Friendship | null>(null);
   const [removing, setRemoving] = useState(false);
 
@@ -70,17 +73,19 @@ export function FriendsPage() {
     window.dispatchEvent(new CustomEvent('rush-defis-friends-update'));
   };
 
-  const handleAddFriend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!profile || !codeInput.trim()) return;
+  const submitFriendCode = async (rawCode: string) => {
+    const cleanCode = extractFriendCodeFromQr(rawCode) ?? rawCode.trim().toUpperCase();
+    if (!profile || !cleanCode || submitting) return;
     setSubmitting(true);
     setFeedback(null);
     try {
-      await dataService.sendFriendRequest(profile.id, codeInput);
+      await dataService.sendFriendRequest(profile.id, cleanCode);
       setCodeInput('');
       setFeedback({
         type: 'ok',
-        text: isDemoMode ? 'Ami ajouté à ta liste !' : 'Demande d’ami envoyée !',
+        text: isDemoMode
+          ? `Ami ajouté à ta liste (${cleanCode}) !`
+          : `Demande d’ami envoyée à ${cleanCode} !`,
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.friendships(profile.id) });
       notifyFriendsUpdated();
@@ -92,6 +97,17 @@ export function FriendsPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleAddFriend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitFriendCode(codeInput);
+  };
+
+  const handleQrDetected = (scannedFriendCode: string) => {
+    setQrScannerOpen(false);
+    setCodeInput(scannedFriendCode);
+    void submitFriendCode(scannedFriendCode);
   };
 
   const handleRespond = async (id: string, accept: boolean) => {
@@ -206,14 +222,25 @@ export function FriendsPage() {
               className="w-full rounded-lg border border-hairline bg-canvas py-2.5 pl-10 pr-4 font-mono-num text-sm text-ink placeholder:font-sans placeholder:text-ink-muted focus:border-ink/45 focus:outline-none"
             />
           </div>
-          <button
-            type="submit"
-            disabled={submitting || !codeInput.trim()}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-ink px-5 py-2.5 font-display text-sm font-bold text-canvas transition-colors hover:bg-white disabled:opacity-40 cursor-pointer"
-          >
-            <UserPlus className="h-4 w-4" />
-            Ajouter
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setQrScannerOpen(true)}
+              disabled={submitting}
+              className="inline-flex flex-1 sm:flex-none items-center justify-center gap-2 rounded-lg border border-hairline-strong bg-canvas px-4 py-2.5 font-display text-sm font-bold text-ink transition-colors hover:bg-surface-elevated disabled:opacity-40 cursor-pointer"
+            >
+              <QrCode className="h-4 w-4 text-copper" />
+              Scanner
+            </button>
+            <button
+              type="submit"
+              disabled={submitting || !codeInput.trim()}
+              className="inline-flex flex-1 sm:flex-none items-center justify-center gap-2 rounded-lg bg-ink px-5 py-2.5 font-display text-sm font-bold text-canvas transition-colors hover:opacity-90 disabled:opacity-40 cursor-pointer"
+            >
+              <UserPlus className="h-4 w-4" />
+              Ajouter
+            </button>
+          </div>
         </div>
 
         {feedback && (
@@ -448,6 +475,13 @@ export function FriendsPage() {
         displayName={profile.display_name}
         friendCode={profile.friend_code}
         onClose={() => setQrOpen(false)}
+      />
+
+      <QrScannerModal
+        mode="friend"
+        open={qrScannerOpen}
+        onClose={() => setQrScannerOpen(false)}
+        onDetected={handleQrDetected}
       />
 
       <ConfirmModal

@@ -1,5 +1,6 @@
 import { computeCareerAchievements } from '../../lib/achievements';
 import { generateInviteCode } from '../../lib/format';
+import type { CompressedImage } from '../../lib/imageCompression';
 import { parseInviteCode } from '../../lib/inviteCode';
 import {
   buildSharedSessionsOverview,
@@ -22,7 +23,7 @@ import type {
   SessionMode,
   SessionSummary,
 } from '../../types';
-import { loadDemoDb, saveDemoDb } from '../demoStore';
+import { DEMO_GUEST_USER_ID, loadDemoDb, saveDemoDb } from '../demoStore';
 import {
   buildSessionDetailsPatch,
   buildSessionStatusPatch,
@@ -40,6 +41,17 @@ import type {
   SessionStatusAction,
   ToggleLogReactionParams,
 } from './types';
+
+function buildDemoEmailFromName(displayName: string): string {
+  const slug =
+    displayName
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '.')
+      .replace(/^\.+|\.+$/g, '') || 'joueur';
+  return `${slug}@gmail.com`;
+}
 
 export const demoRepository: DataRepository = {
   async refreshSignedPhotoUrl(photoPath: string): Promise<string | null> {
@@ -61,6 +73,53 @@ export const demoRepository: DataRepository = {
     saveDemoDb(db);
   },
 
+  async signInAsGuest(displayName: string): Promise<Profile> {
+    const cleanName = displayName.trim().slice(0, 32);
+    if (!cleanName) {
+      throw new Error('Choisis un pseudo pour continuer en invité.');
+    }
+
+    const db = loadDemoDb();
+    let guest = db.profiles.find((p) => p.id === DEMO_GUEST_USER_ID);
+    if (guest) {
+      guest.display_name = cleanName;
+      guest.is_guest = true;
+      delete guest.email;
+    } else {
+      const codeDigits = String(Math.floor(1000 + Math.random() * 9000));
+      guest = {
+        id: DEMO_GUEST_USER_ID,
+        display_name: cleanName,
+        avatar_url: null,
+        friend_code: `INVITE#${codeDigits}`,
+        is_guest: true,
+        featured_highlights: [],
+        created_at: new Date().toISOString(),
+      };
+      db.profiles.push(guest);
+    }
+
+    db.signedInUserId = DEMO_GUEST_USER_ID;
+    saveDemoDb(db);
+    return { ...guest };
+  },
+
+  async linkGoogleAccount(): Promise<void> {
+    const db = loadDemoDb();
+    if (!db.signedInUserId) {
+      throw new Error('Aucun compte connecté à lier.');
+    }
+    const target = db.profiles.find((p) => p.id === db.signedInUserId);
+    if (!target) {
+      throw new Error('Profil introuvable.');
+    }
+    target.is_guest = false;
+    if (!target.email) {
+      target.email = buildDemoEmailFromName(target.display_name);
+    }
+    saveDemoDb(db);
+  },
+
   async signOut(): Promise<void> {
     const db = loadDemoDb();
     db.signedInUserId = null;
@@ -76,7 +135,28 @@ export const demoRepository: DataRepository = {
     if (!target) throw new Error('Profil introuvable.');
     target.display_name = trimmed;
     saveDemoDb(db);
-    return target;
+    return { ...target };
+  },
+
+  async updateAvatar(
+    userId: string,
+    avatar: CompressedImage | string | null,
+  ): Promise<Profile> {
+    const db = loadDemoDb();
+    const target = db.profiles.find((p) => p.id === userId);
+    if (!target) throw new Error('Profil introuvable.');
+
+    if (avatar === null) {
+      target.avatar_url = null;
+    } else if (typeof avatar === 'string') {
+      const trimmed = avatar.trim();
+      target.avatar_url = trimmed.length > 0 ? trimmed : null;
+    } else {
+      target.avatar_url = avatar.dataUrl;
+    }
+
+    saveDemoDb(db);
+    return { ...target };
   },
 
   async updateFeaturedHighlights(

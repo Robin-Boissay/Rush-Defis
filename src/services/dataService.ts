@@ -1,3 +1,4 @@
+import type { CompressedImage } from '../lib/imageCompression';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { DuplicateSessionOptions } from '../lib/templates';
 import type {
@@ -51,12 +52,24 @@ export const dataService = {
     return activeRepository.signInWithGoogle();
   },
 
+  signInAsGuest(displayName: string): Promise<Profile> {
+    return activeRepository.signInAsGuest(displayName);
+  },
+
+  linkGoogleAccount(): Promise<void> {
+    return activeRepository.linkGoogleAccount();
+  },
+
   signOut(): Promise<void> {
     return activeRepository.signOut();
   },
 
   updateProfile(userId: string, displayName: string): Promise<Profile> {
     return activeRepository.updateProfile(userId, displayName);
+  },
+
+  updateAvatar(userId: string, avatar: CompressedImage | string | null): Promise<Profile> {
+    return activeRepository.updateAvatar(userId, avatar);
   },
 
   updateFeaturedHighlights(userId: string, highlights: FeaturedHighlight[]): Promise<Profile> {
